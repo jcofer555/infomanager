@@ -2924,6 +2924,14 @@ local function ItemsMatchesGear(entry, slot, lo, hi)
     return true
 end
 
+-- Bag location filter: nil = every bag, 'Slips' = items stored on storage slips, else a bag name.
+local function ItemsMatchesBag(entry, bag)
+    if (bag == nil) then return true end
+    local loc = entry.location or ''
+    if (bag == 'Slips') then return loc:find('(', 1, true) ~= nil end
+    return loc == bag
+end
+
 local function ItemsUpdateResults()
     local query = ItemsUI.search[1]:lower()
     local names = (ItemsUI.character == ITEMS_ALL) and ItemsUI.characters or { ItemsUI.character }
@@ -2934,7 +2942,7 @@ local function ItemsUpdateResults()
     for _, name in ipairs(names) do
         for _, entry in ipairs(ItemsLoadCharacter(name).items) do
             if (ItemsMatchesJob(entry, ItemsUI.job) and ItemsMatchesGear(entry, ItemsUI.slot, lo, hi)
-                and ItemsMatches(entry, query, ItemsUI.useDesc[1])) then
+                and ItemsMatchesBag(entry, ItemsUI.bag) and ItemsMatches(entry, query, ItemsUI.useDesc[1])) then
                 ItemsUI.results[#ItemsUI.results + 1] = { character = name, entry = entry }
                 ItemsUI.total = ItemsUI.total + entry.count
             end
@@ -3151,11 +3159,21 @@ local function DrawItems()
     imgui.SameLine()
     imgui.SetNextItemWidth(70)
     if (imgui.InputText('Item level##items', ItemsUI.level, 16)) then ItemsUI.dirty = true end
+
     imgui.SameLine()
     if (ItemsUI.level[1]:gsub('%s', '') ~= '' and ItemsLevelRange() == nil) then
         imgui.TextColored({ 1.0, 0.5, 0.4, 1.0 }, 'type like 30-40 or 75')
     else
         imgui.TextDisabled('like 30-40 or 75')
+    end
+    imgui.SetNextItemWidth(120)
+    if (imgui.BeginCombo('Bag##itemsbag', ItemsUI.bag or 'All bags')) then
+        if (imgui.Selectable('All bags##itembagall', ItemsUI.bag == nil)) then ItemsUI.bag = nil; ItemsUI.dirty = true end
+        for _, st in ipairs(ItemsStorages) do
+            if (imgui.Selectable(st.name .. '##itembag', ItemsUI.bag == st.name)) then ItemsUI.bag = st.name; ItemsUI.dirty = true end
+        end
+        if (imgui.Selectable('Storage slips##itembagslips', ItemsUI.bag == 'Slips')) then ItemsUI.bag = 'Slips'; ItemsUI.dirty = true end
+        imgui.EndCombo()
     end
 
     if (#ItemsUI.characters == 0) then
@@ -4582,7 +4600,10 @@ local function DrawGeneral()
     imgui.Text('Tabs')
     imgui.TextDisabled('Untick a tab to hide it. Settings always stays.')
     if (imgui.BeginTable('##settabs', 3)) then
-        for _, name in ipairs(TABS) do
+        local allTabs = {}
+        for _, n in ipairs(TABS) do allTabs[#allTabs + 1] = n end
+        for _, mt in ipairs(info.ModTabs()) do allTabs[#allTabs + 1] = mt.name end
+        for _, name in ipairs(allTabs) do
             imgui.TableNextColumn()
             local v = { Tab(name) }
             if (imgui.Checkbox(name .. '##settab', v)) then Set('hiddenTabs', name, v[1]) end
@@ -4638,6 +4659,17 @@ local function Draw()
         if (open) then
             DrawGilPanel()
             imgui.EndTabItem()
+        end
+        for _, m in ipairs(info.mods) do
+            for _, pg in ipairs(m.settings or {}) do
+                local pf = (jump == pg.name) and (ImGuiTabItemFlags_SetSelected or 2) or 0
+                if (pf ~= 0) then open = imgui.BeginTabItem(pg.name, nil, pf) else open = imgui.BeginTabItem(pg.name) end
+                if (open) then
+                    local ok, err = pcall(pg.draw)
+                    if (not ok) then imgui.TextColored({ 1, 0.4, 0.4, 1 }, 'Error: ' .. tostring(err)) end
+                    imgui.EndTabItem()
+                end
+            end
         end
         imgui.EndTabBar()
     end
@@ -5441,6 +5473,7 @@ local function DrawInfoWindow()
                     info.expcamps.Draw()
                     imgui.EndTabItem()
                 end
+                for _, mt in ipairs(info.ModTabs()) do info.DrawModTab(mt, d) end
                 if (info.settings.Tab('Metrics') and imgui.BeginTabItem('Metrics')) then
                     info.metrics.Draw()
                     imgui.EndTabItem()
@@ -6532,6 +6565,118 @@ info.metrics = (function()
 end)()
 -- ===== end Metrics tab =====
 
+-- ===== Extra modules =====
+-- Newer features live in their own files next to this one (im_*.lua), so this file stays under
+-- LuaJIT's local limit. Each file returns function(info, ctx) -> module table with any of:
+--   tabs = { { name = 'Trials', draw = fn(d) }, ... }   tabs added to the window
+--   settings = { { name = 'Page', draw = fn() }, ... }   pages added to the Settings tab
+--   present(), packet_in(e), packet_out(e), text_in(e), text_out(e), mouse(e), unload(),
+--   command(cmd, args, e) -> true when it handled the command, zone()
+info.mods = {}
+info.modErrors = {}
+info.ctx = {
+    data = function() return infoData end,
+    selected = function() return infoSelected end,
+    current = function()
+        local ok, nm = pcall(function() return AshitaCore:GetMemoryManager():GetParty():GetMemberName(0) end)
+        if (ok and nm ~= nil and nm ~= '') then return infoData[nm], nm end
+        return nil, nil
+    end,
+    save = function() SaveInfo() end,
+    collect = function() pcall(info.CollectInfo) end,
+    loggedIn = function() return IsLoggedIn() end,
+    fmt = function(n) return FormatNumber(n) end,
+    jobs = JobNames,
+    dir = infoDir,
+    items = Items,
+    showWindow = function(tab)
+        infoVisible[1] = true
+        info.windowHidden = false
+        infoFocus = true
+        if (tab ~= nil) then info.selectTab = tab end
+    end,
+    say = function(msg) print(chat.header('InfoManager'):append(chat.message(msg))) end,
+}
+function info.ModEach(fn, ...)
+    for _, m in ipairs(info.mods) do
+        local f = m[fn]
+        if (f ~= nil) then
+            local ok, err = pcall(f, ...)
+            if (not ok) then info.modErrors[(m.file or '?') .. ':' .. fn] = tostring(err) end
+        end
+    end
+end
+function info.ModTabs()
+    local out = {}
+    for _, m in ipairs(info.mods) do
+        for _, t in ipairs(m.tabs or {}) do out[#out + 1] = t end
+    end
+    return out
+end
+function info.ModCommand(cmd, args, e)
+    for _, m in ipairs(info.mods) do
+        if (m.command ~= nil) then
+            local ok, r = pcall(m.command, cmd, args, e)
+            if (not ok) then
+                info.modErrors[(m.file or '?') .. ':command'] = tostring(r)
+            elseif (r) then
+                e.blocked = true
+                return true
+            end
+        end
+    end
+    return false
+end
+-- Draws a module tab; info.selectTab = name selects it once.
+function info.DrawModTab(t, d)
+    if (not info.settings.Tab(t.name)) then return end
+    local open
+    if (info.selectTab == t.name) then
+        info.selectTab = nil
+        open = imgui.BeginTabItem(t.name, nil, ImGuiTabItemFlags_SetSelected or 2)
+    else
+        open = imgui.BeginTabItem(t.name)
+    end
+    if (open) then
+        local ok, err = pcall(t.draw, d)
+        if (not ok) then imgui.TextColored({ 1, 0.4, 0.4, 1 }, 'Error: ' .. tostring(err)) end
+        imgui.EndTabItem()
+    end
+end
+function info.LoadMods()
+    local files = { 'im_common.lua', 'im_items.lua', 'im_fame.lua', 'im_combat.lua', 'im_history.lua', 'im_social.lua',
+        'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_misc.lua' }
+    local base = (addon ~= nil and type(addon.path) == 'string') and addon.path or (AshitaCore:GetInstallPath() .. 'addons\\infomanager\\')
+    for _, f in ipairs(files) do
+        local chunk, err = loadfile(base .. f)
+        if (chunk ~= nil) then
+            local ok, mk = pcall(chunk)
+            if (ok and type(mk) == 'function') then
+                local ok2, m = pcall(mk, info, info.ctx)
+                if (ok2 and type(m) == 'table') then
+                    m.file = f
+                    info.mods[#info.mods + 1] = m
+                else
+                    info.modErrors[f] = tostring(m)
+                end
+            else
+                info.modErrors[f] = tostring(mk)
+            end
+        elseif (err ~= nil and not tostring(err):find('No such file', 1, true) and not tostring(err):find('cannot open', 1, true)) then
+            info.modErrors[f] = tostring(err)
+        end
+    end
+    for k, v in pairs(info.modErrors) do info.ctx.say('Module error ' .. k .. ': ' .. v) end
+end
+info.LoadMods()
+ashita.events.register('d3d_present', 'infomanager_mods_present_cb', function() info.ModEach('present') end)
+ashita.events.register('packet_in', 'infomanager_mods_in_cb', function(e) info.ModEach('packet_in', e) end)
+ashita.events.register('packet_out', 'infomanager_mods_out_cb', function(e) info.ModEach('packet_out', e) end)
+ashita.events.register('text_in', 'infomanager_mods_text_cb', function(e) info.ModEach('text_in', e) end)
+ashita.events.register('mouse', 'infomanager_mods_mouse_cb', function(e) info.ModEach('mouse', e) end)
+ashita.events.register('unload', 'infomanager_mods_unload_cb', function() info.ModEach('unload') end)
+-- ===== end Extra modules =====
+
 -- ===== addon events =====
 ashita.events.register('load', 'infomanager_load_cb', function()
     pcall(info.LoadWindowSettings)
@@ -6570,6 +6715,7 @@ ashita.events.register('command', 'infomanager_command_cb', function(e)
         return
     end
 
+    if (info.ModCommand(cmd, args, e)) then return end
     if (cmd ~= 'info' and cmd ~= 'find' and cmd ~= 'crystal' and cmd ~= 'outpost' and ResetEvents[cmd] == nil) then return end
     e.blocked = true
 
