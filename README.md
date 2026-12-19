@@ -12,13 +12,13 @@ An Ashita v4 addon for HorizonXI. It keeps a record of every character you log i
 
 The window starts hidden, with only a small **Show** button on screen. Click **Show** or type `/info` to open it.
 
-Use the **Character** box at the top to pick which saved character to look at. Total gil across all your characters is shown next to it. In the Jobs, Combat, Magic, Crafting and Warps tabs you can click a column header to sort by it (click again to reverse). Under that, on every tab, are the Theme dropdown, the Aggro warning tint checkbox, and your job, level, EXP, TNL and EXP boost.
+Use the **Character** box at the top to pick which saved character to look at. Total gil across all your characters is shown next to it. In the Jobs, Skills and Warps tabs you can click a column header to sort by it (click again to reverse). Under that, on every tab, are the Theme dropdown, the Aggro warning tint checkbox, and your job, level, EXP, TNL and EXP boost.
 
 | Tab | What it shows |
 |---|---|
-| Status | Stats and resistances, plus details from `/checkparam` |
+| Status | Stats and resistances, plus details from `/checkparam`. **Share to chat** (at the bottom) sends any of the 3 sections to Say, Tell, Party, Linkshell, Linkshell2, Shout or Yell: one click sends it once, split into lines 2 seconds apart |
 | Jobs | The level of every job, in alphabetical order |
-| Combat / Magic / Crafting | Skill levels in alphabetical order, with the job they were captured on. Crafting also lists HorizonXI's Clamming skill, read from your clamming skill-up messages |
+| Skills | Combat, Magic and Crafting skills in one tab, each in a section you can open or close, with the job they were captured on. Levels show decimals (like 6.1) counted from your skill-up messages (~ means the starting decimal was a guess until the next level). Combat and Magic have a **Highest** column: the best level seen on any job or level sync, gold when it's above your current level (hover for the job). Crafting lists HorizonXI's Clamming skill too, and a **Per hour** column: tick a craft to count its skill-ups per hour (counts restart when the addon reloads) |
 | Rank | Nation rank and fame |
 | Currencies | Every currency that isn't 0, with gil listed last |
 | Resets | Countdowns for Test Your Mite, Pulling the Strings, Pulling the Plug, Eco Warrior (with the nation rotation) and Highwind |

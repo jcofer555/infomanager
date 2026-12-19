@@ -575,7 +575,9 @@ local function OnFameText(e)
     local clam = line:lower():match('your clamming skill has increased by [%d%.]+ raising it to ([%d%.]+)')
     if (clam ~= nil) then
         local v = tonumber((clam:gsub('%.+$', ''))) -- "raising it to 1." keeps the sentence's period
+        local up = tonumber(line:lower():match('increased by ([%d%.]+)'))
         if (v ~= nil) then pcall(info.SaveClamming, v) end
+        if (info.skills) then pcall(info.skills.OnClam, v, (v and up) and (v - up) or nil) end
         return
     end
     local region, level = MatchFame(line:lower())
@@ -906,6 +908,9 @@ function info.CollectInfo()
     -- Clamming skill only arrives in chat, so always carry it over.
     if (prev) then d.clamming = prev.clamming end
 
+    -- Skill decimals (from chat) carry over; highest-seen skill levels are raised from this capture.
+    pcall(info.skills.AfterCapture, d, prev, st)
+
     -- Gate crystals are marked by hand, so always carry them over.
     if (prev) then d.warps = prev.warps end
 
@@ -1045,9 +1050,201 @@ function info.SortRows(rows, st, keys)
 end
 -- ===== end Sortable table headers =====
 
-local function DrawSkillTable(id, names, data, isCraft)
-    if (imgui.BeginTable(id, isCraft and 4 or 3, ImGuiTableFlags_RowBg)) then
-        local labels = isCraft and { 'Skill', 'Level', 'Rank', 'Maxed' } or { 'Skill', 'Level', 'Maxed' }
+-- ===== Skills tab helpers (info.skills) =====
+-- Combat, Magic and Crafting skills share one Skills tab, each in its own collapsible section.
+-- Extra tracking, all read from your own skill-up lines in chat:
+--   * Decimals: "Name's sword skill rises 0.1 points." adds to a per-skill decimal, and
+--     "Name's sword skill reaches level 12." resets it to 12.0. Saved per character as
+--     d.skillFrac[id] = { v = 12.3, exact = true }. Until a "reaches level" line has been seen the
+--     starting decimal is a guess (shown with ~).
+--   * Highest: the best value each combat/magic skill has had on any job or level sync, saved as
+--     d.skillMax[id] = { v, job, lvl, time } and shown next to the current (synced) value.
+--   * Crafting skill-ups per hour: tick a craft to time it. Counts reset on reload; the ticks are
+--     saved in window_settings.lua (craftRate[id] = true). Clamming (id 99) counts too.
+info.skills = (function()
+local M = { rate = {} } -- rate[id] = { start = os.time(), ups = 0, pts = 0 }
+
+-- Lowercase skill names as the game writes them in chat -> skill id.
+local ALIAS = {
+    ['hand-to-hand'] = 1, ['divine magic'] = 32, ['healing magic'] = 33, ['enhancing magic'] = 34,
+    ['enfeebling magic'] = 35, ['elemental magic'] = 36, ['dark magic'] = 37, ['summoning magic'] = 38,
+    ['summoning'] = 38, ['ninjutsu'] = 39, ['singing'] = 40, ['string instrument'] = 41,
+    ['stringed instrument'] = 41, ['wind instrument'] = 42, ['blue magic'] = 43, ['guard'] = 28,
+}
+for id, n in pairs(CombatSkills) do ALIAS[n:lower()] = ALIAS[n:lower()] or id end
+for id, n in pairs(MagicSkills) do ALIAS[n:lower()] = ALIAS[n:lower()] or id end
+for id, n in pairs(CraftSkills) do ALIAS[n:lower()] = id end
+
+local function Round1(v) return math.floor(v * 10 + 0.5) / 10 end
+
+local function MyData()
+    local name = AshitaCore:GetMemoryManager():GetParty():GetMemberName(0)
+    if (name == nil or name == '') then return nil, nil end
+    LoadInfo()
+    local d = infoData[name] or { jobs = {}, combat = {}, magic = {}, crafts = {}, updated = os.time() }
+    infoData[name] = d
+    return d, name
+end
+
+-- Whole skill level the client reports right now (nil if it can't be read).
+local function LiveSkill(id)
+    local ok, v = pcall(function()
+        local player = AshitaCore:GetMemoryManager():GetPlayer()
+        local s = (id >= 48 and id <= 56) and player:GetCraftSkill(id - 48) or player:GetCombatSkill(id)
+        if (type(s) == 'number') then return s end
+        for _, m in ipairs({ 'GetSkill', 'Skill' }) do
+            local f = s[m]
+            if (type(f) == 'function') then return f(s) end
+            if (type(f) == 'number') then return f end
+        end
+        return nil
+    end)
+    return ok and tonumber(v) or nil
+end
+
+local function Tracked(id)
+    local t = info.windowSettings and info.windowSettings.craftRate
+    return t ~= nil and t[id] == true
+end
+M.Tracked = Tracked
+
+function M.SetTracked(id, on)
+    info.windowSettings = info.windowSettings or {}
+    local t = info.windowSettings.craftRate or {}
+    t[id] = on and true or nil
+    if (next(t) == nil) then t = nil end
+    info.windowSettings.craftRate = t
+    info.SaveWindowSettings()
+    M.rate[id] = on and { start = os.time(), ups = 0, pts = 0 } or nil
+end
+
+-- Counts one skill-up toward the per-hour rate (crafts and clamming only).
+function M.CountUp(id, pts)
+    if (not Tracked(id)) then return end
+    local r = M.rate[id]
+    if (r == nil) then r = { start = os.time(), ups = 0, pts = 0 }; M.rate[id] = r end
+    r.ups = r.ups + 1
+    r.pts = r.pts + (pts or 0)
+end
+
+function M.OnText(e)
+    if (ChatModes[(e.mode or 0) % 256]) then return end
+    local line = CleanLine(tostring(e.message or ''))
+    if (line == '' or not line:find(' skill ', 1, true)) then return end
+    local who, skill, pts = line:match("^(.-)'s (.-) skill rises ([%d%.]+) points?")
+    local lvl
+    if (who == nil) then
+        who, skill, lvl = line:match("^(.-)'s (.-) skill reaches level (%d+)")
+    end
+    if (who == nil) then return end
+    local me = AshitaCore:GetMemoryManager():GetParty():GetMemberName(0)
+    if (me == nil or who ~= me) then return end
+    local id = ALIAS[skill:lower()]
+    if (id == nil) then return end
+    local d = MyData()
+    if (d == nil) then return end
+    d.skillFrac = d.skillFrac or {}
+    local f = d.skillFrac[id]
+    if (lvl ~= nil) then
+        d.skillFrac[id] = { v = tonumber(lvl), exact = true, time = os.time() }
+    else
+        pts = tonumber((pts:gsub('%.+$', ''))) or 0
+        if (f == nil) then
+            -- First rise seen for this skill: start from the whole level the game shows.
+            local base = LiveSkill(id) or 0
+            d.skillFrac[id] = { v = Round1(base + pts), exact = false, time = os.time() }
+        else
+            f.v = Round1((tonumber(f.v) or 0) + pts)
+            f.time = os.time()
+        end
+        if (id >= 48) then M.CountUp(id, pts) end
+    end
+    SaveInfo()
+end
+
+-- Clamming rises come from their own message (see OnFameText).
+function M.OnClam(newValue, oldValue)
+    local pts = (oldValue ~= nil and newValue ~= nil) and Round1(newValue - oldValue) or 0.1
+    M.CountUp(99, pts > 0 and pts or 0.1)
+end
+
+-- Called while saving a /info capture: carry decimals over and raise the highest-seen values.
+function M.AfterCapture(d, prev, st)
+    if (prev) then d.skillFrac, d.skillMax = prev.skillFrac, prev.skillMax end
+    d.skillMax = d.skillMax or {}
+    for _, list in ipairs({ d.combat or {}, d.magic or {} }) do
+        for id, e in pairs(list) do
+            local v = tonumber(e[1])
+            local m = d.skillMax[id]
+            if (v ~= nil and v > 0 and (m == nil or v > (tonumber(m.v) or 0))) then
+                d.skillMax[id] = { v = v, job = st and st.mainjob, lvl = st and st.mainlvl, time = os.time() }
+            end
+        end
+    end
+end
+
+-- Level text for one skill: "12.3" when the decimal is known and matches the saved level.
+function M.LevelText(d, id, e)
+    if (e == nil) then return '-', nil end
+    local whole = tonumber(e[1])
+    local f = d and d.skillFrac and d.skillFrac[id]
+    if (whole ~= nil and f ~= nil and tonumber(f.v)) then
+        local v = tonumber(f.v)
+        local fl = math.floor(v + 1e-6)
+        if (fl == whole or fl == whole + 1) then
+            local txt = string.format('%.1f', v)
+            if (not f.exact) then
+                return '~' .. txt, 'Decimal counted from skill-up messages. The starting decimal was not known, so it may be a little low until this skill reaches its next level.'
+            end
+            return txt, 'Decimal counted from your skill-up messages.'
+        end
+    end
+    return tostring(e[1]), nil
+end
+
+-- "Highest" cell for combat/magic skills.
+function M.HighestText(d, id, e)
+    local m = d and d.skillMax and d.skillMax[id]
+    if (m == nil) then return '-', nil end
+    local tip = 'Highest seen: ' .. tostring(m.v)
+    if (m.job ~= nil and JobNames[m.job]) then tip = tip .. ' on ' .. JobNames[m.job] .. ' ' .. tostring(m.lvl or '') end
+    if (m.time) then tip = tip .. ' (' .. os.date('%Y-%m-%d', m.time) .. ')' end
+    local cur = e and tonumber(e[1])
+    if (cur ~= nil and cur < (tonumber(m.v) or 0)) then
+        tip = tip .. '\nCurrent: ' .. tostring(cur) .. ' (lower on this job, level or level sync)'
+    end
+    return tostring(m.v), tip
+end
+
+-- "Per hour" cell for a tracked craft.
+function M.RateText(id)
+    if (not Tracked(id)) then return '-', 'Tick the box to count skill-ups per hour for this craft.' end
+    local r = M.rate[id]
+    if (r == nil) then return 'waiting', 'Counting starts now; it shows after your first skill-up.' end
+    local secs = math.max(os.time() - r.start, 1)
+    local mins = math.floor(secs / 60)
+    local tip = string.format('%d skill-ups, +%.1f skill in %dh %02dm since tracking started.\nCounts reset on addon reload.',
+        r.ups, r.pts, math.floor(mins / 60), mins % 60)
+    if (secs < 60) then return tostring(r.ups) .. ' so far', tip end
+    local hrs = secs / 3600
+    return string.format('%.1f/hr (+%.1f/hr)', r.ups / hrs, r.pts / hrs), tip
+end
+
+-- On load, crafts already ticked start counting from now.
+function M.StartSaved()
+    local t = info.windowSettings and info.windowSettings.craftRate
+    for id in pairs(t or {}) do
+        if (M.rate[id] == nil) then M.rate[id] = { start = os.time(), ups = 0, pts = 0 } end
+    end
+end
+
+return M
+end)()
+-- ===== end Skills tab helpers =====
+
+local function DrawSkillTable(id, names, data, isCraft, d)
+    local labels = isCraft and { 'Skill', 'Level', 'Rank', 'Maxed', 'Per hour' } or { 'Skill', 'Level', 'Highest', 'Maxed' }
+    if (imgui.BeginTable(id, #labels, ImGuiTableFlags_RowBg)) then
         for _, l in ipairs(labels) do imgui.TableSetupColumn(l) end
         local st = info.SortHeader(id, labels)
 
@@ -1056,28 +1253,49 @@ local function DrawSkillTable(id, names, data, isCraft)
         table.sort(order, function(x, y) return names[x] < names[y] end)
         local capIdx = isCraft and 3 or 2
         local function cell(sid, i) local e = data and data[sid]; return e and e[i] end
+        local function capKey(sid) local v = cell(sid, capIdx); if (v == nil) then return nil end return (v ~= 0) and 1 or 0 end
         local keys = {
             function(sid) return names[sid] end,
             function(sid) return cell(sid, 1) end,
         }
-        if (isCraft) then keys[3] = function(sid) return cell(sid, 2) end end
-        keys[#keys + 1] = function(sid) local v = cell(sid, capIdx); if (v == nil) then return nil end return (v ~= 0) and 1 or 0 end
+        if (isCraft) then
+            keys[3] = function(sid) return cell(sid, 2) end
+            keys[4] = capKey
+            keys[5] = function(sid) local r = info.skills.rate[sid]; return (info.skills.Tracked(sid) and r) and r.ups or nil end
+        else
+            keys[3] = function(sid) local m = d and d.skillMax and d.skillMax[sid]; return m and tonumber(m.v) end
+            keys[4] = capKey
+        end
         info.SortRows(order, st, keys)
 
+        local function textTip(txt, tip)
+            imgui.Text(txt)
+            if (tip and imgui.IsItemHovered()) then imgui.SetTooltip(tip) end
+        end
         for _, sid in ipairs(order) do
             local e = data and data[sid]
             imgui.TableNextRow()
             imgui.TableSetColumnIndex(0)
             imgui.Text(names[sid])
             imgui.TableSetColumnIndex(1)
-            imgui.Text(e and tostring(e[1]) or '-')
+            textTip(info.skills.LevelText(d, sid, e))
             if (isCraft) then
                 imgui.TableSetColumnIndex(2)
                 imgui.Text(e and CraftRanks[e[2]] or '-')
+            else
+                imgui.TableSetColumnIndex(2)
+                local htxt, htip = info.skills.HighestText(d, sid, e)
+                local m = d and d.skillMax and d.skillMax[sid]
+                if (m and e and tonumber(e[1]) and tonumber(e[1]) < (tonumber(m.v) or 0)) then
+                    imgui.TextColored({ 1.0, 0.8, 0.3, 1.0 }, htxt)
+                    if (imgui.IsItemHovered()) then imgui.SetTooltip(htip) end
+                else
+                    textTip(htxt, htip)
+                end
             end
 
             -- Capped flag is the last saved value: index 2 for combat/magic, 3 for crafts.
-            imgui.TableSetColumnIndex(capIdx)
+            imgui.TableSetColumnIndex(3) -- Maxed is the 4th column in both layouts
             if (e == nil) then
                 imgui.Text('-')
             elseif ((e[capIdx] or 0) ~= 0) then
@@ -1085,8 +1303,47 @@ local function DrawSkillTable(id, names, data, isCraft)
             else
                 imgui.Text('No')
             end
+
+            -- Crafting: skill-ups per hour, with a box to turn it on or off for this craft.
+            if (isCraft) then
+                imgui.TableSetColumnIndex(4)
+                local on = { info.skills.Tracked(sid) }
+                if (imgui.Checkbox('##rate' .. tostring(sid), on)) then info.skills.SetTracked(sid, on[1]) end
+                if (imgui.IsItemHovered()) then imgui.SetTooltip('Count ' .. names[sid] .. ' skill-ups per hour') end
+                imgui.SameLine()
+                textTip(info.skills.RateText(sid))
+            end
         end
         imgui.EndTable()
+    end
+end
+
+-- The Skills tab: Combat, Magic and Crafting skills, each in a section that opens and closes.
+function info.DrawSkillsTab(d)
+    info.DrawSkillsJob(d)
+    local open = ImGuiTreeNodeFlags_DefaultOpen or 32
+    if (imgui.CollapsingHeader('Combat skills##skcombat', open)) then
+        DrawSkillTable('combat', CombatSkills, d.combat, false, d)
+    end
+    if (imgui.CollapsingHeader('Magic skills##skmagic', open)) then
+        DrawSkillTable('magic', MagicSkills, d.magic, false, d)
+    end
+    if (imgui.CollapsingHeader('Crafting skills##skcraft', open)) then
+        -- Clamming (HorizonXI's own skill) is listed with the crafts: ranks every 10 levels.
+        local craftNames, craftData = CraftSkills, d.crafts
+        if (d.clamming ~= nil and tonumber(d.clamming.skill)) then
+            craftNames, craftData = {}, {}
+            for k, v in pairs(CraftSkills) do craftNames[k] = v end
+            for k, v in pairs(d.crafts or {}) do craftData[k] = v end
+            local cs = tonumber(d.clamming.skill)
+            craftNames[99] = 'Clamming'
+            craftData[99] = { cs, math.min(math.floor(cs / 10), 10), 0 }
+        end
+        DrawSkillTable('crafts', craftNames, craftData, true, d)
+        if (d.clamming == nil) then
+            imgui.TextDisabled('Clamming: shows after your next clamming skill-up (or /info clamming <value>).')
+        end
+        imgui.TextDisabled('Per hour: tick a craft to count its skill-ups per hour (counts restart when the addon reloads).')
     end
 end
 
@@ -1395,7 +1652,158 @@ local function DrawStatus(d)
         end
         imgui.EndTable()
     end
+    local okShare, errShare = pcall(info.share.Draw, d)
+    if (not okShare) then imgui.TextDisabled("Share error: " .. tostring(errShare)) end
 end
+
+-- ===== Share Status tab to chat (info.share) =====
+-- A section at the bottom of the Status tab: pick which of its 3 sections to share (stats,
+-- /checkparam details, resistances) and a chat channel, then click Share. Long sections are split
+-- into several lines that go out 2 seconds apart. Sends only on click (HorizonXI's no-automation
+-- rule); picks are saved in window_settings.lua as share = { parts, channel, tell }.
+info.share = (function()
+local M = { lastSend = 0, status = nil, tell = nil }
+local PARTS = { { 'stats', 'Stats (HP, MP, STR..CHR, Attack, Defense)' }, { 'details', 'Details (/checkparam: accuracy, evasion...)' },
+    { 'resist', 'Resistances' } }
+local CHANNELS = { { 'Say', '/s' }, { 'Tell', '/t' }, { 'Party', '/p' }, { 'Linkshell', '/l' },
+    { 'Linkshell2', '/l2' }, { 'Shout', '/sh' }, { 'Yell', '/yell' } }
+local MAX_LEN = 110 -- characters per chat line
+local GAP = 2       -- seconds between lines
+
+local function Cfg()
+    info.windowSettings = info.windowSettings or {}
+    local c = info.windowSettings.share
+    if (type(c) ~= 'table') then
+        c = { parts = { stats = true }, channel = 3, tell = '' }
+        info.windowSettings.share = c
+    end
+    c.parts = c.parts or {}
+    return c
+end
+
+-- Packs "items" into lines no longer than MAX_LEN, the first line starting with `head`.
+local function Pack(head, items, out)
+    local line = head
+    for _, it in ipairs(items) do
+        local add = (line == head) and (' ' .. it) or (', ' .. it)
+        if (#line + #add > MAX_LEN and line ~= head) then
+            out[#out + 1] = line
+            line = head .. ' ' .. it
+        else
+            line = line .. add
+        end
+    end
+    if (line ~= head) then out[#out + 1] = line end
+end
+
+function M.Build(d, parts)
+    local s, out = d.status, {}
+    if (s == nil) then return out end
+    if (parts.stats) then
+        local items = { 'HP ' .. tostring(s.hp or 0), 'MP ' .. tostring(s.mp or 0) }
+        for i, n in ipairs(StatNames) do
+            local base = (s.stats and s.stats[i]) or 0
+            local mod = (s.mods and s.mods[i]) or 0
+            items[#items + 1] = n .. ' ' .. tostring(base) .. ((mod > 0) and ('+' .. mod) or (mod < 0 and tostring(mod) or ''))
+        end
+        items[#items + 1] = 'Atk ' .. tostring(s.atk or 0)
+        items[#items + 1] = 'Def ' .. tostring(s.def or 0)
+        local job = info.JobText(s.mainjob, s.mainlvl, (info.SubUnlocked(d) ~= false) and s.subjob or 0, s.sublvl)
+        Pack('Stats (' .. job .. '):', items, out)
+    end
+    if (parts.details) then
+        local items = {}
+        local cp = d.checkparam
+        for _, line in ipairs((cp and cp.lines) or {}) do
+            local label, value = line:match('^(.-)%s*:%s*(.+)$')
+            if (label ~= nil and label ~= '' and not CheckparamSkip[label:lower()]) then
+                items[#items + 1] = label .. ' ' .. value
+            elseif (label == nil and line ~= '') then
+                items[#items + 1] = line
+            end
+        end
+        if (#items > 0) then Pack('Details:', items, out) end
+    end
+    if (parts.resist) then
+        local items = {}
+        for i, n in ipairs(ResistNames) do items[#items + 1] = n .. ' ' .. tostring((s.resist and s.resist[i]) or 0) end
+        Pack('Resist:', items, out)
+    end
+    return out
+end
+
+function M.Send(d)
+    if (os.clock() < M.lastSend) then M.status = 'Wait a moment before sending again.'; return end
+    local c = Cfg()
+    local ch = CHANNELS[tonumber(c.channel) or 3] or CHANNELS[3]
+    local prefix = ch[2]
+    if (ch[1] == 'Tell') then
+        local who = tostring(c.tell or ''):gsub('%s', '')
+        if (who == '') then M.status = 'Type a name to send the tell to.'; return end
+        prefix = '/t ' .. who
+    end
+    local lines = M.Build(d, c.parts)
+    if (#lines == 0) then M.status = 'Tick at least one section (Details needs /checkparam data).'; return end
+    for i, l in ipairs(lines) do
+        local cmd = prefix .. ' ' .. l
+        if (i == 1) then
+            AshitaCore:GetChatManager():QueueCommand(1, cmd)
+        else
+            (function() AshitaCore:GetChatManager():QueueCommand(1, cmd) end):once((i - 1) * GAP)
+        end
+    end
+    M.lastSend = os.clock() + (#lines - 1) * GAP + 3
+    M.status = 'Sent ' .. #lines .. ' line' .. (#lines > 1 and ('s, ' .. GAP .. 's apart,') or '') .. ' to ' .. ch[1] .. ' at ' .. os.date('%H:%M:%S')
+end
+
+function M.Draw(d)
+    imgui.Spacing()
+    if (not imgui.CollapsingHeader('Share to chat##statusshare')) then return end
+    local c = Cfg()
+    local mine = (d == infoData[AshitaCore:GetMemoryManager():GetParty():GetMemberName(0) or ''])
+    imgui.Text('Sections:')
+    for _, p in ipairs(PARTS) do
+        imgui.SameLine()
+        local v = { c.parts[p[1]] == true }
+        if (imgui.Checkbox(p[1] == 'stats' and 'Stats' or (p[1] == 'details' and 'Details' or 'Resistances'), v)) then
+            c.parts[p[1]] = v[1] or nil
+            info.SaveWindowSettings()
+        end
+        if (imgui.IsItemHovered()) then imgui.SetTooltip(p[2]) end
+    end
+    imgui.Text('Channel:')
+    imgui.SameLine()
+    imgui.PushItemWidth(120)
+    local cur = tonumber(c.channel) or 3
+    if (imgui.BeginCombo('##sharechan', (CHANNELS[cur] or CHANNELS[3])[1])) then
+        for i, ch in ipairs(CHANNELS) do
+            if (imgui.Selectable(ch[1], i == cur)) then c.channel = i; info.SaveWindowSettings() end
+        end
+        imgui.EndCombo()
+    end
+    imgui.PopItemWidth()
+    if ((CHANNELS[cur] or {})[1] == 'Tell') then
+        imgui.SameLine()
+        M.tell = M.tell or { tostring(c.tell or '') }
+        imgui.PushItemWidth(140)
+        if (imgui.InputText('Name##sharetell', M.tell, 32)) then c.tell = M.tell[1]; info.SaveWindowSettings() end
+        imgui.PopItemWidth()
+    end
+    local lines = M.Build(d, c.parts)
+    imgui.TextDisabled('Preview (' .. #lines .. ' line' .. (#lines == 1 and '' or 's') .. '):')
+    for _, l in ipairs(lines) do imgui.TextWrapped(l) end
+    if (imgui.Button('Share##statusshare')) then M.Send(d) end
+    if (imgui.IsItemHovered()) then imgui.SetTooltip('Sends once per click. Several lines go out ' .. GAP .. ' seconds apart.') end
+    if (not mine) then
+        imgui.SameLine()
+        imgui.TextDisabled('(sharing the character picked above, not the one logged in)')
+    end
+    if (M.status) then imgui.TextDisabled(M.status) end
+end
+
+return M
+end)()
+-- ===== end Share Status tab =====
 
 -- Draws one currency table, listing only values that are not 0. Returns how many rows were shown.
 local function DrawCurrencyTable(id, layout, values, extra, gil)
@@ -4596,7 +5004,7 @@ end)()
 -- Turns tabs and background checks on or off. Saved in window_settings.lua: hiddenTabs[name] and
 -- off[key]. A hidden History or Metrics tab also stops that tab's recording.
 info.settings = (function()
-local TABS = { 'Status', 'Jobs', 'Combat', 'Crafting', 'Magic', 'Rank', 'Currencies', 'Resets', 'Warps',
+local TABS = { 'Status', 'Jobs', 'Skills', 'Rank', 'Currencies', 'Resets', 'Warps',
     'Key Items', 'Quests', 'Missions', 'Items', 'LFP', 'Gil History', 'Exp History', 'Abilities', 'Exp Camps', 'Metrics' }
 -- Tabs whose background work stops when the tab is hidden.
 local TAB_WORK = {
@@ -4614,6 +5022,7 @@ local CHECKS = {
     { 'keyitems', 'Key item capture', 'Saves your key items from the server' },
     { 'log', 'Quest and mission log capture', 'Saves your quest and mission log from the server (also used to tell if subjob is unlocked)' },
     { 'fame', 'Fame and clamming from chat', 'Reads fame and clamming skill-up lines in chat' },
+    { 'skillups', 'Skill-ups from chat', 'Reads your skill-up lines in chat for skill decimals (12.3) and crafting skill-ups per hour' },
     { 'eschide', 'Keyboard: Esc x3 hides the window', 'Press Esc three times quickly to hide the Character Info window (Esc still reaches the game)' },
     { 'padhide', 'Controller: B x3 hides, X x3 shows the window', 'On an Xbox controller, press B three times quickly to hide the Character Info window, or X three times quickly to show it (the presses still reach the game)' },
 }
@@ -5236,6 +5645,7 @@ function info.LoadWindowSettings()
     local saved = ReadInfo(info.windowFile)
     info.windowSettings = (type(saved) == 'table') and saved or {}
     local ws = info.windowSettings
+    if (info.skills) then pcall(info.skills.StartSaved) end
     if (tonumber(ws.showX) and tonumber(ws.showY)) then
         info.hideButtonPos = { ws.showX, ws.showY }
         info.showMoved = true
@@ -5440,32 +5850,8 @@ local function DrawInfoWindow()
                     end
                     imgui.EndTabItem()
                 end
-                if (info.settings.Tab('Combat') and imgui.BeginTabItem('Combat')) then
-                    info.DrawSkillsJob(d)
-                    DrawSkillTable('combat', CombatSkills, d.combat, false)
-                    imgui.EndTabItem()
-                end
-                if (info.settings.Tab('Crafting') and imgui.BeginTabItem('Crafting')) then
-                    info.DrawSkillsJob(d)
-                    -- Clamming (HorizonXI's own skill) is listed with the crafts: ranks every 10 levels.
-                    local craftNames, craftData = CraftSkills, d.crafts
-                    if (d.clamming ~= nil and tonumber(d.clamming.skill)) then
-                        craftNames, craftData = {}, {}
-                        for k, v in pairs(CraftSkills) do craftNames[k] = v end
-                        for k, v in pairs(d.crafts or {}) do craftData[k] = v end
-                        local cs = tonumber(d.clamming.skill)
-                        craftNames[99] = 'Clamming'
-                        craftData[99] = { cs, math.min(math.floor(cs / 10), 10), 0 }
-                    end
-                    DrawSkillTable('crafts', craftNames, craftData, true)
-                    if (d.clamming == nil) then
-                        imgui.TextDisabled('Clamming: shows after your next clamming skill-up (or /info clamming <value>).')
-                    end
-                    imgui.EndTabItem()
-                end
-                if (info.settings.Tab('Magic') and imgui.BeginTabItem('Magic')) then
-                    info.DrawSkillsJob(d)
-                    DrawSkillTable('magic', MagicSkills, d.magic, false)
+                if (info.settings.Tab('Skills') and imgui.BeginTabItem('Skills')) then
+                    info.DrawSkillsTab(d)
                     imgui.EndTabItem()
                 end
                 if (info.settings.Tab('Rank') and imgui.BeginTabItem('Rank')) then
@@ -6931,6 +7317,7 @@ ashita.events.register('packet_in', 'infomanager_metricspkt_cb', function(e) if 
 ashita.events.register('d3d_present', 'infomanager_itemsave_cb', function() if (info.settings.Tab('Items')) then Items.Tick() end end)
 ashita.events.register('unload', 'infomanager_unload_cb', Items.OnUnload)
 ashita.events.register('text_in', 'infomanager_checkparam_cb', OnCheckparamText)
+ashita.events.register('text_in', 'infomanager_skills_cb', function(e) if (info.settings.On('skillups')) then pcall(info.skills.OnText, e) end end)
 ashita.events.register('text_in', 'infomanager_fame_cb', function(e) if (info.settings.On('fame')) then return OnFameText(e) end end)
 ashita.events.register('text_in', 'infomanager_exphist_text_cb', function(e) if (info.settings.Tab('Exp History')) then pcall(info.exphist.OnText, e) end end)
 ashita.events.register('d3d_present', 'infomanager_exphist_cb', function() pcall(info.exphist.Tick) end)
