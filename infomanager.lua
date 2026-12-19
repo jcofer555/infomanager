@@ -1511,12 +1511,26 @@ local function DrawYesNo(v)
 end
 
 local function DrawWarps(d)
-    local warps = d.warps or {}
+    d.warps = d.warps or {}
+    local warps = d.warps
+    -- Owned can be ticked here (same as /crystal and /outpost), one at a time or All / None.
+    local function Owned(t, key, id)
+        local v = { t[key] == true }
+        if (imgui.Checkbox('##own' .. id, v)) then
+            t[key] = v[1] or nil
+            SaveInfo()
+        end
+    end
+    imgui.Text('Teleports')
+    imgui.SameLine()
+    if (imgui.SmallButton('All##warpall')) then for _, c in ipairs(GateCrystals) do warps[c.key] = true end; SaveInfo() end
+    imgui.SameLine()
+    if (imgui.SmallButton('None##warpnone')) then for _, c in ipairs(GateCrystals) do warps[c.key] = nil end; SaveInfo() end
     if (imgui.BeginTable('warps', 3, ImGuiTableFlags_RowBg)) then
         imgui.TableSetupColumn('Name')
         imgui.TableSetupColumn('Level')
-        imgui.TableSetupColumn('Available')
-        local st = info.SortHeader('warps', { 'Name', 'Level', 'Available' })
+        imgui.TableSetupColumn('Owned')
+        local st = info.SortHeader('warps', { 'Name', 'Level', 'Owned' })
         local list = {}
         for i, c in ipairs(GateCrystals) do list[i] = c end
         info.SortRows(list, st, {
@@ -1531,22 +1545,29 @@ local function DrawWarps(d)
             imgui.Selectable(c.label, false, ImGuiSelectableFlags_SpanAllColumns or 2)
             if (c.tip and imgui.IsItemHovered()) then imgui.SetTooltip(c.tip) end
             imgui.TableSetColumnIndex(1); imgui.Text(tostring(c.level))
-            imgui.TableSetColumnIndex(2); DrawYesNo(warps[c.key] == true)
+            imgui.TableSetColumnIndex(2); Owned(warps, c.key, 'w' .. c.key)
         end
         imgui.EndTable()
     end
 
     imgui.Spacing()
     imgui.Text('Outpost Warps')
+    imgui.SameLine()
+    d.outposts = d.outposts or {}
+    local outposts = d.outposts
+    if (imgui.SmallButton('All##opall')) then for _, o in ipairs(OutpostRegions) do outposts[o.key] = true end; SaveInfo() end
+    imgui.SameLine()
+    if (imgui.SmallButton('None##opnone')) then for _, o in ipairs(OutpostRegions) do outposts[o.key] = nil end; SaveInfo() end
+    imgui.SameLine()
+    imgui.TextDisabled('(rank 3 is needed to use outpost warps from Jeuno)')
     imgui.Separator()
-    local outposts = d.outposts or {}
     if (imgui.BeginTable('outposts', 5, ImGuiTableFlags_RowBg)) then
         imgui.TableSetupColumn('Region')
         imgui.TableSetupColumn('Zone')
         imgui.TableSetupColumn('Control')
         imgui.TableSetupColumn('Level')
-        imgui.TableSetupColumn('Available')
-        local st = info.SortHeader('outposts', { 'Region', 'Zone', 'Control', 'Level', 'Available' })
+        imgui.TableSetupColumn('Owned')
+        local st = info.SortHeader('outposts', { 'Region', 'Zone', 'Control', 'Level', 'Owned' })
         local list = {}
         for i, o in ipairs(OutpostRegions) do list[i] = o end
         info.SortRows(list, st, {
@@ -1574,7 +1595,7 @@ local function DrawWarps(d)
                 imgui.Text(ControlNames[owner] or ('Unknown (' .. owner .. ')'))
             end
             imgui.TableSetColumnIndex(3); imgui.Text(o.level or '-')
-            imgui.TableSetColumnIndex(4); DrawYesNo(outposts[o.key] == true)
+            imgui.TableSetColumnIndex(4); Owned(outposts, o.key, 'o' .. o.key)
         end
         imgui.EndTable()
     end
@@ -1616,6 +1637,24 @@ local function DrawResets(d)
         imgui.TextDisabled('Nothing recorded yet. Type /testyourmite, /pullingthestrings, /pullingtheplug, /ecobastok, /ecosandoria, /ecowindurst or /highwind when you do one.')
     end
 
+    -- Buttons that do the same as the slash commands (record that it was done just now).
+    imgui.Spacing()
+    imgui.Text('Mark done now:')
+    for _, key in ipairs(ResetOrder) do
+        if (key == 'eco') then
+            for _, n in ipairs(EcoOrder) do
+                imgui.SameLine()
+                if (imgui.SmallButton('Eco ' .. EcoNames[n] .. '##rsbtn' .. n)) then info.RecordReset('eco', true, n) end
+                if (imgui.IsItemHovered()) then imgui.SetTooltip('Same as /eco' .. n .. ' now') end
+            end
+        else
+            imgui.SameLine()
+            if (imgui.SmallButton(ResetEvents[key].label .. '##rsbtn' .. key)) then info.RecordReset(key, true) end
+            if (imgui.IsItemHovered()) then imgui.SetTooltip('Same as /' .. key .. ' now. Right-click to clear it.') end
+            if (imgui.IsItemClicked(1)) then info.ClearReset(key) end
+        end
+    end
+
     -- Eco Warrior nations: bright = still to do, dark = done. The moment all three are recorded
     -- they all turn bright again.
     local done = (d.eco and d.eco.done) or {}
@@ -1638,6 +1677,7 @@ local function DrawResets(d)
             imgui.Text(EcoSneak[n])
         end
     end
+    if (info.DrawResetsExtra ~= nil) then pcall(info.DrawResetsExtra, d) end
 end
 
 -- Records the time an event was done for the current character.
@@ -2232,6 +2272,32 @@ local function AreaEntries(kind, area, raw, status)
     end
     table.sort(ids, function(x, y) return x.name:lower() < y.name:lower() end)
     return ids
+end
+
+-- For the extra modules: name -> 'done' or 'current' for every quest or mission in the saved log,
+-- plus the current CoP mission id (CoP has no completed bits; ids increase as it goes on).
+function info.LogStatusMap(d, kind)
+    local raw, out = {}, {}
+    for t, hex in pairs((d and d.logFlags) or {}) do raw[t] = hex end
+    if (next(raw) == nil) then return out, nil end
+    for _, area in ipairs(kind == 'quests' and QuestAreas or MissionAreas) do
+        local ok, list = pcall(AreaEntries, kind, area, raw, 1)
+        if (ok) then
+            for _, en in ipairs(list) do
+                if (en.done or out[en.name] == nil) then out[en.name] = en.done and 'done' or 'current' end
+            end
+        end
+    end
+    local cop = nil
+    if (kind == 'missions') then
+        for _, area in ipairs(MissionAreas) do
+            if (area.key == 'cop') then
+                local ok, v = pcall(CurrentMission, raw, area, false)
+                if (ok) then cop = v end
+            end
+        end
+    end
+    return out, cop
 end
 
 local function DrawLog(d, kind, areas)

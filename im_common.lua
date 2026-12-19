@@ -1,0 +1,349 @@
+-- InfoManager: shared helpers for the extra modules (im_*.lua). Loaded first; sets info.C.
+return function(info, ctx)
+local imgui = require('imgui')
+local C = {}
+info.C = C
+
+function C.Mem() return AshitaCore:GetMemoryManager() end
+function C.Res() return AshitaCore:GetResourceManager() end
+
+-- ----- player -----
+function C.PlayerName()
+    local ok, n = pcall(function() return C.Mem():GetParty():GetMemberName(0) end)
+    if (ok and n ~= nil and n ~= '') then return n end
+    return nil
+end
+function C.InGame()
+    local ok, r = pcall(function()
+        local p = C.Mem():GetPlayer()
+        return p:GetLoginStatus() == 2 and p:GetIsZoning() == 0
+    end)
+    return ok and r or false
+end
+-- main job id, main level, sub job id (0 = none), sub level
+function C.Jobs()
+    local ok, a, b, c, d = pcall(function()
+        local p = C.Mem():GetPlayer()
+        return p:GetMainJob(), p:GetMainJobLevel(), p:GetSubJob(), p:GetSubJobLevel()
+    end)
+    if (not ok) then return 0, 0, 0, 0 end
+    return a or 0, b or 0, c or 0, d or 0
+end
+C.JOB = { 'WAR', 'MNK', 'WHM', 'BLM', 'RDM', 'THF', 'PLD', 'DRK', 'BST', 'BRD', 'RNG', 'SAM', 'NIN', 'DRG', 'SMN',
+    'BLU', 'COR', 'PUP', 'DNC', 'SCH', 'GEO', 'RUN' }
+function C.JobAbbr(id) return C.JOB[id] or '' end
+function C.ZoneId()
+    local ok, z = pcall(function() return C.Mem():GetParty():GetMemberZone(0) end)
+    return ok and z or 0
+end
+function C.ZoneName(id)
+    local ok, n = pcall(function() return C.Res():GetString('zones.names', id) end)
+    return (ok and n) or ('Zone ' .. tostring(id))
+end
+function C.MyServerId()
+    local ok, v = pcall(function() return C.Mem():GetParty():GetMemberServerId(0) end)
+    return ok and v or 0
+end
+function C.HasKeyItem(id)
+    local ok, v = pcall(function() return C.Mem():GetPlayer():HasKeyItem(id) end)
+    return ok and v or false
+end
+function C.HasSpell(id)
+    local ok, v = pcall(function() return C.Mem():GetPlayer():HasSpell(id) end)
+    return ok and v or false
+end
+-- Town zones (no adventuring there): the nations, Jeuno, the outpost towns, Norg, Tavnazian
+-- Safehold and the ships/airships.
+C.TOWNS = {}
+for _, z in ipairs({ 26, 48, 50, 53, 220, 221, 223, 224, 225, 226, 227, 230, 231, 232, 233, 234, 235, 236, 237, 238, 239,
+    240, 241, 242, 243, 244, 245, 246, 247, 248, 249, 250, 252, 256, 257, 280, 284 }) do C.TOWNS[z] = true end
+function C.InTown(z) return C.TOWNS[z or C.ZoneId()] == true end
+
+-- ----- items -----
+C.BAGS = {
+    { id = 0, name = 'Inventory' }, { id = 1, name = 'Safe' }, { id = 2, name = 'Storage' },
+    { id = 3, name = 'Temporary' }, { id = 4, name = 'Locker' }, { id = 5, name = 'Satchel' },
+    { id = 6, name = 'Sack' }, { id = 7, name = 'Case' }, { id = 8, name = 'Wardrobe' },
+    { id = 9, name = 'Safe 2' }, { id = 10, name = 'Wardrobe 2' }, { id = 11, name = 'Wardrobe 3' },
+    { id = 12, name = 'Wardrobe 4' },
+}
+function C.Item(id)
+    local ok, it = pcall(function() return C.Res():GetItemById(id) end)
+    if (ok) then return it end
+    return nil
+end
+function C.ItemName(id)
+    local it = C.Item(id)
+    if (it ~= nil and it.Name ~= nil) then return it.Name[1] or ('Item #' .. id) end
+    return 'Item #' .. tostring(id)
+end
+local nameCache = {}
+function C.ItemByName(name)
+    if (name == nil or name == '') then return nil end
+    local key = name:lower()
+    if (nameCache[key] ~= nil) then return nameCache[key] or nil end
+    local ok, it = pcall(function() return C.Res():GetItemByName(name, 0) end)
+    if (ok and it ~= nil and it.Id ~= nil and it.Id > 0) then nameCache[key] = it; return it end
+    nameCache[key] = false
+    return nil
+end
+-- Live count of an item on this character: total, { [bagName] = n }
+function C.CountItem(id)
+    local total, per = 0, {}
+    pcall(function()
+        local inv = C.Mem():GetInventory()
+        for _, b in ipairs(C.BAGS) do
+            for j = 0, inv:GetContainerCountMax(b.id) do
+                local e = inv:GetContainerItem(b.id, j)
+                if (e ~= nil and e.Id == id) then
+                    local n = (e.Count ~= nil and e.Count > 0) and e.Count or 1
+                    total = total + n
+                    per[b.name] = (per[b.name] or 0) + n
+                end
+            end
+        end
+    end)
+    return total, per
+end
+-- used, max for a bag (max 0 = not available)
+function C.BagUsage(bagId)
+    local used, max = 0, 0
+    pcall(function()
+        local inv = C.Mem():GetInventory()
+        max = inv:GetContainerCountMax(bagId) or 0
+        -- Slot 0 is the gil slot in the inventory; the game counts 1..max as usable.
+        for j = 1, max do
+            local e = inv:GetContainerItem(bagId, j)
+            if (e ~= nil and e.Id ~= 0 and e.Id ~= 65535) then used = used + 1 end
+        end
+    end)
+    return used, max
+end
+-- Item id equipped in a slot (0 main, 1 sub, 2 range, 3 ammo, ...), or 0.
+function C.Equipped(slot)
+    local ok, id = pcall(function()
+        local inv = C.Mem():GetInventory()
+        local eq = inv:GetEquippedItem(slot)
+        if (eq == nil or eq.Index == 0) then return 0 end
+        local idx = bit.band(eq.Index, 0xFF)
+        local cont = bit.rshift(bit.band(eq.Index, 0xFF00), 8)
+        local it = inv:GetContainerItem(cont, idx)
+        return (it and it.Id) or 0
+    end)
+    return (ok and id) or 0
+end
+function C.Gil()
+    local ok, g = pcall(function()
+        local e = C.Mem():GetInventory():GetContainerItem(0, 0)
+        return e and e.Count or 0
+    end)
+    return (ok and g) or 0
+end
+
+-- ----- files -----
+local function ser(v, ind)
+    ind = ind or ''
+    local t = type(v)
+    if (t == 'string') then return string.format('%q', v) end
+    if (t == 'number' or t == 'boolean') then return tostring(v) end
+    if (t ~= 'table') then return 'nil' end
+    local keys = {}
+    for k in pairs(v) do keys[#keys + 1] = k end
+    table.sort(keys, function(a, b)
+        if (type(a) == type(b)) then return a < b end
+        return type(a) == 'number'
+    end)
+    local out = { '{\n' }
+    local ni = ind .. '    '
+    for _, k in ipairs(keys) do
+        local ks = (type(k) == 'string' and k:match('^[%a_][%w_]*$')) and k or ('[' .. ser(k) .. ']')
+        out[#out + 1] = ni .. ks .. ' = ' .. ser(v[k], ni) .. ',\n'
+    end
+    out[#out + 1] = ind .. '}'
+    return table.concat(out)
+end
+C.Serialize = ser
+function C.Path(name) return ctx.dir .. '\\' .. name end
+function C.Load(name)
+    local f = loadfile(C.Path(name))
+    if (f == nil) then return nil end
+    local ok, t = pcall(f)
+    if (ok and type(t) == 'table') then return t end
+    return nil
+end
+function C.Save(name, t)
+    ashita.fs.create_dir(ctx.dir)
+    local p = C.Path(name)
+    local f = io.open(p .. '.tmp', 'w')
+    if (f == nil) then return false end
+    f:write('return ' .. ser(t) .. '\n')
+    f:close()
+    os.remove(p)
+    return os.rename(p .. '.tmp', p) ~= nil
+end
+-- Data file shipped next to infomanager.lua.
+function C.LoadData(name)
+    local paths = {}
+    if (addon ~= nil and type(addon.path) == 'string') then paths[#paths + 1] = addon.path .. name end
+    paths[#paths + 1] = AshitaCore:GetInstallPath() .. 'addons\\infomanager\\' .. name
+    for _, p in ipairs(paths) do
+        local f = loadfile(p)
+        if (f ~= nil) then
+            local ok, t = pcall(f)
+            if (ok and type(t) == 'table') then return t end
+        end
+    end
+    return nil
+end
+
+-- ----- chat -----
+function C.Queue(cmd)
+    pcall(function() AshitaCore:GetChatManager():QueueCommand(1, cmd) end)
+end
+-- Strips FFXI colour / auto-translate control bytes from a chat line.
+function C.CleanText(s)
+    if (s == nil) then return '' end
+    s = s:gsub('\30.', ''):gsub('\31.', ''):gsub('\127\49', ''):gsub('\239[\39\40]', ''):gsub('[%z\1-\8\11\12\14-\31]', '')
+    return s
+end
+
+-- ----- ui -----
+function C.Tip(text) if (imgui.IsItemHovered()) then imgui.SetTooltip(text) end end
+function C.Green(text) imgui.TextColored({ 0.45, 1.0, 0.45, 1.0 }, text) end
+function C.Red(text) imgui.TextColored({ 1.0, 0.45, 0.45, 1.0 }, text) end
+function C.Orange(text) imgui.TextColored({ 1.0, 0.75, 0.3, 1.0 }, text) end
+function C.Gray(text) imgui.TextDisabled(text) end
+-- Combo from a list of strings; returns the new index (or the same).
+function C.Combo(id, cur, list, width)
+    if (width) then imgui.SetNextItemWidth(width) end
+    local nc = cur
+    if (imgui.BeginCombo(id, list[cur] or '')) then
+        for i, v in ipairs(list) do
+            if (imgui.Selectable(v .. '##' .. id .. i, i == cur)) then nc = i end
+        end
+        imgui.EndCombo()
+    end
+    return nc
+end
+-- Width that fits the longest string plus a little padding (for character pickers and the like).
+function C.FitWidth(list, extra)
+    local w = 60
+    for _, s in ipairs(list) do
+        local ok, tw = pcall(imgui.CalcTextSize, s)
+        if (ok) then
+            if (type(tw) == 'table') then tw = tw.x or tw[1] end
+            if (type(tw) == 'number' and tw > w) then w = tw end
+        end
+    end
+    return w + (extra or 40)
+end
+function C.MousePos()
+    local ok, a, b = pcall(imgui.GetMousePos)
+    if (not ok) then return 0, 0 end
+    if (type(a) == 'table') then return a.x or a[1], a.y or a[2] end
+    if (type(a) == 'userdata') then return a.x, a.y end
+    return a, b
+end
+
+-- ----- action packet (0x028) -----
+-- Bits are read least significant first, starting at byte 5 (the actor id).
+function C.ParseAction(data)
+    local pos = 5 * 8
+    local function rd(n)
+        local v, mul = 0, 1
+        for _ = 1, n do
+            local byte = data:byte(math.floor(pos / 8) + 1) or 0
+            if (math.floor(byte / 2 ^ (pos % 8)) % 2 == 1) then v = v + mul end
+            mul = mul * 2
+            pos = pos + 1
+        end
+        return v
+    end
+    local a = { actor = rd(32), tcount = rd(6), rescount = rd(4), cat = rd(4), param = rd(32), info = rd(32), targets = {} }
+    for _ = 1, a.tcount do
+        local t = { id = rd(32), n = rd(4), acts = {} }
+        for _ = 1, t.n do
+            local r = { miss = rd(3), kind = rd(2), sub = rd(12), info = rd(5), scale = rd(5), value = rd(17), msg = rd(10), bits = rd(31) }
+            if (rd(1) == 1) then r.addKind = rd(6); r.addInfo = rd(4); r.addValue = rd(17); r.addMsg = rd(10) end
+            if (rd(1) == 1) then r.spKind = rd(6); r.spInfo = rd(4); r.spValue = rd(14); r.spMsg = rd(10) end
+            t.acts[#t.acts + 1] = r
+        end
+        a.targets[#a.targets + 1] = t
+    end
+    return a
+end
+function C.U32(data, off) -- off is 0-based
+    local b1, b2, b3, b4 = data:byte(off + 1, off + 4)
+    return (b1 or 0) + (b2 or 0) * 256 + (b3 or 0) * 65536 + (b4 or 0) * 16777216
+end
+function C.U16(data, off)
+    local b1, b2 = data:byte(off + 1, off + 2)
+    return (b1 or 0) + (b2 or 0) * 256
+end
+function C.EntityName(serverId)
+    local ok, n = pcall(function()
+        local em = C.Mem():GetEntity()
+        for i = 0, 2303 do
+            if (em:GetServerId(i) == serverId) then return em:GetName(i) end
+        end
+        return nil
+    end)
+    return ok and n or nil
+end
+
+-- ----- Vana'diel time -----
+-- Vana'diel time runs 25x real time. Epoch used by most tools: 2002-06-23 15:00 UTC (unix
+-- 1024844400). One Vana'diel day = 3456 real seconds.
+C.VANA_EPOCH = 1024844400
+C.DAYS = { 'Firesday', 'Earthsday', 'Watersday', 'Windsday', 'Iceday', 'Lightningday', 'Lightsday', 'Darksday' }
+C.DAY_COLORS = {
+    { 1.0, 0.35, 0.3, 1 }, { 0.85, 0.75, 0.35, 1 }, { 0.35, 0.6, 1.0, 1 }, { 0.4, 0.95, 0.45, 1 },
+    { 0.6, 0.9, 1.0, 1 }, { 0.8, 0.5, 1.0, 1 }, { 1.0, 1.0, 0.85, 1 }, { 0.6, 0.55, 0.7, 1 },
+}
+function C.Vana(now)
+    now = now or os.time()
+    local vsec = (now - C.VANA_EPOCH) * 25 + ((898 * 360 + 30) * 86400) -- same base as pyogenes' timer
+    local vday = math.floor(vsec / 86400)
+    local t = {}
+    t.secOfDay = vsec % 86400
+    t.hour = math.floor(t.secOfDay / 3600)
+    t.min = math.floor((t.secOfDay % 3600) / 60)
+    t.weekday = (vday % 8) + 1
+    t.year = math.floor(vday / 360)
+    t.month = math.floor((vday % 360) / 30) + 1
+    t.day = (vday % 30) + 1
+    t.vday = vday
+    -- Moon: 84 Vana'diel day cycle; 0% (new) at cycle day 0... phase percent as the game shows.
+    local md = (vday + 26) % 84 -- 0 = full moon (100%), 42 = new moon (0%)
+    t.moonDay = md
+    local pct
+    if (md <= 42) then pct = 100 - math.floor(md * 100 / 42 + 0.5) else pct = math.floor((md - 42) * 100 / 42 + 0.5) end
+    t.moonPct = pct
+    local waxing = md > 42
+    local name
+    if (pct >= 90) then name = 'Full Moon'
+    elseif (pct <= 10) then name = 'New Moon'
+    elseif (waxing) then name = (pct >= 60) and 'Waxing Gibbous' or ((pct >= 40) and 'First Quarter' or 'Waxing Crescent')
+    else name = (pct >= 60) and 'Waning Gibbous' or ((pct >= 40) and 'Last Quarter' or 'Waning Crescent') end
+    t.moonName = name
+    t.waxing = waxing
+    t.realPerVanaDay = 3456
+    return t
+end
+-- Real seconds until the next Vana'diel time of day (hour, min).
+function C.SecondsUntilVana(hour, min, now)
+    local v = C.Vana(now)
+    local target = hour * 3600 + (min or 0) * 60
+    local diff = target - v.secOfDay
+    if (diff <= 0) then diff = diff + 86400 end
+    return diff / 25
+end
+function C.FmtDuration(sec)
+    sec = math.max(0, math.floor(sec))
+    local h, m, s = math.floor(sec / 3600), math.floor((sec % 3600) / 60), sec % 60
+    if (h > 0) then return string.format('%dh %02dm', h, m) end
+    return string.format('%dm %02ds', m, s)
+end
+
+return { }
+end
