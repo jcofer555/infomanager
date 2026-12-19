@@ -1,12 +1,12 @@
-# InfoExporter
+# InfoManager
 
 An Ashita v4 addon for HorizonXI. It keeps a record of every character you log in on and shows it in one **Character Info** window. It also adds a small gil and items panel and an EXP bar at the bottom of the screen.
 
 ## Install
 
-1. Copy this whole repo into `addons\infoexporter\`, so you have `addons\infoexporter\infoexporter.lua`, `slips.lua`, `exp_camps.lua`, `aggro_mobs.lua`, `log_guides.lua`, `atlist.lua` and the `metrics\` folder side by side.
-2. Optional: put `log_names.lua` next to it, or in `config\addons\infoexporter\`. It holds the quest and mission names shown on the Quests and Missions tabs.
-3. In game, type `/addon load infoexporter`.
+1. Copy this whole repo into `addons\infomanager\`, so you have `addons\infomanager\infomanager.lua`, `slips.lua`, `exp_camps.lua`, `aggro_mobs.lua`, `log_guides.lua`, `atlist.lua` and the `metrics\` folder side by side.
+2. Optional: put `log_names.lua` next to it, or in `config\addons\infomanager\`. It holds the quest and mission names shown on the Quests and Missions tabs.
+3. In game, type `/addon load infomanager`.
 
 ## The Character Info window
 
@@ -118,9 +118,9 @@ The Metrics tab runs the Metrics addon by Metra inside this window. You get its 
 
 **Setup:**
 
-1. Nothing to install: the Metrics code ships with InfoExporter in `addons\infoexporter\metrics\` (Metra's Metrics, BSD licensed; see `metrics\LICENSE.txt`). The separate Metrics addon isn't needed and can be deleted.
+1. Nothing to install: the Metrics code ships with InfoManager in `addons\infomanager\metrics\` (Metra's Metrics, BSD licensed; see `metrics\LICENSE.txt`). The separate Metrics addon isn't needed and can be deleted.
 2. If the separate Metrics addon is still installed, don't load it (`/addon unload metrics`). Otherwise Metrics runs twice.
-3. Set up your Metrics settings again from the Settings tab. This copy saves its settings under infoexporter's settings folder. Exports still go to `config\Metrics\`.
+3. Set up your Metrics settings again from the Settings tab. This copy saves its settings under infomanager's settings folder. Exports still go to `config\Metrics\`.
 
 Metrics commands such as `/met reset` and `/met nano` still work. If the tab shows an error, copy its text so it can be fixed.
 
@@ -202,7 +202,7 @@ XIUI (and similar overlays) draws on a layer that is always above every window, 
 
 ## Saved files
 
-These files are saved in `config\addons\infoexporter\`:
+These files are saved in `config\addons\infomanager\`:
 
 | File | Holds |
 |---|---|
@@ -218,9 +218,9 @@ These files are saved in `config\addons\infoexporter\`:
 | `exp_history.lua` | Exp History tab rows, per character |
 | `log_names.lua` (optional) | Quest and mission names |
 
-Metrics settings are stored in Ashita's per-character settings folders under `config\addons\infoexporter\`.
+Metrics settings are stored in Ashita's per-character settings folders under `config\addons\infomanager\`.
 
 ## Requirements
 
 - Ashita v4 (HorizonXI)
-- Nothing else. InfoExporter doesn't need any other addon: the storage slip list (`slips.lua`), the EXP camp list (`exp_camps.lua`), the aggro monster list (`aggro_mobs.lua`), the quest and mission walkthroughs (`log_guides.lua`) and the Metrics code (`metrics\`) ship in its own folder. Keep the whole `addons\infoexporter\` folder together.
+- Nothing else. InfoManager doesn't need any other addon: the storage slip list (`slips.lua`), the EXP camp list (`exp_camps.lua`), the aggro monster list (`aggro_mobs.lua`), the quest and mission walkthroughs (`log_guides.lua`) and the Metrics code (`metrics\`) ship in its own folder. Keep the whole `addons\infomanager\` folder together.

@@ -1,4 +1,4 @@
-Metrics addon by Metra (https://github.com/RaraProjects/metrics), bundled with infoexporter.
+Metrics addon by Metra (https://github.com/RaraProjects/metrics), bundled with infomanager.
 
 Copyright © 2024, Metra of HorizonXI
 All rights reserved.

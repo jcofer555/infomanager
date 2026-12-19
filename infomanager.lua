@@ -1,4 +1,4 @@
-addon.name    = 'infoexporter'
+addon.name    = 'infomanager'
 addon.author  = 'jcofer555'
 addon.version = '1.0'
 addon.desc    = 'Character info window: status, skills, rank, currencies, reset timers and warps.'
@@ -50,7 +50,33 @@ local function ResetAvailableAt(def, ts)
 end
 
 -- ===== /info popup =====
-local infoDir = AshitaCore:GetInstallPath() .. 'config\\addons\\infoexporter'
+local infoDir = AshitaCore:GetInstallPath() .. 'config\\addons\\infomanager'
+-- The addon was renamed from infoexporter: on the first load under the new name, saved data in
+-- config\addons\infoexporter is copied over (the old folder is left alone).
+do
+    local old = AshitaCore:GetInstallPath() .. 'config\\addons\\infoexporter'
+    local function copyDir(src, dst)
+        ashita.fs.create_dir(dst)
+        local ok, names = pcall(ashita.fs.get_directory, src, '.*')
+        if (not ok or type(names) ~= 'table') then return end
+        for _, n in pairs(names) do
+            if (n ~= '.' and n ~= '..') then
+                local f = io.open(src .. '\\' .. n, 'rb')
+                if (f ~= nil) then
+                    local data = f:read('*a')
+                    f:close()
+                    if (data ~= nil and not ashita.fs.exists(dst .. '\\' .. n)) then
+                        local o = io.open(dst .. '\\' .. n, 'wb')
+                        if (o ~= nil) then o:write(data); o:close() end
+                    end
+                else
+                    copyDir(src .. '\\' .. n, dst .. '\\' .. n)
+                end
+            end
+        end
+    end
+    if (not ashita.fs.exists(infoDir) and ashita.fs.exists(old)) then pcall(copyDir, old, infoDir) end
+end
 local infoFile = infoDir .. '\\char_info.lua'
 local infoData = {}
 local infoVisible = { false }
@@ -187,7 +213,7 @@ local function LoadInfo()
     end
     if (data == false) then
         infoLoadFailed = true
-        print(chat.header('InfoExporter'):append(chat.message('char_info.lua could not be read; saving is paused so it is not overwritten.')))
+        print(chat.header('InfoManager'):append(chat.message('char_info.lua could not be read; saving is paused so it is not overwritten.')))
         return
     end
     infoLoadFailed = false
@@ -249,7 +275,7 @@ local function OnCurrencyPacket(e)
         info.SaveCurrencies()
     end)
     if (not ok) then
-        print(chat.header('InfoExporter'):append(chat.message('Currency capture failed: ' .. tostring(err))))
+        print(chat.header('InfoManager'):append(chat.message('Currency capture failed: ' .. tostring(err))))
     end
 end
 
@@ -260,12 +286,12 @@ function info.DumpCurrencies()
     local d = infoData[name]
     local raw = d and d.currencyRaw
     if (raw == nil or (raw.c1 == nil and raw.c2 == nil)) then
-        print(chat.header('InfoExporter'):append(chat.message('No currency packets captured yet. Open Main Menu > Status > Currencies and Currencies 2.')))
+        print(chat.header('InfoManager'):append(chat.message('No currency packets captured yet. Open Main Menu > Status > Currencies and Currencies 2.')))
         return
     end
     for _, key in ipairs({ 'c1', 'c2' }) do
         if (raw[key]) then
-            print(chat.header('InfoExporter'):append(chat.message(key .. ' (' .. (#raw[key] / 2) .. ' bytes):')))
+            print(chat.header('InfoManager'):append(chat.message(key .. ' (' .. (#raw[key] / 2) .. ' bytes):')))
             for i = 1, #raw[key], 64 do
                 print(raw[key]:sub(i, i + 63))
             end
@@ -279,7 +305,7 @@ end
 function info.FindCurrencyValue(n)
     n = tonumber(n)
     if (n == nil) then
-        print(chat.header('InfoExporter'):append(chat.message('Usage: /info find <number>')))
+        print(chat.header('InfoManager'):append(chat.message('Usage: /info find <number>')))
         return
     end
     local name = AshitaCore:GetMemoryManager():GetParty():GetMemberName(0)
@@ -287,7 +313,7 @@ function info.FindCurrencyValue(n)
     local d = infoData[name]
     local raw = d and d.currencyRaw
     if (raw == nil) then
-        print(chat.header('InfoExporter'):append(chat.message('No currency packets captured yet. Open Status > Currencies and Currencies 2 first.')))
+        print(chat.header('InfoManager'):append(chat.message('No currency packets captured yet. Open Status > Currencies and Currencies 2 first.')))
         return
     end
     local found = 0
@@ -300,20 +326,20 @@ function info.FindCurrencyValue(n)
                 local u16 = bytes[off + 1] + bytes[off + 2] * 256
                 if (u16 == n) then
                     found = found + 1
-                    print(chat.header('InfoExporter'):append(chat.message(string.format('%s: 0x%02X as uint16', key, off))))
+                    print(chat.header('InfoManager'):append(chat.message(string.format('%s: 0x%02X as uint16', key, off))))
                 end
                 if (off <= #bytes - 4) then
                     local i32 = bytes[off + 1] + bytes[off + 2] * 256 + bytes[off + 3] * 65536 + bytes[off + 4] * 16777216
                     if (i32 == n) then
                         found = found + 1
-                        print(chat.header('InfoExporter'):append(chat.message(string.format('%s: 0x%02X as int32', key, off))))
+                        print(chat.header('InfoManager'):append(chat.message(string.format('%s: 0x%02X as int32', key, off))))
                     end
                 end
             end
         end
     end
     if (found == 0) then
-        print(chat.header('InfoExporter'):append(chat.message('Value ' .. n .. ' not found. Re-open Status > Currencies on this character and try again.')))
+        print(chat.header('InfoManager'):append(chat.message('Value ' .. n .. ' not found. Re-open Status > Currencies on this character and try again.')))
     end
 end
 
@@ -719,7 +745,7 @@ function info.ToggleCrystal(words)
         infoData[name] = d
         infoSelected = infoSelected or name
         SaveInfo()
-        print(chat.header('InfoExporter'):append(chat.message('All teleports marked Yes.')))
+        print(chat.header('InfoManager'):append(chat.message('All teleports marked Yes.')))
         return
     end
     local aliases = { altepa = 'altep', yhoator = 'yhoat' }
@@ -729,7 +755,7 @@ function info.ToggleCrystal(words)
         if (want ~= '' and c.key == want) then match = c end
     end
     if (match == nil) then
-        print(chat.header('InfoExporter'):append(chat.message('Usage: /crystal <holla|dem|mea|altep|yhoat|vahzl|all>')))
+        print(chat.header('InfoManager'):append(chat.message('Usage: /crystal <holla|dem|mea|altep|yhoat|vahzl|all>')))
         return
     end
     LoadInfo()
@@ -739,7 +765,7 @@ function info.ToggleCrystal(words)
     infoData[name] = d
     infoSelected = infoSelected or name
     SaveInfo()
-    print(chat.header('InfoExporter'):append(chat.message(match.label .. ': ' .. (d.warps[match.key] and 'Yes' or 'No'))))
+    print(chat.header('InfoManager'):append(chat.message(match.label .. ': ' .. (d.warps[match.key] and 'Yes' or 'No'))))
 end
 
 -- /outpost <region> : toggles whether you have that outpost warp unlocked.
@@ -755,7 +781,7 @@ function info.ToggleOutpost(words)
         infoData[name] = d
         infoSelected = infoSelected or name
         SaveInfo()
-        print(chat.header('InfoExporter'):append(chat.message('All outpost warps marked Yes.')))
+        print(chat.header('InfoManager'):append(chat.message('All outpost warps marked Yes.')))
         return
     end
     local match, count = nil, 0
@@ -768,7 +794,7 @@ function info.ToggleOutpost(words)
         end
     end
     if (match == nil or count > 1) then
-        print(chat.header('InfoExporter'):append(chat.message('Usage: /outpost <region>   e.g. /outpost ronfaure, /outpost elshimo lowlands')))
+        print(chat.header('InfoManager'):append(chat.message('Usage: /outpost <region>   e.g. /outpost ronfaure, /outpost elshimo lowlands')))
         return
     end
     LoadInfo()
@@ -778,7 +804,7 @@ function info.ToggleOutpost(words)
     infoData[name] = d
     infoSelected = infoSelected or name
     SaveInfo()
-    print(chat.header('InfoExporter'):append(chat.message(match.region .. ' outpost warp: ' .. (d.outposts[match.key] and 'Yes' or 'No'))))
+    print(chat.header('InfoManager'):append(chat.message(match.region .. ' outpost warp: ' .. (d.outposts[match.key] and 'Yes' or 'No'))))
 end
 
 local ScanKeyItems = nil -- defined with the Key Items tab below; CollectInfo calls it to save key items
@@ -1227,7 +1253,7 @@ local DedicationShortNames = { tales = 8191, chariot = 15761, empress = 15762, e
 
 -- /info exp <item> <amount left> : sets the tracker by hand. /info exp clear : removes it.
 function info.SetExpBoost(which, left)
-    local function say(msg) print(chat.header('InfoExporter'):append(chat.message(msg))) end
+    local function say(msg) print(chat.header('InfoManager'):append(chat.message(msg))) end
     which = (which or ''):lower()
     local item = DedicationItems[DedicationShortNames[which] or 0]
     local amount = tonumber(((left or ''):gsub(',', '')))
@@ -1623,13 +1649,13 @@ function info.MakeEcoAvailable()
     LoadInfo()
     local d = infoData[name]
     if (d == nil or d.resets == nil or d.resets.eco == nil) then
-        print(chat.header('InfoExporter'):append(chat.message('Eco Warrior has no entry to reset.')))
+        print(chat.header('InfoManager'):append(chat.message('Eco Warrior has no entry to reset.')))
         return
     end
     d.eco = d.eco or { done = {} }
     d.eco.ready = true
     SaveInfo()
-    print(chat.header('InfoExporter'):append(chat.message('Eco Warrior is marked available again.')))
+    print(chat.header('InfoManager'):append(chat.message('Eco Warrior is marked available again.')))
 end
 
 -- /<command> reset : removes the entry from the Resets tab for the current character.
@@ -1644,7 +1670,7 @@ function info.ClearReset(key, nation)
         if (d == nil or d.eco == nil or not d.eco.done[nation]) then
             -- An entry saved by the old /eco command has no nation, so any eco reset clears it.
             if (d == nil or d.resets == nil or d.resets[key] == nil or d.eco ~= nil) then
-                print(chat.header('InfoExporter'):append(chat.message(def.label .. ' (' .. EcoNames[nation] .. ') has no entry to clear.')))
+                print(chat.header('InfoManager'):append(chat.message(def.label .. ' (' .. EcoNames[nation] .. ') has no entry to clear.')))
                 return
             end
             d.resets[key] = nil
@@ -1658,13 +1684,13 @@ function info.ClearReset(key, nation)
         end
     else
         if (d == nil or d.resets == nil or d.resets[key] == nil) then
-            print(chat.header('InfoExporter'):append(chat.message(def.label .. ' has no entry to clear.')))
+            print(chat.header('InfoManager'):append(chat.message(def.label .. ' has no entry to clear.')))
             return
         end
         d.resets[key] = nil
     end
     SaveInfo()
-    print(chat.header('InfoExporter'):append(chat.message(def.label .. ' entry cleared.')))
+    print(chat.header('InfoManager'):append(chat.message(def.label .. ' entry cleared.')))
 end
 
 local lastResetCmd = 0
@@ -1687,7 +1713,7 @@ function info.RecordReset(key, force, nation)
     local madeReady = (key == 'eco' and d.eco ~= nil and d.eco.ready == true)
     if (old ~= nil and not force and not madeReady and os.time() < ResetAvailableAt(def0, old)) then
         local left = ResetAvailableAt(def0, old) - os.time()
-        print(chat.header('InfoExporter'):append(chat.message(def0.label .. ' is already recorded. Available in ' .. math.floor(left / 3600) .. 'h. Use /' .. (nation and ('eco' .. nation) or key) .. ' now to re-stamp it.')))
+        print(chat.header('InfoManager'):append(chat.message(def0.label .. ' is already recorded. Available in ' .. math.floor(left / 3600) .. 'h. Use /' .. (nation and ('eco' .. nation) or key) .. ' now to re-stamp it.')))
         return
     end
     if (nation ~= nil) then
@@ -1708,7 +1734,7 @@ function info.RecordReset(key, force, nation)
     SaveInfo()
     local def = ResetEvents[key]
     local hrs = math.floor((ResetAvailableAt(def, d.resets[key]) - os.time()) / 3600)
-    print(chat.header('InfoExporter'):append(chat.message(def.label .. ' recorded. Available again in about ' .. hrs .. ' hours.')))
+    print(chat.header('InfoManager'):append(chat.message(def.label .. ' recorded. Available again in about ' .. hrs .. ' hours.')))
 end
 
 -- True only while a character is actually in the world (false at the character select screen).
@@ -1835,7 +1861,7 @@ end
 
 -- /info ki : scans now and prints what was found, to find out why the tab is empty.
 function info.KeyItemDiag()
-    local function say(msg) print(chat.header('InfoExporter'):append(chat.message(msg))) end
+    local function say(msg) print(chat.header('InfoManager'):append(chat.message(msg))) end
     local ok, ids = pcall(ScanKeyItems)
     if (not ok) then
         say('Key item scan failed: ' .. tostring(ids))
@@ -1857,7 +1883,7 @@ end
 -- /info ki dump : writes key_items.txt (id, name, section) for the current character, so the real
 -- temporary / permanent boundary can be worked out from the ids.
 function info.KeyItemDump()
-    local function say(msg) print(chat.header('InfoExporter'):append(chat.message(msg))) end
+    local function say(msg) print(chat.header('InfoManager'):append(chat.message(msg))) end
     local name = AshitaCore:GetMemoryManager():GetParty():GetMemberName(0)
     LoadInfo()
     local ki = name and infoData[name] and infoData[name].keyitems
@@ -1968,11 +1994,11 @@ local MissionAreas = {
     { key = 'rov',      label = 'Rhapsodies of Vana\'diel' },
 }
 
--- Optional names file: config\addons\infoexporter\log_names.lua, in this form:
+-- Optional names file: config\addons\infomanager\log_names.lua, in this form:
 --   return { quests = { sandoria = { [0] = 'Name of quest 0', [1] = '...' } }, missions = { ... } }
 local logNames = { quests = {}, missions = {} }
 local function LoadLogNames()
-    -- log_names.lua can sit in config\\addons\\infoexporter or beside infoexporter.lua.
+    -- log_names.lua can sit in config\\addons\\infomanager or beside infomanager.lua.
     local paths = { infoDir .. '\\log_names.lua' }
     if (addon ~= nil and type(addon.path) == 'string') then paths[#paths + 1] = addon.path .. 'log_names.lua' end
     for _, path in ipairs(paths) do
@@ -2057,7 +2083,7 @@ end
 
 -- /info log : prints every log type word captured for this character, to check the tables above.
 function info.LogDiag()
-    local function say(msg) print(chat.header('InfoExporter'):append(chat.message(msg))) end
+    local function say(msg) print(chat.header('InfoManager'):append(chat.message(msg))) end
     local name = AshitaCore:GetMemoryManager():GetParty():GetMemberName(0)
     LoadInfo()
     say('Packets 0x056 received this session: ' .. #logPackets)
@@ -2279,7 +2305,7 @@ info.guides = (function()
         if (G.data ~= nil) then return G.data end
         local paths = {}
         if (addon ~= nil and type(addon.path) == 'string') then paths[#paths + 1] = addon.path .. 'log_guides.lua' end
-        paths[#paths + 1] = AshitaCore:GetInstallPath() .. 'addons\\infoexporter\\log_guides.lua'
+        paths[#paths + 1] = AshitaCore:GetInstallPath() .. 'addons\\infomanager\\log_guides.lua'
         for _, path in ipairs(paths) do
             local chunk = loadfile(path)
             if (chunk ~= nil) then
@@ -2452,7 +2478,7 @@ info.guides = (function()
           local okB, errB = pcall(function()
             local g = Load()
             if (not g) then
-                imgui.TextWrapped('log_guides.lua was not found next to infoexporter.lua.')
+                imgui.TextWrapped('log_guides.lua was not found next to infomanager.lua.')
             elseif (G.title == nil) then
                 imgui.TextWrapped('No HorizonXI wiki walkthrough found for "' .. tostring(G.missing) .. '".')
             else
@@ -2641,9 +2667,9 @@ end)()
 -- Wrapped in its own function so its locals do not count toward the 200 local limit of the main chunk.
 local Items = (function()
 -- Works like the Find addon: every character's bags are saved to their own file (under
--- config\addons\infoexporter\items\) and this tab searches them. The saved list is refreshed a few
+-- config\addons\infomanager\items\) and this tab searches them. The saved list is refreshed a few
 -- seconds after your inventory changes and after zoning. Items stored on storage slips are listed
--- too, using the slips.lua that ships next to infoexporter.lua.
+-- too, using the slips.lua that ships next to infomanager.lua.
 local ITEMS_LANG = 1
 local ITEMS_ALL = 'All Characters'
 local ITEMS_SAVE_DELAY = 3  -- seconds without inventory packets before saving
@@ -2667,12 +2693,12 @@ local ItemsUI = {
 }
 
 local itemSlips = nil -- table from slips.lua, or false if it could not be found
--- slips.lua ships in infoexporter's own folder (no Find addon needed).
+-- slips.lua ships in infomanager's own folder (no Find addon needed).
 local function ItemsLoadSlips()
     if (itemSlips ~= nil) then return itemSlips end
     local paths = {}
     if (addon ~= nil and type(addon.path) == 'string') then paths[#paths + 1] = addon.path .. 'slips.lua' end
-    paths[#paths + 1] = AshitaCore:GetInstallPath() .. 'addons\\infoexporter\\slips.lua'
+    paths[#paths + 1] = AshitaCore:GetInstallPath() .. 'addons\\infomanager\\slips.lua'
     for _, path in ipairs(paths) do
         local chunk = loadfile(path)
         if (chunk ~= nil) then
@@ -3144,7 +3170,7 @@ local function DrawItems()
     end
     imgui.Text(status)
     if (ItemsLoadSlips() == false) then
-        imgui.TextDisabled('Items on storage slips are not listed: slips.lua was not found (it should be next to infoexporter.lua).')
+        imgui.TextDisabled('Items on storage slips are not listed: slips.lua was not found (it should be next to infomanager.lua).')
     end
     imgui.Separator()
     ItemsDrawResults()
@@ -3202,7 +3228,7 @@ info.autotrans = (function()
         T.list, T.map = {}, {}
         local paths = {}
         if (addon ~= nil and type(addon.path) == 'string') then paths[#paths + 1] = addon.path .. 'atlist.lua' end
-        paths[#paths + 1] = AshitaCore:GetInstallPath() .. 'addons\\infoexporter\\atlist.lua'
+        paths[#paths + 1] = AshitaCore:GetInstallPath() .. 'addons\\infomanager\\atlist.lua'
         for _, path in ipairs(paths) do
             local chunk = loadfile(path)
             if (chunk ~= nil) then
@@ -3220,7 +3246,7 @@ info.autotrans = (function()
                 end
             end
         end
-        T.failed = 'atlist.lua was not found next to infoexporter.lua.'
+        T.failed = 'atlist.lua was not found next to infomanager.lua.'
         return T.list
     end
 
@@ -3677,7 +3703,7 @@ local C = { data = nil, err = nil, ctype = nil, section = 0, zone = nil, zones =
 local function Load()
     local paths = {}
     if (addon ~= nil and type(addon.path) == 'string') then paths[#paths + 1] = addon.path .. 'exp_camps.lua' end
-    paths[#paths + 1] = AshitaCore:GetInstallPath() .. 'addons\\infoexporter\\exp_camps.lua'
+    paths[#paths + 1] = AshitaCore:GetInstallPath() .. 'addons\\infomanager\\exp_camps.lua'
     for _, p in ipairs(paths) do
         local chunk = loadfile(p)
         if (chunk ~= nil) then
@@ -3686,7 +3712,7 @@ local function Load()
         end
     end
     C.data = {}
-    C.err = 'exp_camps.lua was not found (it should be next to infoexporter.lua).'
+    C.err = 'exp_camps.lua was not found (it should be next to infomanager.lua).'
 end
 
 -- "28-32" -> 28, 32; "75+" -> 75, 99; anything else -> nil
@@ -4634,7 +4660,7 @@ local JOB_FULL = { WAR = 'Warrior', MNK = 'Monk', WHM = 'White Mage', BLM = 'Bla
 local function Load()
     local paths = {}
     if (addon ~= nil and type(addon.path) == 'string') then paths[#paths + 1] = addon.path .. 'skills_data.lua' end
-    paths[#paths + 1] = AshitaCore:GetInstallPath() .. 'addons\\infoexporter\\skills_data.lua'
+    paths[#paths + 1] = AshitaCore:GetInstallPath() .. 'addons\\infomanager\\skills_data.lua'
     for _, p in ipairs(paths) do
         local chunk = loadfile(p)
         if (chunk ~= nil) then
@@ -4649,7 +4675,7 @@ local function Load()
         end
     end
     A.data, A.cats = {}, {}
-    A.err = 'skills_data.lua was not found (it should be next to infoexporter.lua).'
+    A.err = 'skills_data.lua was not found (it should be next to infomanager.lua).'
 end
 
 -- This character's level in a job (live from the game, else from the last save).
@@ -4812,7 +4838,7 @@ local function Load()
     A.data = {}
     local paths = {}
     if (addon ~= nil and type(addon.path) == 'string') then paths[#paths + 1] = addon.path .. 'aggro_mobs.lua' end
-    paths[#paths + 1] = AshitaCore:GetInstallPath() .. 'addons\\infoexporter\\aggro_mobs.lua'
+    paths[#paths + 1] = AshitaCore:GetInstallPath() .. 'addons\\infomanager\\aggro_mobs.lua'
     for _, p in ipairs(paths) do
         local chunk = loadfile(p)
         if (chunk ~= nil) then
@@ -4926,7 +4952,7 @@ end
 
 -- /info aggro : lists the monsters within 25 yalms and why each one does or doesn't tint.
 local function Diag()
-    local function say(msg) print(chat.header('InfoExporter'):append(chat.message(msg))) end
+    local function say(msg) print(chat.header('InfoManager'):append(chat.message(msg))) end
     if (A.data == nil) then Load() end
     local n = 0
     for _ in pairs(A.data) do n = n + 1 end
@@ -5485,7 +5511,7 @@ end
 
 -- /info bar : show or hide.  /info bar width <n>  /info bar pos <x> <y>  /info bar reset
 function info.BarCommand(what, a, b)
-    local function say(msg) print(chat.header('InfoExporter'):append(chat.message(msg))) end
+    local function say(msg) print(chat.header('InfoManager'):append(chat.message(msg))) end
     what = what and what:lower() or nil
     if (what == nil) then
         bar.visible = not bar.visible
@@ -5617,7 +5643,7 @@ local function DrawBar()
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, { 8, 4 })
     imgui.PushStyleVar(ImGuiStyleVar_WindowMinSize, { 100, 16 }) -- allow a bar shorter than the default minimum
     imgui.PushStyleVar(ImGuiStyleVar_FramePadding, { 4, 0 })      -- keeps text after a progress bar level
-    if (imgui.Begin('InfoExporterBar', { true }, flags)) then
+    if (imgui.Begin('InfoManagerBar', { true }, flags)) then
         local pushed = PushBarFont()
         local ok, err = pcall(DrawBarContents)
         if (pushed) then imgui.PopFont() end
@@ -5811,7 +5837,7 @@ end
 -- /info chariot or /info charges : prints the raw extra data of the charged items, to check CHARGE_BYTE.
 function info.PrintChariotExtra()
     RefreshTally()
-    local function say(msg) print(chat.header('InfoExporter'):append(chat.message(msg))) end
+    local function say(msg) print(chat.header('InfoManager'):append(chat.message(msg))) end
     for _, r in ipairs(RINGS) do
         local rr = tally.rings and tally.rings[r.key]
         say((rr and rr.raw) and (r.label .. ' extra data: ' .. rr.raw) or ('No ' .. r.label .. ' found in your bags.'))
@@ -6365,24 +6391,24 @@ end
 
 -- ===== Metrics tab =====
 -- Runs a copy of the Metrics addon (by Metra) inside this addon and draws it in the Metrics tab.
--- The Metrics code ships with infoexporter in addons\infoexporter\metrics\ (a copy of Metra's Metrics,
+-- The Metrics code ships with infomanager in addons\infomanager\metrics\ (a copy of Metra's Metrics,
 -- BSD licensed, notices kept in its files), so the separate Metrics addon is not needed. If it is
 -- still installed, don't load it (/addon unload metrics) so it is not running twice.
--- Its settings are saved under config\addons\infoexporter\ and its exports in config\Metrics\.
+-- Its settings are saved under config\addons\infomanager\ and its exports in config\Metrics\.
 -- Kept in the `info` table, not a new local, because the main chunk is near the 200 local limit.
 info.metrics = (function()
     local M = { ok = false, err = nil, dir = nil }
 
     local install = AshitaCore:GetInstallPath()
     local own = (addon ~= nil and type(addon.path) == 'string') and (addon.path .. 'metrics\\') or nil
-    for _, d in ipairs({ own or '', install .. 'addons\\infoexporter\\metrics\\' }) do
+    for _, d in ipairs({ own or '', install .. 'addons\\infomanager\\metrics\\' }) do
         if (ashita.fs.exists(d .. 'initialization.lua') and ashita.fs.exists(d .. 'handlers\\_handler.lua')) then
             M.dir = d
             break
         end
     end
     if (M.dir == nil) then
-        M.err = 'Metrics files not found: the metrics folder should be inside addons\\infoexporter\\.'
+        M.err = 'Metrics files not found: the metrics folder should be inside addons\\infomanager\\.'
         return M
     end
 
@@ -6507,7 +6533,7 @@ end)()
 -- ===== end Metrics tab =====
 
 -- ===== addon events =====
-ashita.events.register('load', 'infoexporter_load_cb', function()
+ashita.events.register('load', 'infomanager_load_cb', function()
     pcall(info.LoadWindowSettings)
     LoadInfo()
     LoadBar()
@@ -6519,7 +6545,7 @@ ashita.events.register('load', 'infoexporter_load_cb', function()
     barApply = true
 end)
 
-ashita.events.register('command', 'infoexporter_command_cb', function(e)
+ashita.events.register('command', 'infomanager_command_cb', function(e)
     local args = e.command:args()
     if (#args == 0 or args[1]:sub(1, 1) ~= '/') then return end
     local cmd = args[1]:sub(2):lower()
@@ -6609,10 +6635,10 @@ ashita.events.register('command', 'infoexporter_command_cb', function(e)
         else
             msg = 'Usage: /info clamming <value>, e.g. /info clamming 12.3'
         end
-        print(chat.header('InfoExporter'):append(chat.message(msg)))
+        print(chat.header('InfoManager'):append(chat.message(msg)))
     elseif (arg == 'aggro') then
         local ok, err = pcall(info.aggro.Diag)
-        if (not ok) then print(chat.header('InfoExporter'):append(chat.message('aggro check failed: ' .. tostring(err)))) end
+        if (not ok) then print(chat.header('InfoManager'):append(chat.message('aggro check failed: ' .. tostring(err)))) end
     elseif (arg == 'dump') then
         info.DumpCurrencies()
     elseif (arg == 'find') then
@@ -6645,18 +6671,18 @@ ashita.events.register('command', 'infoexporter_command_cb', function(e)
     end
 end)
 
-ashita.events.register('d3d_present', 'infoexporter_metrics_cb', function() if (info.settings.Tab('Metrics')) then info.metrics.Tick() end end) -- before the window draws
-ashita.events.register('d3d_present', 'infoexporter_present_cb', DrawInfoWindow)
-ashita.events.register('d3d_present', 'infoexporter_expbuff_cb', function() if (info.settings.On('expboost')) then CheckDedicationBuff() end end)
-ashita.events.register('d3d_present', 'infoexporter_bar_cb', function() if (info.settings.On('bar')) then DrawBar() end end)
-ashita.events.register('d3d_present', 'infoexporter_tally_cb', function()
+ashita.events.register('d3d_present', 'infomanager_metrics_cb', function() if (info.settings.Tab('Metrics')) then info.metrics.Tick() end end) -- before the window draws
+ashita.events.register('d3d_present', 'infomanager_present_cb', DrawInfoWindow)
+ashita.events.register('d3d_present', 'infomanager_expbuff_cb', function() if (info.settings.On('expboost')) then CheckDedicationBuff() end end)
+ashita.events.register('d3d_present', 'infomanager_bar_cb', function() if (info.settings.On('bar')) then DrawBar() end end)
+ashita.events.register('d3d_present', 'infomanager_tally_cb', function()
     if (info.settings.On('tally')) then DrawTallyWindow() else info.tallyBtnRect, info.tallyGhostRect = nil, nil end
 end)
 -- Left clicks on the Show / Hide buttons (gil panel and main window) are handled here and
 -- blocked, so they don't also click in the game. (A blocked click never reaches ImGui either, so
 -- the button's action is done here.) With Shift held nothing is blocked, so Shift + drag still
 -- moves the buttons and the panel.
-ashita.events.register('mouse', 'infoexporter_mouse_cb', function(e)
+ashita.events.register('mouse', 'infomanager_mouse_cb', function(e)
     local msg = e.message
     if (msg ~= 0x201 and msg ~= 0x202 and msg ~= 0x203) then return end -- left down / up / double-click
     if (msg == 0x202) then
@@ -6682,30 +6708,30 @@ ashita.events.register('mouse', 'infoexporter_mouse_cb', function(e)
     if (hit) then e.blocked = true end
     info.mouseHeld = hit
 end)
-ashita.events.register('d3d_present', 'infoexporter_aggro_cb', function() info.aggro.Present() end)
-ashita.events.register('packet_in', 'infoexporter_expboost_cb', function(e) if (info.settings.On('expboost')) then return OnExpBoostPacket(e) end end)
-ashita.events.register('packet_in', 'infoexporter_packet_cb', function(e) if (info.settings.On('currency')) then return OnCurrencyPacket(e) end end)
-ashita.events.register('packet_in', 'infoexporter_conquest_cb', function(e) if (info.settings.On('conquest')) then return OnConquestPacket(e) end end)
-ashita.events.register('packet_in', 'infoexporter_keyitems_cb', function(e) if (info.settings.On('keyitems')) then return OnKeyItemPacket(e) end end)
-ashita.events.register('packet_in', 'infoexporter_log_cb', function(e) if (info.settings.On('log')) then return OnLogPacket(e) end end)
-ashita.events.register('packet_in', 'infoexporter_items_cb', function(e) if (info.settings.Tab('Items')) then return Items.OnPacket(e) end end)
-ashita.events.register('packet_in', 'infoexporter_metricspkt_cb', function(e) if (info.settings.Tab('Metrics')) then info.metrics.OnPacket(e) end end)
-ashita.events.register('d3d_present', 'infoexporter_itemsave_cb', function() if (info.settings.Tab('Items')) then Items.Tick() end end)
-ashita.events.register('unload', 'infoexporter_unload_cb', Items.OnUnload)
-ashita.events.register('text_in', 'infoexporter_checkparam_cb', OnCheckparamText)
-ashita.events.register('text_in', 'infoexporter_fame_cb', function(e) if (info.settings.On('fame')) then return OnFameText(e) end end)
-ashita.events.register('text_in', 'infoexporter_exphist_text_cb', function(e) if (info.settings.Tab('Exp History')) then pcall(info.exphist.OnText, e) end end)
-ashita.events.register('d3d_present', 'infoexporter_exphist_cb', function() pcall(info.exphist.Tick) end)
-ashita.events.register('unload', 'infoexporter_exphist_unload_cb', function() if (info.exphist.X.dirty) then pcall(info.exphist.Save) end end)
-ashita.events.register('text_in', 'infoexporter_gilhist_text_cb', function(e) if (info.settings.Tab('Gil History')) then pcall(info.gilhist.OnText, e) end end)
-ashita.events.register('packet_in', 'infoexporter_gilhist_in_cb', function(e) if (info.settings.Tab('Gil History')) then info.gilhist.OnPacketIn(e) end end)
-ashita.events.register('packet_out', 'infoexporter_gilhist_out_cb', function(e) if (info.settings.Tab('Gil History')) then info.gilhist.OnPacketOut(e) end end)
+ashita.events.register('d3d_present', 'infomanager_aggro_cb', function() info.aggro.Present() end)
+ashita.events.register('packet_in', 'infomanager_expboost_cb', function(e) if (info.settings.On('expboost')) then return OnExpBoostPacket(e) end end)
+ashita.events.register('packet_in', 'infomanager_packet_cb', function(e) if (info.settings.On('currency')) then return OnCurrencyPacket(e) end end)
+ashita.events.register('packet_in', 'infomanager_conquest_cb', function(e) if (info.settings.On('conquest')) then return OnConquestPacket(e) end end)
+ashita.events.register('packet_in', 'infomanager_keyitems_cb', function(e) if (info.settings.On('keyitems')) then return OnKeyItemPacket(e) end end)
+ashita.events.register('packet_in', 'infomanager_log_cb', function(e) if (info.settings.On('log')) then return OnLogPacket(e) end end)
+ashita.events.register('packet_in', 'infomanager_items_cb', function(e) if (info.settings.Tab('Items')) then return Items.OnPacket(e) end end)
+ashita.events.register('packet_in', 'infomanager_metricspkt_cb', function(e) if (info.settings.Tab('Metrics')) then info.metrics.OnPacket(e) end end)
+ashita.events.register('d3d_present', 'infomanager_itemsave_cb', function() if (info.settings.Tab('Items')) then Items.Tick() end end)
+ashita.events.register('unload', 'infomanager_unload_cb', Items.OnUnload)
+ashita.events.register('text_in', 'infomanager_checkparam_cb', OnCheckparamText)
+ashita.events.register('text_in', 'infomanager_fame_cb', function(e) if (info.settings.On('fame')) then return OnFameText(e) end end)
+ashita.events.register('text_in', 'infomanager_exphist_text_cb', function(e) if (info.settings.Tab('Exp History')) then pcall(info.exphist.OnText, e) end end)
+ashita.events.register('d3d_present', 'infomanager_exphist_cb', function() pcall(info.exphist.Tick) end)
+ashita.events.register('unload', 'infomanager_exphist_unload_cb', function() if (info.exphist.X.dirty) then pcall(info.exphist.Save) end end)
+ashita.events.register('text_in', 'infomanager_gilhist_text_cb', function(e) if (info.settings.Tab('Gil History')) then pcall(info.gilhist.OnText, e) end end)
+ashita.events.register('packet_in', 'infomanager_gilhist_in_cb', function(e) if (info.settings.Tab('Gil History')) then info.gilhist.OnPacketIn(e) end end)
+ashita.events.register('packet_out', 'infomanager_gilhist_out_cb', function(e) if (info.settings.Tab('Gil History')) then info.gilhist.OnPacketOut(e) end end)
 -- Xbox controller: pressing B three times quickly (within 0.8 seconds) hides the Character Info
 -- window and its popups, like the Hide button; pressing X three times quickly shows it again.
 -- Button ids as Ashita v4 reports them (B = 13, X = 14, same as tCrossBar's Xbox layout). The
 -- presses still reach the game. Can be turned off in Settings.
 info.pad = { [13] = { down = false, presses = {} }, [14] = { down = false, presses = {} } }
-ashita.events.register('xinput_button', 'infoexporter_padb_cb', function(e)
+ashita.events.register('xinput_button', 'infomanager_padb_cb', function(e)
     local b = info.pad[e.button]
     if (b == nil or not info.settings.On('padhide')) then return end
     local down = (e.state == 1)
@@ -6725,7 +6751,7 @@ end)
 -- Keyboard: pressing Esc three times quickly (within 0.8 seconds) hides the Character Info window,
 -- like triple B on a controller. Held-key repeats don't count, and Esc still reaches the game.
 info.escPresses = {}
-ashita.events.register('key', 'infoexporter_esc_cb', function(e)
+ashita.events.register('key', 'infomanager_esc_cb', function(e)
     if (e.wparam ~= 0x1B or not info.settings.On('eschide')) then return end
     local lp = tonumber(e.lparam) or 0
     if (lp < 0) then lp = lp + 4294967296 end
@@ -6759,14 +6785,14 @@ function info.SetOverlaysHidden(hide)
     end)
     if (ok) then info.overlaysHidden = hide end
 end
-ashita.events.register('d3d_present', 'infoexporter_overlays_cb', function()
+ashita.events.register('d3d_present', 'infomanager_overlays_cb', function()
     local ws = info.windowSettings or {}
     local want = (ws.onTop == true and ws.hideOverlays ~= false and not info.windowHidden) or false
     if (want or info.overlaysHidden) then pcall(info.SetOverlaysHidden, want) end
 end)
-ashita.events.register('unload', 'infoexporter_overlays_unload_cb', function()
+ashita.events.register('unload', 'infomanager_overlays_unload_cb', function()
     if (info.overlaysHidden) then pcall(info.SetOverlaysHidden, false) end
 end)
-ashita.events.register('d3d_present', 'infoexporter_gilhist_cb', function()
+ashita.events.register('d3d_present', 'infomanager_gilhist_cb', function()
     if (info.settings.Tab('Gil History')) then pcall(info.gilhist.Tick) else info.gilhist.H.seenChar = nil end -- off: start fresh when turned back on
 end)
