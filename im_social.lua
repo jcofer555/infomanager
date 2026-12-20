@@ -321,7 +321,7 @@ local function DrawFriends()
     imgui.InputText('Message for Tell##frmsg', F.msg, 120)
     DrawList(S.friends, true)
     if (imgui.CollapsingHeader('Share locations with friends##frshare')) then
-        imgui.TextWrapped('Friends who also run InfoManager can see each other\'s zone and map square (like J-5) here. Everyone uses the same server address and the same group key. The server is the InfoManager relay (server folder in the addon: a ready Docker setup with a Cloudflare Tunnel; see the README). It keeps only character name, zone, map square and time, for 15 minutes.')
+        imgui.TextWrapped('Friends who also run InfoManager can see each other\'s zone and map square (like J-5) here. Everyone uses the same server address and the same group key. The server is the InfoManager relay (server folder in the addon: Unraid Docker templates with a Cloudflare Tunnel; see the README). It keeps only character name, zone, map square and time, for 15 minutes.')
         local v = { S.share.on == true }
         if (imgui.Checkbox('Share my location and show theirs##shon', v)) then S.share.on = v[1]; share.outAt = -100; Save() end
         local url, key = { S.share.url or '' }, { S.share.key or '' }

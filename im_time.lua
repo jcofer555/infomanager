@@ -623,6 +623,58 @@ function M.ImportHighwind(text)
 end
 local HW = { paste = { '' }, msg = nil }
 
+-- ----- Share Highwind spawn times in a chat channel -----
+-- Relative times only ("in 1h 20m", "open 35m"), since other players can be in other time zones.
+local HW_CHANNELS = {
+    { 'Party', '/p' }, { 'Linkshell', '/l' }, { 'Linkshell 2', '/l2' }, { 'Say', '/s' },
+    { 'Shout', '/sh' }, { 'Yell', '/yell' }, { 'Tell', '/t' },
+}
+S.hwShare = S.hwShare or {}
+if (S.hwShare.ch == nil) then S.hwShare.ch = 1 end
+if (S.hwShare.to == nil) then S.hwShare.to = '' end
+local function HwStatus(a, short)
+    local k, now = S.highwind[a], os.time()
+    if (k == nil) then return nil end
+    local due = k + 4 * 3600
+    if (now >= due) then return (short and 'open ' or 'can spawn now (open ') .. C.FmtDuration(now - due) .. (short and '' or ')') end
+    return 'in ' .. C.FmtDuration(due - now)
+end
+local function HwPrefix(ch)
+    local c = HW_CHANNELS[ch or S.hwShare.ch] or HW_CHANNELS[1]
+    if (c[2] == '/t') then
+        local to = (S.hwShare.to or ''):gsub('%s', '')
+        if (to == '') then return nil, 'Type a name to send the tell to.' end
+        return '/t ' .. to
+    end
+    return c[2]
+end
+-- a = one airship, or nil for all of them in one line. ch = channel index (nil = the chosen one).
+function M.ShareHighwind(a, ch)
+    local pre, err = HwPrefix(ch)
+    if (pre == nil) then return false, err end
+    local msg
+    if (a ~= nil) then
+        local st = HwStatus(a, false)
+        if (st == nil) then return false, 'No kill time for ' .. a .. ' yet.' end
+        msg = 'Highwind ' .. a .. ' airship: ' .. st
+    else
+        local parts = {}
+        for _, n in ipairs(AIRSHIPS) do
+            local st = HwStatus(n, true)
+            if (st ~= nil) then parts[#parts + 1] = n .. ' ' .. st end
+        end
+        if (#parts == 0) then return false, 'No Highwind kill times yet.' end
+        msg = 'Highwind: ' .. table.concat(parts, ', ')
+    end
+    C.Queue(pre .. ' ' .. msg:gsub('%s+', ' '))
+    return true
+end
+local function ChannelByName(w)
+    w = (w or ''):lower():gsub('^/', '')
+    local alias = { p = 1, party = 1, l = 2, ls = 2, linkshell = 2, l2 = 3, ls2 = 3, linkshell2 = 3, s = 4, say = 4, sh = 5, shout = 5, yell = 6, y = 6, t = 7, tell = 7 }
+    return alias[w]
+end
+
 -- ----- Resets tab: Highwind -----
 -- Highwind (HorizonXI custom NM) rides the airships; each airship has its own spawn that respawns
 -- 4 hours after it was killed. Record a kill to see when that airship can have it again.
@@ -650,8 +702,35 @@ function info.DrawResetsExtra(d)
             if (imgui.SmallButton('Killed##hw' .. i)) then S.highwind[a] = now; Save() end
             imgui.SameLine()
             if (imgui.SmallButton('Clear##hw' .. i)) then S.highwind[a] = nil; Save() end
+            if (k ~= nil) then
+                imgui.SameLine()
+                if (imgui.SmallButton('Share##hwsh' .. i)) then
+                    local ok, err = M.ShareHighwind(a); if (not ok) then HW.msg = err end
+                end
+                C.Tip('Says this airship\'s spawn time in the chat channel picked below.')
+            end
         end
         imgui.EndTable()
+    end
+    -- Share in game: one line with every airship that has a time, in the chosen channel.
+    if (imgui.Button('Share all in chat##hwshall')) then
+        local ok, err = M.ShareHighwind(nil); if (not ok) then HW.msg = err end
+    end
+    C.Tip('Sends one line like "Highwind: Bastok in 1h 20m, Kazham open 35m".\nTimes are relative, so they are right for players in any time zone. Also: /hwshare [p|l|l2|s|sh|yell|t name]')
+    imgui.SameLine()
+    imgui.SetNextItemWidth(110)
+    local cur = HW_CHANNELS[S.hwShare.ch] or HW_CHANNELS[1]
+    if (imgui.BeginCombo('##hwshch', cur[1])) then
+        for ci, c in ipairs(HW_CHANNELS) do
+            if (imgui.Selectable(c[1] .. '##hwc' .. ci, ci == S.hwShare.ch)) then S.hwShare.ch = ci; Save() end
+        end
+        imgui.EndCombo()
+    end
+    if (cur[2] == '/t') then
+        imgui.SameLine()
+        local to = { S.hwShare.to or '' }
+        imgui.SetNextItemWidth(130)
+        if (imgui.InputText('Name##hwshto', to, 20)) then S.hwShare.to = to[1]; Save() end
     end
     -- Import from the Highwind TOD Bot in the HorizonXI Highwind Discord (#highwind-todos).
     if (imgui.Button('Import from clipboard##hwclip')) then
@@ -836,6 +915,18 @@ end
 if (S.hwWatchAuto) then pcall(function() if (not WatchAlive()) then M.StartWatch() end end) end
 
 M.command = function(cmd, args)
+    if (cmd == 'hwshare') then
+        -- /hwshare [channel] [name]: share every airship's Highwind spawn time in chat.
+        local ch = nil
+        if (args ~= nil and args[2] ~= nil) then
+            ch = ChannelByName(args[2])
+            if (ch == nil) then ctx.say('Usage: /hwshare [p|l|l2|s|sh|yell|t name]'); return true end
+            if (ch == 7 and args[3] ~= nil) then S.hwShare.to = args[3] end
+        end
+        local ok, err = M.ShareHighwind(nil, ch)
+        if (not ok) then ctx.say(err) end
+        return true
+    end
     if (cmd == 'hwwatch') then
         if (WatchAlive()) then
             M.StopWatch()

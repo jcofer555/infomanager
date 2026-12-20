@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>infomanager-highwind-bot</Name>
+  <Repository>python:3.12-slim</Repository>
+  <Registry>https://hub.docker.com/_/python</Registry>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/jcofer555/infomanager</Support>
+  <Project>https://github.com/jcofer555/infomanager</Project>
+  <Overview>Optional InfoManager Highwind bot: a Discord bot that saves the Highwind TOD Bot's /tod lists and kill reports from one channel for the relay. It only reads and never posts.</Overview>
+  <Category>Tools:</Category>
+  <WebUI/>
+  <Icon/>
+  <ExtraParams/>
+  <PostArgs>sh /app/start.sh</PostArgs>
+  <Config Name="Bot folder" Target="/app" Default="/mnt/user/appdata/infomanager-relay/highwind-bot" Mode="ro" Description="The highwind-bot folder from the addon's server folder" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/infomanager-relay/highwind-bot</Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/infomanager-relay/data" Mode="rw" Description="Must be the same Data folder as the relay" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/infomanager-relay/data</Config>
+  <Config Name="Discord bot token" Target="DISCORD_TOKEN" Default="" Mode="" Description="Discord Developer Portal > your app > Bot > Reset Token" Type="Variable" Display="always" Required="true" Mask="true"/>
+  <Config Name="Channel ID" Target="HIGHWIND_CHANNEL_ID" Default="" Mode="" Description="Right-click the channel > Copy Channel ID. Empty = any channel named highwind-todos" Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Data dir" Target="DATA_DIR" Default="/data" Mode="" Description="Leave as /data" Type="Variable" Display="advanced" Required="true" Mask="false">/data</Config>
+</Container>
