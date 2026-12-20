@@ -681,6 +681,23 @@ function info.DrawResetsExtra(d)
     imgui.SameLine()
     local au = { S.hwWatchAuto == true }
     if (imgui.Checkbox('Start it with the addon##hwwauto', au)) then S.hwWatchAuto = au[1]; Save() end
+    -- Automatic: an InfoManager server with the Highwind bot (same address as friend locations).
+    if (info.share ~= nil) then
+        local url = { info.share.GetUrl() }
+        imgui.SetNextItemWidth(360)
+        if (imgui.InputText('Server address (automatic times)##hwurl', url, 200)) then info.share.SetUrl(url[1]) end
+        C.Tip('The address of an InfoManager server whose Highwind bot is set up, like\nhttps://example.com/im_friends.php. No group key needed. Times are fetched every minute.\nSame setting as the server address on the Friends tab.')
+        if (url[1] ~= '') then
+            local up = info.share.Alive()
+            if (up) then C.Green('fetching automatically')
+            else
+                if (imgui.SmallButton('Start server helper##hwshelp')) then
+                    local ok, err = info.share.Start(); if (not ok) then HW.msg = err end
+                end
+                imgui.SameLine(); imgui.TextDisabled('helper off')
+            end
+        end
+    end
     if (imgui.CollapsingHeader('Alert when Highwind can spawn##hwalert')) then
         local v = { S.hwAlert.on == true }
         if (imgui.Checkbox('Alert me when an airship\'s Highwind can spawn again##hwaon', v)) then S.hwAlert.on = v[1]; Save() end

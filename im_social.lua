@@ -193,6 +193,17 @@ if (S.share.auto and (S.share.on or (S.share.url or '') ~= '')) then
     pcall(function() if (not C.HelperAlive(SHARE_HELPER)) then C.StartHelper('friend_share.ps1', SHARE_HELPER) end end)
 end
 
+-- For the Resets tab: Highwind times come from the same server, no group key needed.
+info.share = {
+    GetUrl = function() return S.share.url or '' end,
+    SetUrl = function(u) S.share.url = u; share.sentOff = false; share.outAt = -100; Save() end,
+    Alive = function() return C.HelperAlive(SHARE_HELPER) end,
+    Start = function()
+        if (C.HelperAlive(SHARE_HELPER)) then return true end
+        return C.StartHelper('friend_share.ps1', SHARE_HELPER)
+    end,
+}
+
 local function Ago(t)
     local d = os.time() - (t or 0)
     if (d < 120) then return 'just now' end
@@ -315,7 +326,7 @@ local function DrawFriends()
         if (imgui.Checkbox('Share my location and show theirs##shon', v)) then S.share.on = v[1]; share.outAt = -100; Save() end
         local url, key = { S.share.url or '' }, { S.share.key or '' }
         imgui.SetNextItemWidth(360)
-        if (imgui.InputText('Server address##shurl', url, 200)) then S.share.url = url[1]; Save() end
+        if (imgui.InputText('Server address##shurl', url, 200)) then S.share.url = url[1]; share.sentOff = false; share.outAt = -100; Save() end
         C.Tip('The full address of im_friends.php, like https://example.com/im_friends.php')
         imgui.SetNextItemWidth(200)
         if (imgui.InputText('Group key##shkey', key, 128, ImGuiInputTextFlags_Password or 0)) then S.share.key = key[1]; Save() end

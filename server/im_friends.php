@@ -10,7 +10,7 @@
 // else (no IPs, no account). Entries older than 15 minutes are dropped. The key is only kept as
 // a SHA-256 hash (the data file's name), so the data folder doesn't reveal it.
 //
-// POST key=<group key>&what=highwind                          -> the latest Highwind TOD Bot reply
+// POST what=highwind [&key=<group key>]                       -> the latest Highwind times
 //                                                                 (saved by the optional Discord bot)
 // POST key=<group key>&name=<character>&zone=<id>&grid=<J-5>  -> saves you, returns the list
 // POST key=<group key>&name=<character>&off=1                  -> removes you, returns the list
@@ -18,6 +18,18 @@
 // List lines: name <TAB> zone <TAB> grid <TAB> unix time
 header('Content-Type: text/plain; charset=utf-8');
 header('Cache-Control: no-store');
+
+// Highwind times: the Discord bot in the Docker setup saves the TOD Bot's latest reply here.
+// With HIGHWIND_PUBLIC=1 (the Docker default) anyone with the address can read them, no key.
+if ((string)($_POST['what'] ?? $_GET['what'] ?? '') === 'highwind') {
+    $hwKey = (string)($_POST['key'] ?? $_GET['key'] ?? '');
+    if (getenv('HIGHWIND_PUBLIC') !== '1' && (strlen($hwKey) < 8 || strlen($hwKey) > 128)) {
+        http_response_code(403);
+        exit("bad key\n");
+    }
+    $hw = @file_get_contents((getenv('IM_DATA_DIR') ?: (__DIR__ . '/im_friends_data')) . '/highwind.txt');
+    exit($hw === false ? '' : $hw);
+}
 
 $key = (string)($_POST['key'] ?? $_GET['key'] ?? '');
 if (strlen($key) < 8 || strlen($key) > 128) {
@@ -28,11 +40,6 @@ if (strlen($key) < 8 || strlen($key) > 128) {
 // Docker sets IM_DATA_DIR=/data (outside the web folder). Otherwise a folder next to this file.
 $dir = getenv('IM_DATA_DIR') ?: (__DIR__ . '/im_friends_data');
 
-// Highwind times: the Discord bot in the Docker setup saves the TOD Bot's latest reply here.
-if ((string)($_POST['what'] ?? $_GET['what'] ?? '') === 'highwind') {
-    $hw = @file_get_contents($dir . '/highwind.txt');
-    exit($hw === false ? '' : $hw);
-}
 if (!is_dir($dir)) {
     if (!@mkdir($dir, 0700, true)) {
         http_response_code(500);

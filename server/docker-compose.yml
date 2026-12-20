@@ -8,6 +8,9 @@ services:
     restart: unless-stopped
     environment:
       IM_DATA_DIR: /data
+      # 1 = anyone with the address can read the Highwind times (no group key needed), so every
+      # InfoManager user you give the address to gets them. 0 = only people with a group key.
+      HIGHWIND_PUBLIC: "${HIGHWIND_PUBLIC:-1}"
     volumes:
       - ./im_friends.php:/var/www/html/im_friends.php:ro
       - ./data:/data

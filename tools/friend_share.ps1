@@ -48,7 +48,8 @@ while ($true) {
         $next = (Get-Date).AddSeconds(20)
         $o = Read-Out
         $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
-        if ($o['url'] -and $o['key'] -and $o['url'] -match '^https?://') {
+        if ($o['url'] -and $o['url'] -match '^https?://') {
+          if ($o['key']) {
             $body = @{ key = $o['key'] }
             $fresh = ($o['on'] -eq '1') -and ([int64]$o['t'] -gt ($now - 90))
             if ($fresh -and $o['name']) {
@@ -63,10 +64,14 @@ while ($true) {
             } catch {
                 Set-Content -Path $inFile -Value ("error`t$now`t" + $_.Exception.Message) -Encoding UTF8
             }
+          }
+            # Highwind times only need the server address (key sent if you have one).
             if ((Get-Date) -ge $nextHw) {
                 $nextHw = (Get-Date).AddSeconds(60)
+                $hb = @{ what = 'highwind' }
+                if ($o['key']) { $hb.key = $o['key'] }
                 try {
-                    $hw = [string](Invoke-RestMethod -Uri $o['url'] -Method Post -Body @{ key = $o['key']; what = 'highwind' } -TimeoutSec 10)
+                    $hw = [string](Invoke-RestMethod -Uri $o['url'] -Method Post -Body $hb -TimeoutSec 10)
                     if ($hw -match 'Last' -and $hw -ne $lastHw) {
                         $lastHw = $hw
                         Set-Content -Path $hwFile -Value $hw -Encoding UTF8
