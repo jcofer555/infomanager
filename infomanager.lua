@@ -5014,7 +5014,7 @@ local TAB_WORK = {
     ['Metrics'] = 'the damage parser running in the background',
 }
 local CHECKS = {
-    { 'tally', 'Gil panel', 'The small Gil / Total gil / items panel on screen. Its item rows are set on the Gil panel items page.' },
+    { 'tally', 'Gil panel', 'The small Gil / Total gil / items panel on screen. Its item rows are set on the Items window panel page.' },
     { 'bar', 'Bottom bar', 'The job and level bar at the bottom of the screen' },
     { 'expboost', 'EXP boost tracking', 'Watches for Dedication / EXP boost effects' },
     { 'currency', 'Currencies capture', 'Saves currencies when you open the Currencies menus' },
@@ -5130,7 +5130,7 @@ local function Draw()
             imgui.EndTabItem()
         end
         f = (jump == 'items') and (ImGuiTabItemFlags_SetSelected or 2) or 0
-        if (f ~= 0) then open = imgui.BeginTabItem('Gil panel items', nil, f) else open = imgui.BeginTabItem('Gil panel items') end
+        if (f ~= 0) then open = imgui.BeginTabItem('Items window panel', nil, f) else open = imgui.BeginTabItem('Items window panel') end
         if (open) then
             DrawGilPanel()
             imgui.EndTabItem()
@@ -5626,7 +5626,15 @@ info.theme = (function()
         if (imgui.IsItemHovered()) then imgui.SetTooltip('Colors for this window. Saved for next time.') end
     end
 
-    return { Push = Push, Pop = Pop, DrawOption = DrawOption, Names = NAMES }
+    -- One color of the selected theme (e.g. 'ImGuiCol_WindowBg'), or nil for Default.
+    local function Color(name)
+        for _, e in ipairs(COLORS[Current()] or {}) do
+            if (e[1] == name) then return e[2] end
+        end
+        return nil
+    end
+
+    return { Push = Push, Pop = Pop, DrawOption = DrawOption, Names = NAMES, Color = Color, Current = Current }
 end)()
 -- ===== end Window color themes =====
 
@@ -6339,7 +6347,7 @@ end
 
 -- ===== Item options =====
 -- Which item rows the gil panel shows, for which jobs, the counts where their text changes color,
--- the colors, and the text size. Saved to tally_items.lua. Shown on the Settings tab ("Gil panel items"),
+-- the colors, and the text size. Saved to tally_items.lua. Shown on the Settings tab ("Items window panel"),
 -- which /info item options opens. Gil and Total gil always show.
 info.tallycfg = (function()
     local RED, ORANGE, GREEN = { 1.0, 0.3, 0.3, 1 }, { 1.0, 0.65, 0.1, 1 }, { 0.4, 1.0, 0.4, 1 }
@@ -6528,7 +6536,7 @@ info.tallycfg = (function()
         imgui.Spacing()
     end
 
-    -- The Item options controls, drawn inside the Settings tab (Gil panel items).
+    -- The Item options controls, drawn inside the Settings tab (Items window panel).
     local function DrawBody()
         Load()
             local ok, err = pcall(function()
@@ -6576,7 +6584,7 @@ info.tallycfg = (function()
             if (not ok) then imgui.TextWrapped('Error: ' .. tostring(err)) end
     end
 
-    -- /info item options and the old button: open the Character Info window on Settings > Gil panel items.
+    -- /info item options and the old button: open the Character Info window on Settings > Items window panel.
     local function Toggle()
         info.windowHidden = false
         info.selectSettings = 'items'
@@ -6719,7 +6727,7 @@ local function DrawTallyWindow()
                 text = def.label .. ': ' .. n
             end
             if (not (c.hideNone and not have)) then
-                lines[#lines + 1] = { text, col or cfg.Color(c, n), nil, 0, def.food and 4 or nil, scale }
+                lines[#lines + 1] = { text, col or cfg.Color(c, n), nil, 0, def.food and 4 or nil, scale, def.key }
                 if (def.kind == 'ring') then
                     local rr = (tally.rings or {})[def.key]
                     if (rr ~= nil) then AddRecast(def.label, rr.coolAt, rr.readyCount, scale) end
@@ -6730,6 +6738,9 @@ local function DrawTallyWindow()
             end
         end
     end
+
+    -- Extra rows from modules (gil session tracking); they set their own rank in [5].
+    if (info.tallyRows ~= nil) then pcall(info.tallyRows, lines, panelScale) end
 
     -- Gil is always first and Total gil second; every other row follows A-Z by label (the text
     -- starts with the label, so sorting the text works).
@@ -6771,6 +6782,9 @@ local function DrawTallyWindow()
         w = math.max(w, LW(l))
         totalH = totalH + LH(l)
     end
+    -- Room on the right for the reminder toggles (im_items.lua).
+    local iconW = (not tallyPos.collapsed and info.tallyIconW ~= nil) and (tonumber(info.tallyIconW()) or 0) or 0
+    w = w + iconW
 
     -- The full panel and the collapsed one (Gil, Total gil, Show) each have their own saved spot:
     -- Shift + drag moves whichever one is showing, and Hide / Show jumps to the other one's spot.
@@ -6841,6 +6855,12 @@ local function DrawTallyWindow()
     -- Full panel: a faint grey background that is more solid, so the text is always easy to read.
     -- Collapsed panel (Gil, Total gil, Show): the lighter see-through black.
     local bg = tallyPos.collapsed and { 0, 0, 0, 0.5 } or { 0.22, 0.22, 0.22, 0.85 }
+    -- With a theme picked (Status tab), the panel and its buttons use the theme's colors.
+    local thBg, thBtn, thBtnH = info.theme.Color('ImGuiCol_WindowBg'), info.theme.Color('ImGuiCol_Button'), info.theme.Color('ImGuiCol_ButtonHovered')
+    if (thBg ~= nil) then bg = { thBg[1], thBg[2], thBg[3], tallyPos.collapsed and 0.6 or 0.88 } end
+    local btnCol = thBtn and { thBtn[1], thBtn[2], thBtn[3], 0.85 } or { 0.25, 0.3, 0.45, 0.8 }
+    local btnColH = thBtnH and { thBtnH[1], thBtnH[2], thBtnH[3], 0.95 } or { 0.35, 0.45, 0.65, 0.9 }
+    info.tallyBg = bg
     dl:AddRectFilled({ x - 6, y - 4 }, { x + w + 6, y + totalH + 2 + SEP_GAP },
         imgui.GetColorU32(bg), 4)
     if (not tallyPos.collapsed) then
@@ -6848,11 +6868,13 @@ local function DrawTallyWindow()
         dl:AddLine({ x - 2, sepY }, { x + w + 2, sepY }, imgui.GetColorU32({ 1, 1, 1, 0.12 }), 1)
     end
     dl:AddRectFilled({ btnX1, btnY1 }, { btnX2, btnY2 },
-        imgui.GetColorU32(btnHover and { 0.35, 0.45, 0.65, 0.9 } or { 0.25, 0.3, 0.45, 0.8 }), 3)
+        imgui.GetColorU32(btnHover and btnColH or btnCol), 3)
     dl:AddText({ btnX1 + (btnW - TextWidth(btnLabel)) / 2, btnY1 + 1 }, imgui.GetColorU32({ 1, 1, 1, 1 }), btnLabel)
     local ty = y
+    local rowY = {}
     for i, l in ipairs(lines) do
         local pos = { x, ty + (i > 2 and SEP_GAP or 0) }
+        rowY[i] = pos[2]
         local col = imgui.GetColorU32(l[2])
         local sc = l[6] or 1
         -- Bigger or smaller text uses the font-and-size form of AddText; if this imgui build
@@ -6868,8 +6890,17 @@ local function DrawTallyWindow()
         local gx1, gy1 = tallyPos.cx + smallW - btnW, tallyPos.cy - 1
         local gHover = (mx ~= nil and mx >= gx1 and mx <= gx1 + btnW and my >= gy1 and my <= gy1 + lineH - 2)
         dl:AddRectFilled({ gx1, gy1 }, { gx1 + btnW, gy1 + lineH - 2 },
-            imgui.GetColorU32(gHover and { 0.35, 0.45, 0.65, 0.9 } or { 0.25, 0.3, 0.45, 0.8 }), 3)
+            imgui.GetColorU32(gHover and btnColH or btnCol), 3)
         dl:AddText({ gx1 + (btnW - TextWidth('Hide')) / 2, gy1 + 1 }, imgui.GetColorU32({ 1, 1, 1, 1 }), 'Hide')
+    end
+
+    -- Modules draw next to the panel (bag fullness column, reminder toggles).
+    info.tallyClickRects = {}
+    if (info.tallyAfter ~= nil) then
+        local okA, errA = pcall(info.tallyAfter, { dl = dl, x = x, y = y, w = w, h = totalH + 2 + SEP_GAP, iconW = iconW,
+            lines = lines, rowY = rowY, LH = LH, collapsed = tallyPos.collapsed, mx = mx, my = my, bg = bg,
+            btnCol = btnCol, btnColH = btnColH, clicks = info.tallyClickRects })
+        if (not okA) then info.tallyAfterErr = tostring(errA) end
     end
 end
 -- ===== end gil / items window =====
@@ -7302,6 +7333,14 @@ ashita.events.register('mouse', 'infomanager_mouse_cb', function(e)
         tallyPos.collapsed = true
         SaveTallyPos()
         hit = true
+    elseif (msg == 0x201 or msg == 0x203) then
+        for _, r in ipairs(info.tallyClickRects or {}) do
+            if (In(r)) then
+                pcall(r[5])
+                hit = true
+                break
+            end
+        end
     end
     if (hit) then e.blocked = true end
     info.mouseHeld = hit
