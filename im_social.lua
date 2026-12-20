@@ -16,6 +16,7 @@ S.friends = S.friends or {}   -- list of { name, note }
 S.black = S.black or {}       -- list of { name, note }
 S.checks, S.rc = nil, nil      -- the Ready Check tab was removed
 S.seen = S.seen or {}          -- [lowercase name] = { zone = id, t = os.time(), how = 'party' | 'nearby' }
+S.share = S.share or { on = false, url = '', key = '', auto = false }
 local function Save() C.Save('social.lua', S) end
 local function Norm(n) return (n or ''):gsub('[^%a]', ''):lower() end
 local function InList(list, name)
@@ -110,6 +111,57 @@ local function ScanWhere()
     where.now = now
     if (changed) then Save() end
 end
+-- ----- shared locations (friends who also run InfoManager) -----
+-- tools\friend_share.ps1 (started hidden from here) sends your zone and map square to the relay
+-- you set (server\im_friends.php) and saves everyone's from it to share_in.txt.
+local share = { outAt = -100, inAt = -100, list = {}, status = nil, sentOff = true }
+local SHARE_HELPER = 'share_watch'
+local function WriteOut(on)
+    local name, zone, grid = C.PlayerName(), C.ZoneId(), ''
+    if (on) then
+        pcall(function()
+            local e, i = C.Mem():GetEntity(), C.Mem():GetParty():GetMemberTargetIndex(0)
+            local x, y, z = e:GetLocalPositionX(i), e:GetLocalPositionY(i), e:GetLocalPositionZ(i)
+            if (info.MapGrid ~= nil and x ~= nil) then grid = info.MapGrid(x, y, z) or '' end
+        end)
+    end
+    local f = io.open(C.Path('share_out.txt'), 'w')
+    if (f == nil) then return end
+    f:write(string.format('on=%s\nurl=%s\nkey=%s\nname=%s\nzone=%d\ngrid=%s\nt=%d\n', on and '1' or '0',
+        (S.share.url or ''):gsub('%s', ''), (S.share.key or ''):gsub('[\r\n]', ''), name or '', tonumber(zone) or 0, grid, os.time()))
+    f:close()
+end
+local function ShareTick()
+    if (os.clock() - share.outAt >= 15) then
+        share.outAt = os.clock()
+        local on = S.share.on and C.InGame() and C.PlayerName() ~= nil
+        if (on or not share.sentOff) then pcall(WriteOut, on); share.sentOff = not on end
+    end
+    if (os.clock() - share.inAt >= 5) then
+        share.inAt = os.clock()
+        local f = io.open(C.Path('share_in.txt'), 'rb')
+        if (f ~= nil) then
+            local txt = f:read('*a') or ''
+            f:close()
+            txt = txt:gsub('^\239\187\191', '') -- UTF-8 mark
+            local list, first = {}, true
+            for line in txt:gmatch('[^\r\n]+') do
+                if (first) then
+                    first = false
+                    local st, t, err = line:match('^(%a+)\t(%d+)\t?(.*)')
+                    share.status = (st == 'error') and ('Server error: ' .. (err or '')) or nil
+                    share.checked = tonumber(t)
+                else
+                    local n, z, g, t = line:match('^(%a+)\t(%d+)\t([%w%-]*)\t(%d+)')
+                    if (n) then list[Norm(n)] = { zone = tonumber(z), grid = g, t = tonumber(t) } end
+                end
+            end
+            share.list = list
+        end
+    end
+end
+if (S.share.on and S.share.auto) then pcall(function() if (not C.HelperAlive(SHARE_HELPER)) then C.StartHelper('friend_share.ps1', SHARE_HELPER) end end) end
+
 local function Ago(t)
     local d = os.time() - (t or 0)
     if (d < 120) then return 'just now' end
@@ -119,6 +171,12 @@ local function Ago(t)
 end
 local function DrawWhere(name)
     local n = Norm(name)
+    local sh = share.list[n]
+    if (S.share.on and sh and sh.zone and sh.zone > 0 and os.time() - (sh.t or 0) <= 180) then
+        C.Green((C.ZoneName(sh.zone) or ('Zone ' .. sh.zone)) .. ((sh.grid ~= '' and (' (' .. sh.grid .. ')')) or ''))
+        C.Tip('Shared by their InfoManager ' .. Ago(sh.t) .. '.')
+        return
+    end
     local w = where.now[n]
     if (w and w.zone and w.zone > 0) then
         C.Green(C.ZoneName(w.zone) or ('Zone ' .. w.zone))
@@ -212,6 +270,30 @@ local function DrawFriends()
     imgui.SetNextItemWidth(300)
     imgui.InputText('Message for Tell##frmsg', F.msg, 120)
     DrawList(S.friends, true)
+    if (imgui.CollapsingHeader('Share locations with friends##frshare')) then
+        imgui.TextWrapped('Friends who also run InfoManager can see each other\'s zone and map square (like J-5) here. Everyone uses the same server address and the same group key. The server is one PHP file (server\\im_friends.php in the addon folder) on any web host you control. It keeps only character name, zone, map square and time, for 15 minutes.')
+        local v = { S.share.on == true }
+        if (imgui.Checkbox('Share my location and show theirs##shon', v)) then S.share.on = v[1]; share.outAt = -100; Save() end
+        local url, key = { S.share.url or '' }, { S.share.key or '' }
+        imgui.SetNextItemWidth(360)
+        if (imgui.InputText('Server address##shurl', url, 200)) then S.share.url = url[1]; Save() end
+        C.Tip('The full address of im_friends.php, like https://example.com/im_friends.php')
+        imgui.SetNextItemWidth(200)
+        if (imgui.InputText('Group key##shkey', key, 128, ImGuiInputTextFlags_Password or 0)) then S.share.key = key[1]; Save() end
+        C.Tip('Make one up (8+ characters) and give it only to the friends who should see you.')
+        local alive = C.HelperAlive(SHARE_HELPER)
+        if (imgui.SmallButton((alive and 'Stop' or 'Start') .. ' helper##shhelp')) then
+            if (alive) then C.StopHelper(SHARE_HELPER) else local ok, err = C.StartHelper('friend_share.ps1', SHARE_HELPER); if (not ok) then ctx.say(err) end end
+        end
+        C.Tip('Runs tools\\friend_share.ps1 hidden. It talks only to the server address above, every 20 seconds,\nand stops when the game closes. Also: /friendshare')
+        imgui.SameLine()
+        if (alive) then C.Green('helper running') else imgui.TextDisabled('helper off') end
+        imgui.SameLine()
+        local au = { S.share.auto == true }
+        if (imgui.Checkbox('Start it with the addon##shauto', au)) then S.share.auto = au[1]; Save() end
+        if (share.status) then C.Orange(share.status) end
+        if (S.share.on and (#(S.share.key or '') < 8)) then C.Orange('The group key needs at least 8 characters.') end
+    end
     imgui.Spacing()
     imgui.Text('Blacklist')
     imgui.TextDisabled('Their tells are hidden, their party invites are declined, and your /tell and invites to them are blocked.')
@@ -219,7 +301,18 @@ local function DrawFriends()
 end
 
 -- Keep "last seen" current even while the tab is closed.
-M.present = function() pcall(ScanWhere) end
+M.present = function() pcall(ScanWhere); pcall(ShareTick) end
+M.command = function(cmd)
+    if (cmd ~= 'friendshare') then return end
+    if (C.HelperAlive(SHARE_HELPER)) then
+        C.StopHelper(SHARE_HELPER)
+        ctx.say('Friend location helper stopping.')
+    else
+        local ok, err = C.StartHelper('friend_share.ps1', SHARE_HELPER)
+        ctx.say(ok and 'Friend location helper started.' or err)
+    end
+    return true
+end
 
 M.tabs = { { name = 'Friends', draw = DrawFriends } }
 return M

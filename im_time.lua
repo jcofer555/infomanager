@@ -206,6 +206,7 @@ local function Grid(x, y, z)
     return GRID.txt
 end
 M.Grid = Grid
+info.MapGrid = Grid -- used by the Friends tab (shared locations)
 local function U32(c) return imgui.GetColorU32(c) end
 local function Cursor()
     local px, py = imgui.GetCursorScreenPos()

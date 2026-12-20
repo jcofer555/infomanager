@@ -121,6 +121,7 @@ The bottom bar shows your job, EXP, EXP/hr and TNL. While an EXP boost buff is o
 | `/imgil reset` | Starts a new gil session on the panel |
 | `/clock` | Shows or hides the Vana'diel clock |
 | `/hwwatch` | Starts or stops the hidden Highwind clipboard helper (imports a copied Highwind TOD Bot reply) |
+| `/friendshare` | Starts or stops the hidden friend location helper (see Sharing locations with friends) |
 | `/lookup <name>` | Opens the Lookup tab and searches items for the name |
 | `/info aggro` | Lists monsters within 25 yalms and why each one does or doesn't trigger the aggro tint |
 | `/info clamming <value>` | Sets your clamming skill by hand (it is also picked up from skill-up messages) |
@@ -284,6 +285,16 @@ Metrics settings are stored in Ashita's per-character settings folders under `co
 
 - Ashita v4 (HorizonXI)
 - Nothing else. InfoManager doesn't need any other addon (TrueFPS and eventtracker are optional): the storage slip list (`slips.lua`), the EXP camp list (`exp_camps.lua`), the aggro monster list (`aggro_mobs.lua`), the quest and mission walkthroughs (`log_guides.lua`) and the Metrics code (`metrics\`) ship in its own folder. Keep the whole `addons\infomanager\` folder together.
+
+## Sharing locations with friends
+
+Friends who also run InfoManager can see each other's zone and map square (like `J-5`) in the Friends tab's Zone column. It needs a tiny relay that everyone can reach:
+
+1. Put `server/im_friends.php` on any web server with PHP 7.4 or newer that you control (an always-on PC, an Unraid PHP docker, cheap hosting). It creates an `im_friends_data` folder next to itself; on nginx, block that folder in the site config (Apache is handled by the `.htaccess` it writes).
+2. In the Friends tab, open **Share locations with friends**, tick **Share my location and show theirs**, and enter the server address (like `https://example.com/im_friends.php`) and a **group key** you make up (8+ characters). Give both only to the friends who should see you.
+3. Click **Start helper** (or type `/friendshare`, or tick **Start it with the addon**). `tools/friend_share.ps1` runs hidden, sends your spot every 20 seconds, reads your friends' spots, and stops when the game closes (taking you off the list).
+
+The server keeps only character name, zone, map square and time per group key (the key itself is only stored as a hash) and drops anything older than 15 minutes. The helper talks to nothing but the address you entered.
 
 ## Credits
 
