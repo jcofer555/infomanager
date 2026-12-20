@@ -579,7 +579,8 @@ end
 function M.ImportHighwind(text)
     if (type(text) ~= 'string' or text == '') then return 0, 'Nothing to import: copy the bot\'s message first.' end
     local now = os.time()
-    local flat = text:gsub('\r', '')
+    -- Discord's Copy Text gives timestamps as <t:1797716743:t> (exact Unix time): keep the number.
+    local flat = text:gsub('\r', ''):gsub('<t:(%d+)[^>]*>', ' epoch%1 ')
     local low = flat:lower():gsub('[^%w:/,%s]', '')
     local found = 0
     for _, sk in ipairs(SHIP_KEYS) do
@@ -593,7 +594,8 @@ function M.ImportHighwind(text)
             end
             local seg = low:sub(s1, stop - 1)
             local last = seg:match('last%s*:?%s*(.-)%s*next') or seg:match('last%s*:?%s*(.*)')
-            local ts = last and ParseWhen(last, now)
+            local ep = last and tonumber(last:match('epoch(%d+)'))
+            local ts = ep or (last and ParseWhen(last, now))
             if (ts ~= nil and ts <= now + 60) then
                 S.highwind[sk[2]] = ts
                 found = found + 1
