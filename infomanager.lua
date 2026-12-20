@@ -218,6 +218,7 @@ local function LoadInfo()
     end
     infoLoadFailed = false
     if (type(data) == 'table') then infoData = data end
+    pcall(info.RestoreResets)
 end
 
 -- Writes to a temp file first, then swaps it in, keeping the previous save as char_info.lua.bak.
@@ -236,6 +237,43 @@ local function SaveInfo()
         os.rename(infoFile, infoFile .. '.bak')
     end
     os.rename(tmp, infoFile)
+    pcall(info.SaveResetStore)
+end
+
+-- Reset timers (Resets tab) and the Eco Warrior rotation are also kept in their own file,
+-- resets.lua, so they survive even if a character's entry in char_info.lua is rebuilt or lost.
+-- Each character's last known resets stay there until they change; on load any character whose
+-- entry has no resets gets them back from it.
+function info.ResetStore()
+    if (info.resetStore == nil) then
+        local t = ReadInfo(infoDir .. '\\resets.lua')
+        info.resetStore = (type(t) == 'table') and t or {}
+    end
+    return info.resetStore
+end
+function info.SaveResetStore()
+    local store, changed = info.ResetStore(), false
+    for name, d in pairs(infoData or {}) do
+        if (type(d) == 'table' and (d.resets ~= nil or d.eco ~= nil)) then
+            local old = store[name]
+            local new = { resets = d.resets, eco = d.eco }
+            if (old == nil or Serialize(old) ~= Serialize(new)) then store[name] = new; changed = true end
+        end
+    end
+    if (not changed) then return end
+    local f = io.open(infoDir .. '\\resets.lua', 'w')
+    if (f) then f:write('return ' .. Serialize(store)); f:close() end
+end
+function info.RestoreResets()
+    for name, r in pairs(info.ResetStore()) do
+        local d = infoData[name]
+        if (d == nil) then
+            infoData[name] = { jobs = {}, combat = {}, magic = {}, crafts = {}, updated = os.time(), resets = r.resets, eco = r.eco }
+        else
+            if (d.resets == nil) then d.resets = r.resets end
+            if (d.eco == nil) then d.eco = r.eco end
+        end
+    end
 end
 
 local function ToHex(s)
@@ -927,11 +965,19 @@ function info.CollectInfo()
     -- Key items / quests / missions marked by hand on their tabs.
     if (prev) then d.kiManual, d.logManual = prev.kiManual, prev.logManual end
 
-    -- Reset timers (/testyourmite etc.) are only set by their commands, so always carry them over.
+    -- Reset timers (/testyourmite etc.) are only set by their commands, so always carry them over
+    -- (from resets.lua if this character's entry was missing).
     if (prev) then d.resets = prev.resets end
 
     -- Which Eco Warrior nations are done is also only set by commands.
     if (prev) then d.eco = prev.eco end
+    do
+        local r = info.ResetStore()[name]
+        if (r ~= nil) then
+            if (d.resets == nil) then d.resets = r.resets end
+            if (d.eco == nil) then d.eco = r.eco end
+        end
+    end
 
     -- The EXP boost tracker is filled from packets, so carry it over.
     if (prev) then d.dedication = prev.dedication end
@@ -1996,12 +2042,16 @@ local function DrawWarps(d)
     d.warps = d.warps or {}
     local warps = d.warps
     -- Owned can be ticked here (same as /crystal and /outpost), one at a time or All / None.
-    local function Owned(t, key, id)
+    -- Clicking anywhere on a row (or its checkbox) ticks / unticks it. The row's Selectable spans
+    -- every column, so it and the checkbox can both see one click: toggle once per frame.
+    local function Toggle(t, key)
+        t[key] = (not t[key]) or nil
+        SaveInfo()
+    end
+    local function Owned(t, key, id, rowClicked)
         local v = { t[key] == true }
-        if (imgui.Checkbox('##own' .. id, v)) then
-            t[key] = v[1] or nil
-            SaveInfo()
-        end
+        local boxClicked = imgui.Checkbox('##own' .. id, v)
+        if (rowClicked or boxClicked) then Toggle(t, key) end
     end
     imgui.Text('Teleports')
     imgui.SameLine()
@@ -2023,11 +2073,11 @@ local function DrawWarps(d)
         for _, c in ipairs(list) do
             imgui.TableNextRow()
             imgui.TableSetColumnIndex(0)
-            -- A Selectable that spans every column makes the whole row hoverable for the tooltip.
-            imgui.Selectable(c.label, false, ImGuiSelectableFlags_SpanAllColumns or 2)
-            if (c.tip and imgui.IsItemHovered()) then imgui.SetTooltip(c.tip) end
+            -- A Selectable that spans every column: the whole row is clickable and shows the tooltip.
+            local rowClicked = imgui.Selectable(c.label .. '##wrow' .. c.key, false, bit.bor(ImGuiSelectableFlags_SpanAllColumns or 2, ImGuiSelectableFlags_AllowItemOverlap or 16))
+            if (imgui.IsItemHovered()) then imgui.SetTooltip((c.tip and (c.tip .. '\n') or '') .. 'Click the row to tick or untick Owned') end
             imgui.TableSetColumnIndex(1); imgui.Text(tostring(c.level))
-            imgui.TableSetColumnIndex(2); Owned(warps, c.key, 'w' .. c.key)
+            imgui.TableSetColumnIndex(2); Owned(warps, c.key, 'w' .. c.key, rowClicked)
         end
         imgui.EndTable()
     end
@@ -2062,12 +2112,8 @@ local function DrawWarps(d)
         for _, o in ipairs(list) do
             imgui.TableNextRow()
             imgui.TableSetColumnIndex(0)
-            if (o.tip) then
-                imgui.Selectable(o.region, false, ImGuiSelectableFlags_SpanAllColumns or 2)
-                if (imgui.IsItemHovered()) then imgui.SetTooltip(o.tip) end
-            else
-                imgui.Text(o.region)
-            end
+            local rowClicked = imgui.Selectable(o.region .. '##orow' .. o.key, false, bit.bor(ImGuiSelectableFlags_SpanAllColumns or 2, ImGuiSelectableFlags_AllowItemOverlap or 16))
+            if (imgui.IsItemHovered()) then imgui.SetTooltip((o.tip and (o.tip .. '\n') or '') .. 'Click the row to tick or untick Owned') end
             imgui.TableSetColumnIndex(1); imgui.Text(o.zone)
             imgui.TableSetColumnIndex(2)
             local owner = conquest.owners[o.key]
@@ -2077,7 +2123,7 @@ local function DrawWarps(d)
                 imgui.Text(ControlNames[owner] or ('Unknown (' .. owner .. ')'))
             end
             imgui.TableSetColumnIndex(3); imgui.Text(o.level or '-')
-            imgui.TableSetColumnIndex(4); Owned(outposts, o.key, 'o' .. o.key)
+            imgui.TableSetColumnIndex(4); Owned(outposts, o.key, 'o' .. o.key, rowClicked)
         end
         imgui.EndTable()
     end
@@ -2126,8 +2172,12 @@ local function DrawResets(d)
         if (key == 'eco') then
             for _, n in ipairs(EcoOrder) do
                 imgui.SameLine()
-                if (imgui.SmallButton('Eco ' .. EcoNames[n] .. '##rsbtn' .. n)) then info.RecordReset('eco', true, n) end
-                if (imgui.IsItemHovered()) then imgui.SetTooltip('Same as /eco' .. n .. ' now') end
+                if (imgui.SmallButton('Eco ' .. EcoNames[n] .. '##rsbtn' .. n)) then info.RecordReset('eco', false, n) end
+                if (imgui.IsItemHovered()) then imgui.SetTooltip('Same as /eco' .. n .. ' (won\'t overwrite one still on cooldown). Right-click to clear it (/eco' .. n .. ' reset).') end
+                if (imgui.IsItemClicked(1)) then info.ClearReset('eco', n) end
+                imgui.SameLine(0, 2)
+                if (imgui.SmallButton('now##rsnow' .. n)) then info.RecordReset('eco', true, n) end
+                if (imgui.IsItemHovered()) then imgui.SetTooltip('Same as /eco' .. n .. ' now: records it now even if one is still on cooldown') end
             end
         else
             imgui.SameLine()
@@ -2242,8 +2292,9 @@ function info.RecordReset(key, force, nation)
         d.eco = d.eco or { done = {} }
         -- A finished rotation starts over on the next eco. (The full set stays saved until then so
         -- "reset" can undo the third one; re-stamping that same one with "now" keeps the set.)
-        local restamp = (not madeReady and d.eco.last == nation and old ~= nil and os.time() < ResetAvailableAt(def0, old))
-        if (EcoAllDone(d.eco.done) and not restamp) then
+        -- Once all three are done, the next one recorded (any nation, even the one done last)
+        -- starts a new rotation.
+        if (EcoAllDone(d.eco.done)) then
             d.eco.done = {}
         end
         d.eco.done[nation] = true
@@ -7200,6 +7251,69 @@ info.metrics = (function()
     end
     M.ok = true
 
+    -- Damage over time (Dia, Diaga, Bio, Foe Requiem). The game never prints DoT ticks, so the
+    -- damage is estimated from how LandSandBoat (HorizonXI's server) applies them: one tick every
+    -- 3 seconds for the spell's duration, while the monster is alive. Dia 1 / Dia II 2 per tick,
+    -- Bio from the caster's dark magic skill (yours is read; others use a typical value), Foe
+    -- Requiem I-VI 1-6 per tick (gear bonuses can't be seen). Dia and Bio replace each other.
+    -- Credited to the caster as "<spell> (ticks)" under DoTs. Turn it off at the top of the tab.
+    M.dot = { list = {} }
+    local DOT = {
+        [23] = { slot = 'db', p = 1, dur = 60 }, [24] = { slot = 'db', p = 2, dur = 120 },
+        [33] = { slot = 'db', p = 1, dur = 60 }, [34] = { slot = 'db', p = 2, dur = 120 },
+        [230] = { slot = 'db', bio = 1, dur = 60 }, [231] = { slot = 'db', bio = 2, dur = 120 },
+        [368] = { slot = 'rq', p = 1, dur = 64 }, [369] = { slot = 'rq', p = 2, dur = 80 }, [370] = { slot = 'rq', p = 3, dur = 96 },
+        [371] = { slot = 'rq', p = 4, dur = 112 }, [372] = { slot = 'rq', p = 5, dur = 128 }, [373] = { slot = 'rq', p = 6, dur = 144 },
+    }
+    local function DotOn() return not (info.windowSettings and info.windowSettings.metricsDot == false) end
+    local function BioPower(tier, actorMob)
+        local skill = nil
+        pcall(function()
+            if (Ashita.Mob.IsMe(actorMob.name)) then
+                skill = AshitaCore:GetMemoryManager():GetPlayer():GetCombatSkill(37):GetSkill()
+            end
+        end)
+        if (tier == 1) then return skill and math.max(1, math.min(3, math.ceil(skill / 40))) or 2 end
+        return skill and math.max(3, math.min(8, math.floor((skill + 29) / 40))) or 5
+    end
+    pcall(function()
+        local parse = H.Spell.Parse
+        H.Spell.Parse = function(spellData, actionData, actorMob, targetMob, ownerMob)
+            local damage, isBurst, sc = parse(spellData, actionData, actorMob, targetMob, ownerMob)
+            pcall(function()
+                local def = DOT[spellData and spellData.Index]
+                if (def == nil or ownerMob ~= nil or not DotOn()) then return end
+                if ((damage or 0) < 0 or targetMob == nil or targetMob.id_num == nil or not Ashita.Mob.IsMonster(targetMob)) then return end
+                local per = def.p or BioPower(def.bio, actorMob)
+                local key = tostring(targetMob.id_num) .. def.slot
+                M.dot.list[key] = {
+                    id = targetMob.id_num, name = Ashita.Spell.Name(spellData.Index, spellData) .. ' (ticks)', per = per,
+                    audits = { player_name = actorMob.name, target_name = targetMob.name },
+                    nextTick = os.clock() + 3, ends = os.clock() + def.dur,
+                }
+            end)
+            return damage, isBurst, sc
+        end
+    end)
+    function M.DotTick()
+        if (next(M.dot.list) == nil) then return end
+        if (not DotOn()) then M.dot.list = {}; return end
+        local now = os.clock()
+        for key, t in pairs(M.dot.list) do
+            if (now >= t.ends) then
+                M.dot.list[key] = nil
+            elseif (now >= t.nextTick) then
+                t.nextTick = t.nextTick + 3
+                local okM, mob = pcall(Ashita.Mob.GetMobByID, t.id)
+                if (not okM or mob == nil or mob.id_num ~= t.id or (mob.hpp or 0) <= 0) then
+                    M.dot.list[key] = nil
+                else
+                    H.Offense.CatalogHit(t.audits, DB.Trackable.SPELLS_DOT, t.per, t.name)
+                end
+            end
+        end
+    end
+
     local function Ready()
         return M.ok and _Globals.Initialized and Ashita.Player.IsLoggedIn()
     end
@@ -7215,6 +7329,7 @@ info.metrics = (function()
             WindowManager.CheckMouse()
             Timers.Cycle(Timers.Types.AUTOPAUSE)
             Timers.Cycle(Timers.Types.DPS)
+            M.DotTick()
         end)
         if (not tickOk) then M.lastError = tostring(tickErr) end
 
@@ -7268,6 +7383,18 @@ info.metrics = (function()
             return
         end
 
+        do
+            local dv = { not (info.windowSettings and info.windowSettings.metricsDot == false) }
+            if (imgui.Checkbox('Count damage over time (Dia, Bio, Foe Requiem)##imdot', dv)) then
+                info.windowSettings = info.windowSettings or {}
+                info.windowSettings.metricsDot = (not dv[1]) and false or nil
+                info.SaveWindowSettings()
+                if (not dv[1]) then M.dot.list = {} end
+            end
+            if (imgui.IsItemHovered()) then
+                imgui.SetTooltip('The game never shows DoT ticks, so they are estimated: one tick every 3 seconds while the\nmonster lives (Dia 1 / Dia II 2, Bio from dark magic skill, Foe Requiem I-VI 1-6 per tick).\nAdded to the caster\'s damage as "<spell> (ticks)".')
+            end
+        end
         -- Same style Metrics uses for its own windows.
         imgui.PushStyleVar(ImGuiStyleVar_CellPadding,      { 10, 1 })
         imgui.PushStyleVar(ImGuiStyleVar_ItemSpacing,      { 0,  5 })
@@ -7370,7 +7497,7 @@ function info.DrawModTab(t, d)
 end
 function info.LoadMods()
     local files = { 'im_common.lua', 'im_items.lua', 'im_fame.lua', 'im_combat.lua', 'im_history.lua', 'im_social.lua',
-        'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_misc.lua' }
+        'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_timers.lua', 'im_misc.lua' }
     local base = (addon ~= nil and type(addon.path) == 'string') and addon.path or (AshitaCore:GetInstallPath() .. 'addons\\infomanager\\')
     for _, f in ipairs(files) do
         local chunk, err = loadfile(base .. f)
@@ -7402,6 +7529,8 @@ ashita.events.register('mouse', 'infomanager_mods_mouse_cb', function(e) info.Mo
 ashita.events.register('unload', 'infomanager_mods_unload_cb', function() info.ModEach('unload') end)
 ashita.events.register('xinput_button', 'infomanager_mods_xbtn_cb', function(e) info.ModEach('xinput_button', e) end)
 ashita.events.register('xinput_state', 'infomanager_mods_xstate_cb', function(e) info.ModEach('xinput_state', e) end)
+ashita.events.register('dinput_button', 'infomanager_mods_dbtn_cb', function(e) info.ModEach('dinput_button', e) end)
+ashita.events.register('key', 'infomanager_mods_key_cb', function(e) info.ModEach('key', e) end)
 -- ===== end Extra modules =====
 
 -- ===== addon events =====
@@ -7616,22 +7745,28 @@ ashita.events.register('packet_out', 'infomanager_gilhist_out_cb', function(e) i
 -- window and its popups, like the Hide button; pressing X three times quickly shows it again.
 -- Button ids as Ashita v4 reports them (B = 13, X = 14, same as tCrossBar's Xbox layout). The
 -- presses still reach the game. Can be turned off in Settings.
+-- Controllers the game reads through DirectInput send dinput_button instead (B = 49, X = 50,
+-- 128 = pressed), so both are handled.
 info.pad = { [13] = { down = false, presses = {} }, [14] = { down = false, presses = {} } }
-ashita.events.register('xinput_button', 'infomanager_padb_cb', function(e)
-    local b = info.pad[e.button]
+function info.PadHideButton(button, down)
+    local b = info.pad[button]
     if (b == nil or not info.settings.On('padhide')) then return end
-    local down = (e.state == 1)
     if (down and not b.down) then
         local now, keep = os.clock(), {}
         for _, t in ipairs(b.presses) do if (now - t <= 0.8) then keep[#keep + 1] = t end end
         keep[#keep + 1] = now
         if (#keep >= 3) then
             keep = {}
-            info.windowHidden = (e.button == 13)
+            info.windowHidden = (button == 13)
         end
         b.presses = keep
     end
     b.down = down
+end
+ashita.events.register('xinput_button', 'infomanager_padb_cb', function(e) info.PadHideButton(e.button, e.state == 1) end)
+ashita.events.register('dinput_button', 'infomanager_padbd_cb', function(e)
+    local map = { [49] = 13, [50] = 14 }
+    if (map[e.button] ~= nil) then info.PadHideButton(map[e.button], e.state == 128) end
 end)
 
 -- Keyboard: pressing Esc three times quickly (within 0.8 seconds) hides the Character Info window,

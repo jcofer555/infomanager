@@ -65,58 +65,228 @@ end
 M.WeatherOn = WeatherOn
 
 -- ----- clock window -----
+-- Options (Settings > Clock): layout, which lines show, 12 / 24 hour local time, coordinates,
+-- compass style and size, colors. It drops behind other windows (never pulls itself to the
+-- front) and hides while a game menu, the map or a cutscene is up, so it never covers them.
+-- At the character select screen it keeps showing (Vana'diel time needs no character).
 local DIRS = { 'N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW' }
-local function Heading()
-    local ok, h = pcall(function()
-        local idx = C.Mem():GetParty():GetMemberTargetIndex(0)
-        return C.Mem():GetEntity():GetHeading(idx)
+local DAY_ELEMENT = { 'Fire', 'Earth', 'Water', 'Wind', 'Ice', 'Lightning', 'Light', 'Dark' }
+local CDEF = { layout = 'stacked', vdate = false, dayElement = false, sec = false, h12 = false, coords = false,
+    zone = false, cstyle = 'ring', csize = 22, ctext = true, cneedle = { 1.0, 0.85, 0.25, 1 }, cring = { 1, 1, 1, 0.65 },
+    cnorth = { 1.0, 0.45, 0.45, 1 }, text = { 1, 1, 1, 1 }, hideMenus = true, otherClock = false, lock = false }
+for k, v in pairs(CDEF) do if (S.clock[k] == nil) then S.clock[k] = v end end
+
+-- Game menu / cutscene detection (memory signatures by Velyn, as used by XIUI).
+local G = { menu = nil, event = nil }
+pcall(function()
+    G.menu = ashita.memory.find('FFXiMain.dll', 0, '8B480C85C974??8B510885D274??3B05', 16, 0)
+    G.event = ashita.memory.find('FFXiMain.dll', 0, 'A0????????84C0741AA1????????85C0741166A1????????663B05????????0F94C0C3', 0, 0)
+end)
+local IGNORED_MENUS = { inline = true, playermo = true, chatctrl = true, magselec = true, magic = true, abiselec = true,
+    ability = true, mount = true, mcr1pall = true, mcr2pall = true, mcr1long = true, mcr2long = true }
+local function MenuShort()
+    if (G.menu == nil or G.menu == 0) then return '' end
+    local sub = ashita.memory.read_uint32(G.menu)
+    if (sub == 0) then return '' end
+    local v = ashita.memory.read_uint32(sub)
+    if (v == 0) then return '' end
+    local hdr = ashita.memory.read_uint32(v + 4)
+    if (hdr == 0) then return '' end
+    local n = ashita.memory.read_string(hdr + 0x46, 16):gsub('%z', ''):gsub('%s+$', '')
+    return n:match('^menu%s+(.+)') or n
+end
+local function GameUiUp()
+    local ok, r = pcall(function()
+        local m = MenuShort()
+        if (m ~= '' and not IGNORED_MENUS[m]) then return true end
+        if (G.event ~= nil and G.event ~= 0) then
+            local ptr = ashita.memory.read_uint32(G.event + 1)
+            if (ptr ~= 0 and ashita.memory.read_uint8(ptr) == 1) then return true end
+        end
+        return false
     end)
+    return ok and r == true
+end
+M.GameUiUp = GameUiUp
+
+local function MyIndex()
+    local ok, idx = pcall(function() return C.Mem():GetParty():GetMemberTargetIndex(0) end)
+    return ok and idx or nil
+end
+local function Heading()
+    local ok, h = pcall(function() return C.Mem():GetEntity():GetHeading(MyIndex()) end)
     if (not ok or h == nil) then return nil end
     local deg = (90 + h * 180 / math.pi) % 360
     if (S.clock.flip) then deg = (360 - deg) % 360 end
     deg = (deg + (S.clock.offset or 0)) % 360
     return deg
 end
+local function Coords()
+    local ok, x, y, z = pcall(function()
+        local e, i = C.Mem():GetEntity(), MyIndex()
+        return e:GetLocalPositionX(i), e:GetLocalPositionY(i), e:GetLocalPositionZ(i)
+    end)
+    if (not ok or x == nil) then return nil end
+    return x, y, z
+end
+local function U32(c) return imgui.GetColorU32(c) end
+local function Cursor()
+    local px, py = imgui.GetCursorScreenPos()
+    if (type(px) == 'table') then px, py = px.x or px[1], px.y or px[2] end
+    return px, py
+end
+local function TextSize(t)
+    local w, h = imgui.CalcTextSize(t)
+    if (type(w) == 'table') then w, h = w.x or w[1], w.y or w[2] end
+    return w or 0, h or 14
+end
+
+-- Compass drawings. deg = facing, 0 = north, clockwise.
+local function DrawRing(c, deg)
+    local dl = imgui.GetWindowDrawList()
+    local px, py = Cursor()
+    local r = (c.csize or 22) * (c.scale or 1)
+    local cx, cy = px + r + 6, py + r + 6
+    dl:AddCircleFilled({ cx, cy }, r + 2, U32({ 0, 0, 0, 0.35 }), 32)
+    dl:AddCircle({ cx, cy }, r, U32(c.cring), 32, 1.5)
+    -- Ticks every 45 degrees (longer at N / E / S / W) and the four letters, fixed to the world.
+    for i = 0, 7 do
+        local a = (i * 45 - 90) * math.pi / 180
+        local inner = (i % 2 == 0) and r * 0.72 or r * 0.84
+        dl:AddLine({ cx + math.cos(a) * inner, cy + math.sin(a) * inner }, { cx + math.cos(a) * r, cy + math.sin(a) * r }, U32(c.cring), 1.2)
+    end
+    for i, l in ipairs({ 'N', 'E', 'S', 'W' }) do
+        local a = ((i - 1) * 90 - 90) * math.pi / 180
+        local tw, th = TextSize(l)
+        local lr = r + 9 * (c.scale or 1)
+        dl:AddText({ cx + math.cos(a) * lr - tw / 2, cy + math.sin(a) * lr - th / 2 }, U32(l == 'N' and c.cnorth or c.cring), l)
+    end
+    -- Arrow for where you face.
+    local a = (deg - 90) * math.pi / 180
+    local tip = { cx + math.cos(a) * (r - 3), cy + math.sin(a) * (r - 3) }
+    local wing = r * 0.28
+    local back = { cx - math.cos(a) * r * 0.35, cy - math.sin(a) * r * 0.35 }
+    local l = { cx + math.cos(a + 2.5) * wing, cy + math.sin(a + 2.5) * wing }
+    local rr = { cx + math.cos(a - 2.5) * wing, cy + math.sin(a - 2.5) * wing }
+    dl:AddTriangleFilled(tip, l, back, U32(c.cneedle))
+    dl:AddTriangleFilled(tip, back, rr, U32(c.cneedle))
+    dl:AddCircleFilled({ cx, cy }, 2.5, U32(c.cneedle), 12)
+    imgui.Dummy({ r * 2 + 12 + 10 * (c.scale or 1), r * 2 + 12 + 10 * (c.scale or 1) })
+end
+local function DrawNeedle(c, deg)
+    local dl = imgui.GetWindowDrawList()
+    local px, py = Cursor()
+    local r = (c.csize or 22) * (c.scale or 1)
+    local cx, cy = px + r + 4, py + r + 2
+    dl:AddCircle({ cx, cy }, r, U32(c.cring), 24, 1.5)
+    local a = (deg - 90) * math.pi / 180
+    dl:AddLine({ cx, cy }, { cx + math.cos(a) * (r - 3), cy + math.sin(a) * (r - 3) }, U32(c.cneedle), 2.5)
+    dl:AddText({ cx - 4, cy - r - 1 }, U32(c.cnorth), 'N')
+    imgui.Dummy({ r * 2 + 8, r * 2 + 6 })
+end
+-- A strip like a modern game's heading bar: the letters slide past a center mark.
+local function DrawTape(c, deg)
+    local dl = imgui.GetWindowDrawList()
+    local px, py = Cursor()
+    local sc = c.scale or 1
+    local w, h = (c.csize or 22) * 8 * sc, 22 * sc
+    dl:AddRectFilled({ px, py }, { px + w, py + h }, U32({ 0, 0, 0, 0.35 }), 3)
+    local perDeg = w / 180 -- show 180 degrees across
+    local mid = px + w / 2
+    for mark = -180, 540, 15 do
+        local d = mark - deg
+        while (d < -180) do d = d + 360 end
+        while (d > 180) do d = d - 360 end
+        local x = mid + d * perDeg
+        if (x >= px + 2 and x <= px + w - 2 and mark % 15 == 0 and mark >= 0 and mark < 360) then
+            local idx = (mark % 45 == 0) and (mark / 45 + 1) or nil
+            if (idx) then
+                local l = DIRS[idx]
+                local tw = TextSize(l)
+                dl:AddText({ x - tw / 2, py + 2 }, U32(l == 'N' and c.cnorth or c.cring), l)
+            else
+                dl:AddLine({ x, py + h - 7 * sc }, { x, py + h - 2 }, U32(c.cring), 1)
+            end
+        end
+    end
+    dl:AddTriangleFilled({ mid - 5 * sc, py + h }, { mid + 5 * sc, py + h }, { mid, py + h - 7 * sc }, U32(c.cneedle))
+    imgui.Dummy({ w, h + 2 })
+end
+
+-- Ashita's own "clock" addon draws a clock too; while ours is on it can be unloaded for you.
+local other = { did = false, checked = false }
+local function OtherClock()
+    local c = S.clock
+    local exists = ashita.fs.exists(AshitaCore:GetInstallPath() .. 'addons\\clock\\clock.lua')
+    if (not exists) then return end
+    local want = c.on and c.otherClock
+    if (want and not other.did) then
+        other.did = true
+        S.otherUnloaded = true
+        Save()
+        C.Queue('/addon unload clock')
+    elseif ((not want) and other.did) then
+        other.did = false
+        S.otherUnloaded = nil
+        Save()
+        C.Queue('/addon load clock')
+    end
+end
+
 local function DrawClock()
     local c = S.clock
+    if (other.checked == false) then
+        other.checked = true
+        -- After a reload the other clock may have been loaded again by a script: unload it again.
+        if (S.otherUnloaded and c.on and c.otherClock) then other.did = false end
+        if (S.otherUnloaded and not (c.on and c.otherClock)) then other.did = true end
+    end
+    pcall(OtherClock)
     if (not c.on) then return end
+    local inGame = C.InGame()
+    if (inGame and c.hideMenus and GameUiUp()) then return end
     imgui.SetNextWindowPos({ c.x or 300, c.y or 60 }, M.clockMoved and ImGuiCond_FirstUseEver or ImGuiCond_Always)
     M.clockMoved = true
     local th = info.theme.Push()
     imgui.SetNextWindowBgAlpha(c.bg or 0.55)
     local flags = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_NoResize, ImGuiWindowFlags_AlwaysAutoResize,
-        ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoFocusOnAppearing)
+        ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoFocusOnAppearing,
+        ImGuiWindowFlags_NoBringToFrontOnFocus or 8192, ImGuiWindowFlags_NoNav or 0)
+    if (c.lock) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove or 4, ImGuiWindowFlags_NoInputs or 0) end
     if (imgui.Begin('Vana Clock##imclock', { true }, flags)) then
         pcall(imgui.SetWindowFontScale, c.scale or 1.0)
+        imgui.PushStyleColor(ImGuiCol_Text, c.text)
         local v = C.Vana()
+        local compact = (c.layout == 'compact')
+        local function Next() if (compact) then imgui.SameLine(); imgui.TextDisabled('|'); imgui.SameLine() end end
         imgui.Text(VanaClock(v))
         imgui.SameLine()
-        imgui.TextColored(C.DAY_COLORS[v.weekday], C.DAYS[v.weekday])
-        if (c.moon) then
-            imgui.Text(string.format('%s %d%%', v.moonName, v.moonPct))
+        imgui.TextColored(C.DAY_COLORS[v.weekday], C.DAYS[v.weekday] .. (c.dayElement and (' (' .. DAY_ELEMENT[v.weekday] .. ')') or ''))
+        if (c.vdate) then Next(); imgui.Text(string.format('%d/%02d/%02d', v.year, v.month, v.day)) end
+        if (c.moon) then Next(); imgui.Text(string.format('%s %d%%', v.moonName, v.moonPct)) end
+        if (c.earth) then
+            Next()
+            local fmt = c.h12 and (c.sec and '%I:%M:%S %p' or '%I:%M %p') or (c.sec and '%H:%M:%S' or '%H:%M')
+            imgui.TextDisabled((os.date(fmt):gsub('^0', '')) .. ' local')
         end
-        if (c.compass and C.InGame()) then
+        if (inGame and c.zone) then Next(); imgui.Text(C.ZoneName(C.ZoneId()) or '') end
+        if (inGame and c.coords) then
+            local x, y, z = Coords()
+            if (x ~= nil) then Next(); imgui.Text(string.format('X %.1f  Y %.1f  Z %.1f', x, y, z)) end
+        end
+        if (c.compass and inGame) then
             local deg = Heading()
             if (deg ~= nil) then
                 local dir = DIRS[math.floor(((deg + 22.5) % 360) / 45) + 1]
-                imgui.Text(string.format('Facing %-2s %3d', dir, math.floor(deg)))
-                -- A small compass needle.
-                local ok = pcall(function()
-                    local dl = imgui.GetWindowDrawList()
-                    local px, py = imgui.GetCursorScreenPos()
-                    if (type(px) == 'table') then px, py = px.x or px[1], px.y or px[2] end
-                    local r = 18 * (c.scale or 1)
-                    local cx, cy = px + r + 4, py + r + 2
-                    dl:AddCircle({ cx, cy }, r, 0xAAFFFFFF, 24, 1.5)
-                    local a = (deg - 90) * math.pi / 180
-                    dl:AddLine({ cx, cy }, { cx + math.cos(a) * (r - 3), cy + math.sin(a) * (r - 3) }, 0xFF40E0FF, 2.5)
-                    dl:AddText({ cx - 4, cy - r - 1 }, 0xFFFF8080, 'N')
-                    imgui.Dummy({ r * 2 + 8, r * 2 + 6 })
-                end)
-                if (not ok) then imgui.Dummy({ 1, 1 }) end
+                if (c.ctext or c.cstyle == 'text') then Next(); imgui.Text(string.format('Facing %-2s %3d', dir, math.floor(deg))) end
+                if (c.cstyle ~= 'text') then
+                    if (compact) then imgui.SameLine() end
+                    local f = (c.cstyle == 'needle' and DrawNeedle) or (c.cstyle == 'tape' and DrawTape) or DrawRing
+                    if (not pcall(f, c, deg)) then imgui.Dummy({ 1, 1 }) end
+                end
             end
         end
-        if (c.earth) then imgui.TextDisabled(os.date('%H:%M') .. ' local') end
+        imgui.PopStyleColor(1)
         -- Remember where it was dragged to.
         if (not imgui.IsMouseDown(0)) then
             local okP, wx, wy = pcall(imgui.GetWindowPos)
@@ -327,16 +497,46 @@ local function DrawSettings()
         if (imgui.Checkbox(label, v)) then c[key] = v[1]; Save() end
         if (tip) then C.Tip(tip) end
     end
-    chk('Show the Vana\'diel clock window##clkon', 'on', 'A small window with Vana\'diel time, day and moon phase. It stays on the character select screen too.\nDrag it to move it.')
-    chk('Compass (facing direction)##clkcmp', 'compass')
-    chk('Moon phase##clkmoon', 'moon')
+    local function radio(label, key, value)
+        if (imgui.RadioButton(label, c[key] == value)) then c[key] = value; Save() end
+    end
+    chk('Show the Vana\'diel clock window##clkon', 'on', 'A small window with Vana\'diel time, day and moon phase. It stays on the character select screen too.\nDrag it to move it. Also: /clock')
+    imgui.SameLine()
+    chk('Lock it in place##clklock', 'lock', 'Locked: it can\'t be dragged and clicks go through it.')
+    imgui.Text('Layout:'); imgui.SameLine(); radio('Stacked##clklay1', 'layout', 'stacked'); imgui.SameLine(); radio('One line##clklay2', 'layout', 'compact')
+    imgui.Separator()
+    imgui.Text('Show')
+    chk('Vana\'diel date##clkvdate', 'vdate')
+    imgui.SameLine(); chk('Day\'s element##clkdel', 'dayElement')
+    imgui.SameLine(); chk('Moon phase##clkmoon', 'moon')
     chk('Local (earth) time##clkearth', 'earth')
+    imgui.SameLine(); chk('12 hour##clk12', 'h12')
+    imgui.SameLine(); chk('Seconds##clksec', 'sec')
+    chk('Zone name##clkzone', 'zone')
+    imgui.SameLine(); chk('Coordinates (X / Y / Z)##clkxyz', 'coords', 'Your position in the zone, from the game.')
+    imgui.Separator()
+    imgui.Text('Compass')
+    chk('Show the compass (facing direction)##clkcmp', 'compass')
+    imgui.Text('Style:'); imgui.SameLine(); radio('Ring##cst1', 'cstyle', 'ring'); imgui.SameLine(); radio('Heading strip##cst2', 'cstyle', 'tape')
+    imgui.SameLine(); radio('Needle##cst3', 'cstyle', 'needle'); imgui.SameLine(); radio('Text only##cst4', 'cstyle', 'text')
+    chk('Also show "Facing NE 45" text##clkctext', 'ctext')
+    local cs = { c.csize or 22 }
+    imgui.SetNextItemWidth(160)
+    if (imgui.SliderInt('Compass size##clkcsize', cs, 12, 60)) then c.csize = cs[1]; Save() end
+    local cf = ImGuiColorEditFlags_NoInputs or 32
+    if (imgui.ColorEdit4('Arrow##clkcn', c.cneedle, cf)) then Save() end
+    imgui.SameLine(); if (imgui.ColorEdit4('Ring##clkcr', c.cring, cf)) then Save() end
+    imgui.SameLine(); if (imgui.ColorEdit4('North##clkcno', c.cnorth, cf)) then Save() end
+    imgui.SameLine(); if (imgui.ColorEdit4('Text##clktxt', c.text, cf)) then Save() end
+    imgui.Separator()
     local sc = { c.scale or 1.0 }
     imgui.SetNextItemWidth(160)
     if (imgui.SliderFloat('Text size##clkscale', sc, 0.8, 2.5, '%.1f')) then c.scale = sc[1]; Save() end
     local bg = { c.bg or 0.55 }
     imgui.SetNextItemWidth(160)
     if (imgui.SliderFloat('Background##clkbg', bg, 0.0, 1.0, '%.2f')) then c.bg = bg[1]; Save() end
+    chk('Hide while a game menu, the map or a cutscene is up##clkhm', 'hideMenus', 'Addon windows are always drawn on top of the game\'s own windows, so the clock steps aside\ninstead. It also never pulls itself in front of other addon windows.')
+    chk('Turn off Ashita\'s "clock" addon while this clock is on##clkother', 'otherClock', 'Unloads the clock addon (if you have it) while this clock is on, and loads it back when you turn this clock off.\nThe game\'s own time display in the main menu is part of the game and can\'t be removed by an addon.')
     imgui.Separator()
     imgui.TextDisabled('If the compass points the wrong way in game, fix it here:')
     chk('Mirror the compass##clkflip', 'flip')

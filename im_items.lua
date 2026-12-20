@@ -5,8 +5,11 @@
 --  * Item reminders: a small toggle next to each item row; while it is on and you have none of
 --    that item outside town, a popup says so. Warp is special: Instant Warp, a Warp Cudgel, or
 --    Black Mage (main or sub) level 17+ with the Warp spell all count as having warp.
---  * Bag sort: click a bag in the fullness column to sort it (the same request as the game's
---    own Sort), and an optional sort of the chosen bags after each zone.
+--    Each reminder can follow the panel row's jobs, be on for every job, or for jobs you pick.
+--    The popup can stay open until you answer it or close itself after a set time, and it can be
+--    snoozed for a while, until you zone, until reload, or turned off.
+--  * The Bags window is its own window: drag it anywhere, and it has its own Show / Hide button,
+--    separate from the Items window panel's.
 return function(info, ctx)
 local imgui = require('imgui')
 local C = info.C
@@ -14,7 +17,6 @@ local M = {}
 
 local WARP_SPELL = 262
 local WARP_KEYS = { instantwarp = true, warpcudgel = true }
-local SORTABLE = { 0, 5, 6, 7, 8, 10, 11, 12 } -- bags you carry (sorting in a Mog House bag also works there)
 
 local S = C.Load('panel_extras.lua') or {}
 local function Def(t, k, v) if (t[k] == nil) then t[k] = v end end
@@ -27,6 +29,9 @@ Def(S.bags, 'c0', { 1, 1, 1, 1 })
 Def(S.bags, 'c1', { 1.0, 0.75, 0.3, 1 })
 Def(S.bags, 'c2', { 1.0, 0.35, 0.35, 1 })
 Def(S.bags, 'free', false)
+Def(S.bags, 'x', 0)            -- 0 = not placed yet (starts next to the panel)
+Def(S.bags, 'y', 0)
+Def(S.bags, 'hidden', false)   -- the Bags window's own Show / Hide
 S.gil = S.gil or {}
 Def(S.gil, 'on', true)
 Def(S.gil, 'perHour', true)
@@ -35,10 +40,9 @@ Def(S.gil, 'sessions', {})
 S.remind = S.remind or {}
 Def(S.remind, 'icons', true)
 Def(S.remind, 'items', {})
-S.sort = S.sort or {}
-Def(S.sort, 'click', true)
-Def(S.sort, 'auto', false)
-Def(S.sort, 'bags', { [0] = true })
+Def(S.remind, 'jobs', {})      -- [key] = { mode = 'row' | 'any' | 'pick', set = { [jobId] = true } }
+Def(S.remind, 'stay', 0)       -- seconds the popup stays before it hides until you zone; 0 = until answered
+S.sort = nil                   -- bag sorting was removed
 local function Save() C.Save('panel_extras.lua', S) end
 
 -- ----- gil session -----
@@ -79,8 +83,9 @@ info.tallyRows = function(lines, scale)
 end
 
 -- ----- item reminders -----
-local dismissZone, dismissLoad = {}, {}
+local dismissZone, dismissLoad, snoozeUntil = {}, {}, {}
 local cache = { t = 0, missing = {} }
+local popup = { since = nil } -- os.clock() when the popup appeared (for the "close after" option)
 
 local function CanCastWarp()
     local mj, ml, sj, sl = C.Jobs()
@@ -98,6 +103,31 @@ local function DefByKey(key)
 end
 local function ItemName(d) return d.name or d.label end
 
+-- Is this reminder on for the jobs you're on now? 'row' = the jobs the panel row is set to show
+-- for (Item options), 'any' = every job, 'pick' = the jobs ticked for it (main or sub job counts).
+local function JobMode(key)
+    local j = S.remind.jobs[key]
+    if (j == nil) then j = { mode = 'row', set = {} }; S.remind.jobs[key] = j end
+    j.set = j.set or {}
+    return j
+end
+local function ForMyJobs(key)
+    local j = JobMode(key)
+    if (j.mode == 'any') then return true end
+    local mj, _, sj = C.Jobs()
+    if (j.mode == 'pick') then
+        if (next(j.set) == nil) then return true end
+        return j.set[mj] == true or (sj ~= nil and sj > 0 and j.set[sj] == true)
+    end
+    local d = DefByKey(key)
+    if (d == nil) then return true end
+    local ok, r = pcall(function()
+        local c = info.tallycfg.Get(d)
+        return info.tallycfg.ForJobs(c, mj, sj)
+    end)
+    return (not ok) or r ~= false
+end
+
 -- Items with a reminder on that you have none of (a warp row is one "Warp" entry).
 local function Missing()
     if (os.clock() - cache.t < 3) then return cache.missing end
@@ -105,7 +135,8 @@ local function Missing()
     local out = {}
     local warpDone = false
     for key, on in pairs(S.remind.items) do
-        if (on and not dismissZone[key] and not dismissLoad[key]) then
+        local snoozed = snoozeUntil[key] ~= nil and os.time() < snoozeUntil[key]
+        if (on and not dismissZone[key] and not dismissLoad[key] and not snoozed and ForMyJobs(key)) then
             if (WARP_KEYS[key]) then
                 if (not warpDone) then
                     warpDone = true
@@ -129,15 +160,36 @@ local function AllKeysFor(m)
     return { m.key }
 end
 
+local SNOOZE = { { '5 min', 300 }, { '15 min', 900 }, { '30 min', 1800 }, { '1 hour', 3600 }, { '2 hours', 7200 } }
 local function DrawReminder()
-    if (not C.InGame() or C.InTown()) then return end
+    if (not C.InGame() or C.InTown()) then popup.since = nil; return end
     local miss = Missing()
-    if (#miss == 0) then return end
+    if (#miss == 0) then popup.since = nil; return end
+    popup.since = popup.since or os.clock()
+    local stay = tonumber(S.remind.stay) or 0
+    if (stay > 0 and os.clock() - popup.since >= stay) then
+        -- Closed by itself: stays away until the next zone.
+        for _, m in ipairs(miss) do for _, k in ipairs(AllKeysFor(m)) do dismissZone[k] = true end end
+        cache.t = 0
+        popup.since = nil
+        return
+    end
     imgui.SetNextWindowSize({ 360, 0 }, ImGuiCond_FirstUseEver or 4)
     local flags = bit.bor(ImGuiWindowFlags_NoCollapse or 32, ImGuiWindowFlags_AlwaysAutoResize or 64)
     if (C.Begin('Item reminder##imremind', nil, flags)) then
         for i, m in ipairs(miss) do
             imgui.TextColored({ 1.0, 0.75, 0.3, 1 }, 'You have no ' .. m.label .. '.')
+            imgui.SetNextItemWidth(110)
+            if (imgui.BeginCombo('##rsn' .. i, 'Snooze...')) then
+                for _, sn in ipairs(SNOOZE) do
+                    if (imgui.Selectable(sn[1] .. '##rsn' .. i .. sn[2])) then
+                        for _, k in ipairs(AllKeysFor(m)) do snoozeUntil[k] = os.time() + sn[2] end
+                        cache.t = 0
+                    end
+                end
+                imgui.EndCombo()
+            end
+            imgui.SameLine()
             if (imgui.SmallButton('Until I zone##rz' .. i)) then
                 for _, k in ipairs(AllKeysFor(m)) do dismissZone[k] = true end
                 cache.t = 0
@@ -155,30 +207,16 @@ local function DrawReminder()
             end
             C.Tip('Turns this reminder off for good. Turn it back on with the dot next to the item on the panel.')
         end
-        imgui.TextDisabled('Shown outside town. Get one before heading out.')
+        if (stay > 0) then
+            imgui.TextDisabled(string.format('Shown outside town. Closes in %ds (until you zone).', math.max(0, math.ceil(stay - (os.clock() - popup.since)))))
+        else
+            imgui.TextDisabled('Shown outside town until you answer it. Get one before heading out.')
+        end
     end
     C.End()
 end
 
 info.tallyIconW = function() return S.remind.icons and 16 or 0 end
-
--- ----- bag sort -----
-local sortQueue, nextSortAt, lastSort = {}, 0, {}
-local function QueueSort(bag)
-    for _, b in ipairs(sortQueue) do if (b == bag) then return end end
-    sortQueue[#sortQueue + 1] = bag
-end
-local function SortTick()
-    if (#sortQueue == 0 or os.clock() < nextSortAt or not C.InGame()) then return end
-    local bag = table.remove(sortQueue, 1)
-    -- The server ignores (and can flag) two sorts of one bag within a second, so keep them apart.
-    if (lastSort[bag] ~= nil and os.clock() - lastSort[bag] < 3) then return end
-    lastSort[bag] = os.clock()
-    nextSortAt = os.clock() + 1.5
-    pcall(function()
-        AshitaCore:GetPacketManager():AddOutgoingPacket(0x3A, { 0x3A, 0x04, 0x00, 0x00, bag, 0x00, 0x00, 0x00 })
-    end)
-end
 
 local function BagName(id)
     for _, b in ipairs(C.BAGS) do if (b.id == id) then return b.name end end
@@ -221,8 +259,11 @@ info.tallyAfter = function(p)
         end
     end
 
-    -- Bag fullness column.
-    if (not S.bags.on or p.collapsed) then return end
+end
+
+-- ----- Bags window (its own window, own Show / Hide) -----
+local bagsFirst = true
+local function BagRows()
     local rows = {}
     for _, b in ipairs(C.BAGS) do
         if (S.bags.show[b.id]) then
@@ -230,71 +271,71 @@ info.tallyAfter = function(p)
             if (max > 0) then rows[#rows + 1] = { id = b.id, name = b.name, used = used, max = max } end
         end
     end
-    if (#rows == 0) then return end
-    local lh = imgui.GetTextLineHeightWithSpacing()
-    local texts, w = {}, imgui.CalcTextSize('Bags')
-    if (type(w) == 'table') then w = w.x or w[1] end
-    for i, r in ipairs(rows) do
-        local t = S.bags.free and string.format('%s: %d free', r.name, r.max - r.used) or string.format('%s: %d/%d', r.name, r.used, r.max)
-        texts[i] = t
-        local tw = imgui.CalcTextSize(t)
-        if (type(tw) == 'table') then tw = tw.x or tw[1] end
-        w = math.max(w, tw)
+    return rows
+end
+local function SavePos()
+    if (imgui.IsMouseDown(0)) then return end
+    local ok, wx, wy = pcall(imgui.GetWindowPos)
+    if (not ok) then return end
+    if (type(wx) == 'table') then wx, wy = wx.x or wx[1], wx.y or wx[2] end
+    if (wx ~= nil and (math.abs(wx - (S.bags.x or 0)) > 0.5 or math.abs(wy - (S.bags.y or 0)) > 0.5)) then
+        S.bags.x, S.bags.y = wx, wy
+        Save()
     end
-    local bx, by = p.x + p.w + 6 + 8, p.y
-    local bh = lh * (#rows + 1) + 4
-    dl:AddRectFilled({ bx - 6, by - 4 }, { bx + w + 6, by + bh - 2 }, U32(p.bg), 4)
-    dl:AddText({ bx, by }, U32({ 1, 1, 1, 0.7 }), 'Bags')
-    for i, r in ipairs(rows) do
-        local pct = (r.used / r.max) * 100
-        local col = S.bags.c0
-        if (r.used >= r.max or pct >= (tonumber(S.bags.t2) or 90)) then col = S.bags.c2
-        elseif (pct >= (tonumber(S.bags.t1) or 75)) then col = S.bags.c1 end
-        local ry = by + lh * i + 4
-        local rect = { bx - 4, ry - 1, bx + w + 4, ry + lh - 2 }
-        local hover = S.sort.click and In(p.mx, p.my, rect)
-        if (hover) then
-            dl:AddRectFilled({ rect[1], rect[2] }, { rect[3], rect[4] }, U32(p.btnColH), 3)
-            pcall(imgui.SetTooltip, 'Click to sort ' .. r.name .. ' (same as the game\'s Sort).')
+end
+local function DrawBags()
+    if (not S.bags.on or not C.InGame()) then return end
+    if ((S.bags.x or 0) == 0 and (S.bags.y or 0) == 0) then S.bags.x, S.bags.y = 420, 300 end
+    imgui.SetNextWindowPos({ S.bags.x, S.bags.y }, bagsFirst and ImGuiCond_Always or ImGuiCond_FirstUseEver)
+    bagsFirst = false
+    local th = info.theme.Push()
+    imgui.SetNextWindowBgAlpha(S.bags.hidden and 0.35 or 0.6)
+    local flags = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_NoResize, ImGuiWindowFlags_AlwaysAutoResize,
+        ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoFocusOnAppearing)
+    if (imgui.Begin('Bags##imbagswin', { true }, flags)) then
+        if (S.bags.hidden) then
+            if (imgui.SmallButton('Show bags##bagsshow')) then S.bags.hidden = false; Save() end
+            C.Tip('Shows the Bags window. Drag the window\'s edge to move it.')
+        else
+            imgui.TextDisabled('Bags')
+            imgui.SameLine()
+            if (imgui.SmallButton('Hide##bagshide')) then S.bags.hidden = true; Save() end
+            for _, r in ipairs(BagRows()) do
+                local pct = (r.used / r.max) * 100
+                local col = S.bags.c0
+                if (r.used >= r.max or pct >= (tonumber(S.bags.t2) or 90)) then col = S.bags.c2
+                elseif (pct >= (tonumber(S.bags.t1) or 75)) then col = S.bags.c1 end
+                local t = S.bags.free and string.format('%s: %d free', r.name, r.max - r.used) or string.format('%s: %d/%d', r.name, r.used, r.max)
+                imgui.TextColored(col, t)
+            end
         end
-        dl:AddText({ bx, ry }, U32(col), texts[i])
-        if (S.sort.click) then
-            local id = r.id
-            p.clicks[#p.clicks + 1] = { rect[1], rect[2], rect[3], rect[4], function() QueueSort(id) end }
-        end
+        SavePos()
     end
+    imgui.End()
+    info.theme.Pop(th)
 end
 
 -- ----- events -----
-local autoAt = nil
 function M.present()
     if (info.settings.On('tally')) then
         local ok, err = pcall(DrawReminder)
         if (not ok) then info.modErrors['im_items.lua:reminder'] = tostring(err) end
     end
-    if (autoAt ~= nil and os.clock() >= autoAt and C.InGame()) then
-        autoAt = nil
-        for _, id in ipairs(SORTABLE) do if (S.sort.bags[id]) then QueueSort(id) end end
-    end
-    SortTick()
+    local ok2, err2 = pcall(DrawBags)
+    if (not ok2) then info.modErrors['im_items.lua:bags'] = tostring(err2) end
 end
 
 function M.packet_in(e)
     if (e.id == 0x00A) then -- zone in
         dismissZone = {}
         cache.t = 0
-        if (S.sort.auto) then autoAt = os.clock() + 12 end
+        popup.since = nil
     end
 end
 
 function M.command(cmd, args)
-    if (cmd ~= 'imgil' and cmd ~= 'bagsort') then return false end
-    if (cmd == 'imgil') then
-        if (args[2] == 'reset') then M.ResetSession(); ctx.say('Gil session reset.') else ctx.say('/imgil reset - start a new gil session') end
-        return true
-    end
-    for _, id in ipairs(SORTABLE) do if (S.sort.bags[id]) then QueueSort(id) end end
-    ctx.say('Sorting the bags ticked in Settings > Bags & reminders.')
+    if (cmd ~= 'imgil') then return false end
+    if (args[2] == 'reset') then M.ResetSession(); ctx.say('Gil session reset.') else ctx.say('/imgil reset - start a new gil session') end
     return true
 end
 
@@ -306,8 +347,12 @@ local function Check(label, t, k, tip)
 end
 
 local function DrawSettings()
-    imgui.Text('Bag fullness column')
-    Check('Show the bag column next to the Items window panel', S.bags, 'on')
+    imgui.Text('Bags window')
+    Check('Show the Bags window', S.bags, 'on', 'Its own window: drag it anywhere. Its Hide button shrinks it to a Show bags button.')
+    imgui.SameLine()
+    if (imgui.SmallButton(S.bags.hidden and 'Show it##bagsset' or 'Hide it##bagsset')) then S.bags.hidden = not S.bags.hidden; Save() end
+    imgui.SameLine()
+    if (imgui.SmallButton('Reset position##bagspos')) then S.bags.x, S.bags.y = 420, 300; bagsFirst = true; Save() end
     Check('Show free slots instead of used / max', S.bags, 'free')
     imgui.Text('Bags to show:')
     for i, b in ipairs(C.BAGS) do
@@ -342,32 +387,52 @@ local function DrawSettings()
     Check('Show the reminder dots on the panel', S.remind, 'icons')
     imgui.TextDisabled('Click the dot next to an item on the panel. While it is on, a popup shows when you have')
     imgui.TextDisabled('none of that item outside town. Warp counts Instant Warp, Warp Cudgel, and BLM 17+ with Warp.')
+    imgui.Text('Popup stays open:')
+    local STAY = { { 'Until I answer it', 0 }, { '10 seconds', 10 }, { '30 seconds', 30 }, { '1 minute', 60 }, { '5 minutes', 300 } }
+    for i, o in ipairs(STAY) do
+        imgui.SameLine()
+        if (imgui.RadioButton(o[1] .. '##rstay' .. i, (tonumber(S.remind.stay) or 0) == o[2])) then S.remind.stay = o[2]; Save() end
+    end
+    C.Tip('A popup that closes by itself stays away until you zone. The popup also has Snooze (5 min to 2 hours), Until I zone, Until reload and Turn off.')
+    if (next(snoozeUntil) ~= nil or next(dismissZone) ~= nil or next(dismissLoad) ~= nil) then
+        if (imgui.SmallButton('Clear snoozes##rclr')) then snoozeUntil, dismissZone, dismissLoad = {}, {}, {}; cache.t = 0 end
+    end
     local any = false
-    for key, on in pairs(S.remind.items) do
-        if (on) then
-            local d = DefByKey(key)
-            any = true
-            imgui.BulletText(d and d.label or key)
-            imgui.SameLine()
-            if (imgui.SmallButton('Turn off##rmo' .. key)) then S.remind.items[key] = nil; Save(); cache.t = 0 end
+    local keys = {}
+    for key, on in pairs(S.remind.items) do if (on) then keys[#keys + 1] = key end end
+    table.sort(keys)
+    local MODES = { { 'row', 'Same jobs as the panel row' }, { 'any', 'Every job' }, { 'pick', 'Jobs I pick' } }
+    for _, key in ipairs(keys) do
+        local d = DefByKey(key)
+        any = true
+        local j = JobMode(key)
+        imgui.BulletText(d and d.label or key)
+        imgui.SameLine()
+        local cur = 1
+        for i, m in ipairs(MODES) do if (m[1] == j.mode) then cur = i end end
+        imgui.SetNextItemWidth(190)
+        if (imgui.BeginCombo('##rjm' .. key, MODES[cur][2])) then
+            for i, m in ipairs(MODES) do
+                if (imgui.Selectable(m[2] .. '##rjm' .. key .. i, i == cur)) then j.mode = m[1]; Save(); cache.t = 0 end
+            end
+            imgui.EndCombo()
+        end
+        C.Tip('Which jobs this reminder is for. "Same jobs as the panel row" follows Item options (main job, and the sub job if that option is on).')
+        imgui.SameLine()
+        if (imgui.SmallButton('Turn off##rmo' .. key)) then S.remind.items[key] = nil; Save(); cache.t = 0 end
+        if (j.mode == 'pick') then
+            imgui.Indent(24)
+            for id = 1, 15 do
+                if ((id - 1) % 8 ~= 0) then imgui.SameLine() end
+                local v = { j.set[id] == true }
+                if (imgui.Checkbox(C.JobAbbr(id) .. '##rj' .. key .. id, v)) then j.set[id] = v[1] or nil; Save(); cache.t = 0 end
+            end
+            imgui.TextDisabled('Main or sub job counts. None ticked = every job.')
+            imgui.Unindent(24)
         end
     end
     if (not any) then imgui.TextDisabled('No reminders on.') end
-    imgui.Separator()
 
-    imgui.Text('Bag sorting')
-    Check('Click a bag in the bag column to sort it', S.sort, 'click')
-    Check('Sort the bags below a few seconds after each zone', S.sort, 'auto',
-        'Sends the same request as the game\'s Sort button, one bag at a time, 1.5 seconds apart.\nIt is sent without a click, so leave it off if you would rather not automate anything.')
-    for i, id in ipairs(SORTABLE) do
-        if ((i - 1) % 4 ~= 0) then imgui.SameLine() end
-        local v = { S.sort.bags[id] == true }
-        if (imgui.Checkbox(BagName(id) .. '##sb' .. id, v)) then S.sort.bags[id] = v[1] or nil; Save() end
-    end
-    if (imgui.Button('Sort these bags now')) then
-        for _, id in ipairs(SORTABLE) do if (S.sort.bags[id]) then QueueSort(id) end end
-    end
-    C.Tip('Also: /bagsort')
 end
 
 M.settings = { { name = 'Bags & reminders', draw = DrawSettings } }

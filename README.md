@@ -21,18 +21,18 @@ Use the **Character** box at the top to pick which saved character to look at. T
 | Skills | Combat, Magic and Crafting skills in one tab, each in a section you can open or close, with the job they were captured on. Levels show decimals (like 6.1) counted from your skill-up messages (~ means the starting decimal was a guess until the next level). Combat and Magic have a **Highest** column: the best level seen on any job or level sync, gold when it's above your current level (hover for the job). Crafting lists HorizonXI's Clamming skill too, and a **Per hour** column: tick a craft to count its skill-ups per hour (counts restart when the addon reloads) |
 | Rank | Nation rank and fame. Type a fame level you already know; talking to the fame NPC or a fame achievement line in chat ("Achieve a fame level of 9 with the Tenshodo") replaces it |
 | Currencies | Every currency that isn't 0, with gil listed last |
-| Resets | Countdowns for Test Your Mite, Pulling the Strings, Pulling the Plug, Eco Warrior (with the nation rotation) and Highwind, with **Mark done now** buttons, plus a Highwind table per airship (Killed / Clear buttons, 4 hour respawn, next Jeuno departure) |
-| Warps | Gate crystals (Teleport spells) and outpost warps, each with an **Owned** checkbox and All / None buttons (rank 3 is needed to use outpost warps from Jeuno) |
+| Resets | Countdowns for Test Your Mite, Pulling the Strings, Pulling the Plug, Eco Warrior (with the nation rotation) and Highwind, with **Mark done now** buttons, plus a Highwind table per airship (Killed / Clear buttons, 4 hour respawn, next Jeuno departure). Each Eco nation has a button (same as `/ecobastok`, right-click to clear) and a **now** button (same as `/ecobastok now`). Once all three nations are done, the next one you record, even the last one you did, starts a new rotation. Resets are also kept in their own file (`resets.lua`), so they survive reloads and a rebuilt character entry |
+| Warps | Gate crystals (Teleport spells) and outpost warps, each with an **Owned** checkbox and All / None buttons. Click anywhere on a row to tick or untick it (rank 3 is needed to use outpost warps from Jeuno) |
 | Key Items | Temporary and permanent key items, with a search box. Gift tokens count as temporary. **Have it** marks a key item you own that the server list doesn't show yet |
 | Quests / Missions | Your quest and mission log by area, with a search box. **Mark done** marks one completed by hand until the log shows it |
 | Items | Searches the bags of every saved character, like the Find addon (storage slips included), with job, equipment slot, item level and bag filters |
 | History | Gil, EXP and Item history in one tab, picked with a dropdown (see below) |
 | Lookup | Look up any item (details, jobs with yours in green, how many you and your other characters own) or any ability, spell or weapon skill (see below) |
-| Trials | Weapon skill quest points for each "of Trials" weapon (1 per weapon skill, +1 / +2 / +4 for level 1 / 2 / 3 skillchains, 300 needed) and the Blade of Darkness count (100 kills with Chaosbringer) |
+| Trials | Weapon skill quest points for each "of Trials" weapon (1 per weapon skill, +1 / +2 / +4 for level 1 / 2 / 3 skillchains, 300 needed) and the Blade of Darkness count (100 kills with Chaosbringer). A trial turns green and shows **[Done]** once it reaches its points, its quest shows as completed in your log, or you tick **Done**, and it stays done even if the points are reset |
 | Battlefields | Every BCNM and KSNM from the wiki: zone, level cap, members, time, orb and rewards with drop rates. Search by name, zone or **an item it drops**, and show only ones with rewards you own |
 | HAAP | Each HAAP NPC's items, whether your rank, mission or quest progress makes you eligible, and your HAAP points (from chat, or typed in) |
-| Friends | Friends list and blacklist. Tell / Invite / Remove buttons, Add to event (if the eventtracker addon is installed). Tells and invites to or from blacklisted players are blocked, and their party invites are declined |
-| Ready Check | Saved ready check wordings, each a button that sends it to party chat. Works with XIUI's ready check: a popup lets you answer, and a window shows who answered Yes (or /) |
+| Friends | Friends list and blacklist. A **Zone** column shows where each friend is when they're in your party or alliance or near you (green), otherwise the last zone you saw them in and when. The game doesn't tell addons where other players are beyond that. Tell / Invite / Remove buttons, Add to event (if the eventtracker addon is installed). Tells and invites to or from blacklisted players are blocked, and their party invites are declined |
+| Timers | Your own named countdowns, as many as you like: hours / minutes / seconds or a quick preset, a note, Start / Pause / Resume / Restart / Stop / Edit / Delete, repeat when done, and an optional chat line when one ends. They only show in this tab, keep counting while the game is closed, and are shared by all your characters |
 | Vana Time | Vana'diel date and time, moon phase, next full and new moon, the next 16 days, guild hours, and airship / ferry times |
 | Weather | The weather forecast for any zone (normal, common and rare), or search every zone for an element |
 | Guides | Crafting, fishing, clamming and equipment guides from the wiki. Items they name that you own are marked in green |
@@ -43,6 +43,16 @@ Use the **Character** box at the top to pick which saved character to look at. T
 | Metrics | A full copy of the Metrics parser (see below) |
 
 The current character's data refreshes every 60 seconds while the window is open.
+
+### Example images
+
+These are mock-ups drawn to show the layout of the newer parts; colors follow the Default theme, and the real windows use your game's font and theme.
+
+| | |
+|---|---|
+| ![Clock with coordinates and the ring compass](docs/screenshots/example_clock.png) | ![Item reminder popup and the Bags window](docs/screenshots/example_reminder.png) |
+| ![Timers tab](docs/screenshots/example_timers.png) | ![Trials tab with finished trials](docs/screenshots/example_trials.png) |
+| ![Friends tab with zones](docs/screenshots/example_friends.png) | |
 
 ### Show and Hide
 
@@ -75,8 +85,8 @@ This panel (the gil panel) is always on screen and is drawn behind other windows
 - **Hide button at the small panel's spot:** while the full panel is open, the small panel's button stays where it was and reads **Hide**. You can collapse the panel from there or from the full panel's own Hide. Shift + drag that button to move the small panel's spot.
 - The full panel has a faint grey background so its text is easy to read. The small panel uses a lighter, see-through black. With a theme picked, both use the theme's colors.
 - **Gil session:** under Total gil, the gil gained (or lost) this session and gil per hour, like XIUI. Settings > Bags & reminders turns it on or off, keeps it across reloads or not, and resets it (`/imgil reset`).
-- **Bag column:** to the right of the panel, how full each bag you pick is, colored by how full it is (warning and danger percentages and colors are set in Settings > Bags & reminders). Click a bag to sort it (the same request as the game's own Sort; `/bagsort` sorts the ticked bags). Sorting after every zone is an option, off by default.
-- **Reminder dots:** each item row has a dot on the right. Click it to turn on a reminder: when you have none of that item outside town, a popup says so, with buttons to hide it until you zone, until the addon reloads, or for good. Warp counts Instant Warp, a Warp Cudgel, or Black Mage (main or sub) level 17+ with the Warp spell.
+- **Bags window:** its own window showing how full each bag you pick is, colored by how full it is (warning and danger percentages and colors are set in Settings > Bags & reminders). Drag it anywhere; its spot is saved. Its own **Hide** button shrinks it to a **Show bags** button, separate from the panel's Hide / Show.
+- **Reminder dots:** each item row has a dot on the right. Click it to turn on a reminder: when you have none of that item outside town, a popup says so. The popup can **Snooze** (5 minutes to 2 hours), hide until you zone, until the addon reloads, or turn the reminder off. In Settings > Bags & reminders you choose whether the popup stays open until you answer it or closes itself after 10 seconds to 5 minutes, and which jobs each reminder is for: the same jobs as its panel row, every job, or jobs you pick (main or sub). Warp counts Instant Warp, a Warp Cudgel, or Black Mage (main or sub) level 17+ with the Warp spell.
 
 
 ### Items window panel settings
@@ -106,8 +116,6 @@ The bottom bar shows your job, EXP, EXP/hr and TNL. While an EXP boost buff is o
 | `/info gil pos <x> <y>` | Moves whichever gil panel view is showing |
 | `/info item options` | Opens Settings > Items window panel (which rows the panel shows, colors, sizes) |
 | `/imgil reset` | Starts a new gil session on the panel |
-| `/bagsort` | Sorts the bags ticked in Settings > Bags & reminders |
-| `/readycheck` (or `/rc`) | Sends your first saved ready check |
 | `/clock` | Shows or hides the Vana'diel clock |
 | `/lookup <name>` | Opens the Lookup tab and searches items for the name |
 | `/info aggro` | Lists monsters within 25 yalms and why each one does or doesn't trigger the aggro tint |
@@ -119,7 +127,7 @@ The bottom bar shows your job, EXP, EXP/hr and TNL. While an EXP boost buff is o
 | `/crystal <holla\|dem\|mea\|altep\|yhoat\|vahzl\|all>` | Marks a gate crystal as owned, or unmarks it |
 | `/outpost <region>` (or `all`) | Marks an outpost warp as owned, or unmarks it. Example: `/outpost ronfaure` |
 | `/testyourmite`, `/pullingthestrings`, `/pullingtheplug`, `/highwind` | Starts that event's reset timer now. Add `reset` to clear it. |
-| `/ecobastok`, `/ecosandoria`, `/ecowindurst` | Records an Eco Warrior run for that nation. `/eco reset` makes the top line available again. |
+| `/ecobastok`, `/ecosandoria`, `/ecowindurst` | Records an Eco Warrior run for that nation. Add `now` to record it even while it's on cooldown, or `reset` to clear it. `/eco reset` makes the top line available again. |
 | `/info chariot` (or `/info charges`) | Prints the raw data from your rings and charged items, for troubleshooting |
 | `/info ki`, `/info ki dump`, `/info log`, `/info dump`, `/info find <number>` | Troubleshooting commands for key items, the quest and mission log, and currencies |
 
@@ -139,6 +147,8 @@ The Metrics tab runs the Metrics addon by Metra inside this window. You get its 
 3. Set up your Metrics settings again from the Settings tab. This copy saves its settings under infomanager's settings folder. Exports still go to `config\Metrics\`.
 
 Metrics commands such as `/met reset` and `/met nano` still work. If the tab shows an error, copy its text so it can be fixed.
+
+**Damage over time:** the checkbox at the top of the Metrics tab (on by default) adds Dia, Diaga, Bio and Foe Requiem tick damage to the caster's damage, listed as "Dia II (ticks)" and so on under DoTs. The game never shows DoT ticks, so they're estimated the way HorizonXI's server applies them: one tick every 3 seconds for the spell's duration while the monster is alive (Dia 1 and Dia II 2 per tick, Bio from the caster's dark magic skill, Foe Requiem I to VI 1 to 6 per tick; gear bonuses can't be seen). Dia and Bio replace each other on a monster.
 
 ## Walkthroughs and key items
 
@@ -226,11 +236,13 @@ XIUI (and similar overlays) draws on a layer that is always above every window, 
 
 **Items window panel** is the panel's on/off switch plus its item rows, colors and sizes (see [Items window panel settings](#items-window-panel-settings)).
 
-**Bags & reminders:** the bag column, gil session, item reminders and bag sorting (see [Items window panel](#items-window-panel)).
+**Bags & reminders:** the Bags window, gil session and item reminders (see [Items window panel](#items-window-panel)).
 
-**Clock:** a Vana'diel clock window that shows the time, day (in its element color), moon phase and a compass (which way you face), even at character select. Size, background and which parts show are set here. `/clock` toggles it.
+**Clock:** a Vana'diel clock window that shows the time and day (in its element color), and optionally the Vana'diel date, the day's element, moon phase, your local time (12 or 24 hour, with or without seconds), zone name, your **coordinates** (X / Y / Z) and a **compass** (which way you face). It shows at character select too. Options: stacked or one-line layout, compass style (a ring with N / E / S / W and an arrow, a heading strip, the old needle, or text only), compass size and colors, text color and size, background, and locking it in place. It never pulls itself in front of other windows, and it hides while a game menu, the map or a cutscene is up (addon windows are always drawn above the game's own windows, so stepping aside is the only way to stay behind them). **Turn off Ashita's "clock" addon while this clock is on** unloads that addon and loads it back when you turn this clock off; the time shown in the game's own main menu is part of the game and can't be removed. `/clock` toggles it.
 
-**Controller & mouse:** **Draw a mouse pointer over addon windows** stops the pointer from disappearing over addon windows. **Controller mouse:** on an Xbox controller, click the right stick while the Character Info window is showing: the left stick or D-pad moves the pointer, A clicks, X right-clicks, the right stick scrolls, LB / RB switch tabs, and B (or the right stick again) goes back to the game. Those buttons don't reach the game while it is on.
+**Controller & mouse:** **Draw a mouse pointer over addon windows** stops the pointer from disappearing over addon windows. **Controller mouse:** on an Xbox controller, click the right stick while the Character Info window is showing: the left stick or D-pad moves the pointer, A clicks, X right-clicks, the right stick scrolls, LB / RB switch tabs, and B (or the right stick again) goes back to the game. Those buttons don't reach the game while it is on. The controller shortcuts work whether the game's gamepad setting uses XInput or DirectInput.
+
+**Quick logout / shutdown** (off by default): press **LB** or **Ctrl three times quickly** for a "Log out?" prompt, or **RB** or **Alt three times quickly** for "Shut down?". Nothing is sent until you pick **Yes** (click it or press A); **No** or B cancels. If another addon (like xmacro) also uses LB / RB, both react to the presses.
 
 **TrueFPS:** [TrueFPS](https://github.com/SQLCommit/TrueFPS) by SQLCommit is its own Ashita plugin for high frame rates, faster cutscenes and cutscene freeze recovery. This page shows whether it is installed, loads or unloads it, opens its settings, sets its frame limit, cutscene speed, smooth mode and FPS counter, and can load it whenever InfoManager loads.
 
@@ -253,11 +265,13 @@ These files are saved in `config\addons\infomanager\`:
 | `gil_history.lua` | Gil history rows, per character |
 | `exp_history.lua` | EXP history rows, per character |
 | `item_history.lua` | Item history rows, per character |
-| `panel_extras.lua` | Bag column, gil session, item reminders and bag sort settings |
-| `social.lua` | Friends list, blacklist and saved ready checks |
+| `panel_extras.lua` | Bags window, gil session and item reminder settings |
+| `social.lua` | Friends list, blacklist and where you last saw each friend |
+| `resets.lua` | A second copy of every character's reset timers and Eco Warrior rotation |
+| `timers.lua` | Your Timers tab countdowns |
 | `trials.lua`, `haap.lua` | Trials points and HAAP points, per character |
 | `clock_settings.lua` | Clock window settings and Highwind kill times |
-| `misc_settings.lua` | Mouse pointer, controller mouse and TrueFPS settings |
+| `misc_settings.lua` | Mouse pointer, controller mouse, quick logout / shutdown and TrueFPS settings |
 | `log_names.lua` (optional) | Quest and mission names |
 
 Metrics settings are stored in Ashita's per-character settings folders under `config\addons\infomanager\`.
@@ -270,7 +284,7 @@ Metrics settings are stored in Ashita's per-character settings folders under `co
 ## Credits
 
 - **Metrics** by Metra of HorizonXI (BSD license) runs inside the Metrics tab. Its license is in `metrics\LICENSE.txt`.
-- **XIUI** by Team XIUI ([github.com/tirem/XIUI](https://github.com/tirem/XIUI)): the ready check works with XIUI's, and the gil session tracking and bag fullness colors follow how XIUI does them.
+- **XIUI** by Team XIUI ([github.com/tirem/XIUI](https://github.com/tirem/XIUI)): the gil session tracking and bag fullness colors follow how XIUI does them, and the clock uses the game menu and cutscene memory signatures (by Velyn) that XIUI uses.
 - **Find** by MalRD, zombie343 and sippius (Ashita v4 port): the Items tab and `/find` work the same way and use its storage slip list.
 - **TrueFPS** by SQLCommit (MIT license, [github.com/SQLCommit/TrueFPS](https://github.com/SQLCommit/TrueFPS)): a separate plugin with its own Settings page here.
 - **HorizonXI wiki** ([horizonffxi.wiki](https://horizonffxi.wiki), CC BY-SA 4.0): quests, missions, battlefields, HAAP, abilities, weapon skills, guides, airship times and the weather forecast.

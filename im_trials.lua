@@ -44,7 +44,27 @@ local function Char()
     D[n] = D[n] or { pts = {}, bod = 0, log = {} }
     D[n].pts = D[n].pts or {}
     D[n].log = D[n].log or {}
+    D[n].done = D[n].done or {} -- [weapon or 'bod'] = os.time() it was marked complete (stays done)
     return D[n]
+end
+
+-- A trial counts as complete once its points are reached, its quest shows as completed in your
+-- quest log, or you marked it done. Once complete it stays complete, even if the points are reset.
+local function Squash(n) return (n or ''):lower():gsub('[^%a]', '') end
+local questDone = { t = 0, map = {} }
+local function QuestsDone(d)
+    if (os.clock() - questDone.t < 5) then return questDone.map end
+    questDone.t = os.clock()
+    local map = {}
+    pcall(function()
+        local st = info.LogStatusMap(d, 'quests')
+        for name, v in pairs(st or {}) do if (v == 'done') then map[Squash(name)] = true end end
+    end)
+    questDone.map = map
+    return map
+end
+local function MarkDone(c, key)
+    if (c.done[key] == nil) then c.done[key] = os.time(); Save() end
 end
 
 local function EquippedName(slot)
@@ -84,6 +104,7 @@ M.packet_in = function(e)
         while (#c.log > 30) do table.remove(c.log) end
         Save()
         if (c.pts[q.weapon] >= NEED and c.pts[q.weapon] - add < NEED) then
+            MarkDone(c, q.weapon)
             ctx.say(q.weapon .. ': ' .. NEED .. ' points reached. Check the weapon, then return to ' .. q.npc .. '.')
         end
     elseif (e.id == 0x029) then
@@ -98,7 +119,7 @@ M.packet_in = function(e)
         if (c == nil) then return end
         c.bod = (c.bod or 0) + 1
         Save()
-        if (c.bod == BOD.need) then ctx.say('Chaosbringer: 100 kills reached. Return to Zeid in Bastok Mines (Blade of Darkness).') end
+        if (c.bod == BOD.need) then MarkDone(c, 'bod'); ctx.say('Chaosbringer: 100 kills reached. Return to Zeid in Bastok Mines (Blade of Darkness).') end
     elseif (e.id == 0x00A) then
         lastMelee = {}
     end
@@ -115,21 +136,35 @@ local function Draw(d)
     local active = ActiveQuest()
     imgui.TextWrapped('Weapon skill quests: points count while the "of Trials" weapon is equipped. 1 per weapon skill landed, +1 / +2 / +4 for closing a level 1 / 2 / 3 skillchain. Only monsters that check Easy Prey or higher count in game, which the addon cannot see, so fix the count with - / + if needed.')
     if (active) then C.Green('Equipped now: ' .. active.weapon .. ' (' .. active.ws .. ')') else imgui.TextDisabled('No trial weapon equipped.') end
-    if (imgui.BeginTable('##trials', 5, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders))) then
+    local qd = QuestsDone(d)
+    local nDone = 0
+    for _, q in ipairs(QUESTS) do
+        if ((c.pts[q.weapon] or 0) >= NEED or qd[Squash(q.quest)]) then MarkDone(c, q.weapon) end
+        if (c.done[q.weapon]) then nDone = nDone + 1 end
+    end
+    imgui.Text(string.format('Complete: %d of %d', nDone, #QUESTS))
+    if (imgui.BeginTable('##trials', 6, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders))) then
         imgui.TableSetupColumn('Weapon skill'); imgui.TableSetupColumn('Weapon'); imgui.TableSetupColumn('Points')
-        imgui.TableSetupColumn('Quest'); imgui.TableSetupColumn('Adjust')
+        imgui.TableSetupColumn('Quest'); imgui.TableSetupColumn('Done'); imgui.TableSetupColumn('Adjust')
         imgui.TableHeadersRow()
         for i, q in ipairs(QUESTS) do
             local v = c.pts[q.weapon] or 0
+            local done = c.done[q.weapon]
             imgui.TableNextRow()
+            if (done) then pcall(imgui.TableSetBgColor, ImGuiTableBgTarget_RowBg1 or 2, imgui.GetColorU32({ 0.2, 0.55, 0.2, 0.35 })) end
             imgui.TableNextColumn()
-            if (active == q) then C.Green(q.ws) else imgui.Text(q.ws) end
+            if (done) then C.Green('[Done] ' .. q.ws) elseif (active == q) then C.Green(q.ws) else imgui.Text(q.ws) end
             imgui.TableNextColumn(); imgui.Text(q.weapon)
             local cnt = C.CountItem((C.ItemByName(q.weapon) or {}).Id or -1)
             if (cnt > 0) then imgui.SameLine(); imgui.TextDisabled('(owned)') end
-            imgui.TableNextColumn(); Bar(v, NEED)
+            imgui.TableNextColumn()
+            if (done and v < NEED) then C.Green('Complete') else Bar(v, NEED) end
             imgui.TableNextColumn(); imgui.Text(q.quest)
             C.Tip(q.npc .. '\nNeeds ' .. q.skill .. ' skill')
+            imgui.TableNextColumn()
+            local dv = { done ~= nil }
+            if (imgui.Checkbox('##trdone' .. i, dv)) then c.done[q.weapon] = dv[1] and os.time() or nil; Save() end
+            if (done) then C.Tip('Complete since ' .. os.date('%m/%d/%Y', done) .. '. Untick to clear.') else C.Tip('Tick when you have finished this trial. It also ticks itself at ' .. NEED .. ' points or when the quest shows as completed.') end
             imgui.TableNextColumn()
             if (imgui.SmallButton('-##tr' .. i)) then c.pts[q.weapon] = math.max(0, v - 1); Save() end
             imgui.SameLine()
@@ -143,6 +178,8 @@ local function Draw(d)
     imgui.Text('Dark Knight unlock: Blade of Darkness')
     imgui.TextWrapped('Kill 100 enemies with Chaosbringer equipped; the finishing blow must be a regular or critical melee hit (weapon skills do not count). Any enemy counts, even Too Weak.')
     local bod = c.bod or 0
+    if (bod >= BOD.need) then MarkDone(c, 'bod') end
+    if (c.done.bod) then C.Green('[Done] Blade of Darkness kills complete'); imgui.SameLine() end
     Bar(bod, BOD.need)
     imgui.SameLine()
     if (imgui.SmallButton('-##bod')) then c.bod = math.max(0, bod - 1); Save() end
@@ -150,6 +187,9 @@ local function Draw(d)
     if (imgui.SmallButton('+##bod')) then c.bod = bod + 1; Save() end
     imgui.SameLine()
     if (imgui.SmallButton('Reset##bod')) then c.bod = 0; Save() end
+    imgui.SameLine()
+    local bdv = { c.done.bod ~= nil }
+    if (imgui.Checkbox('Done##boddone', bdv)) then c.done.bod = bdv[1] and os.time() or nil; Save() end
     if (EquippedName(0) == BOD.weapon) then imgui.SameLine(); C.Green('Chaosbringer equipped') end
     if (#c.log > 0 and imgui.CollapsingHeader('Recent points')) then
         for _, l in ipairs(c.log) do

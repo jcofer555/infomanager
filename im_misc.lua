@@ -4,6 +4,11 @@
 --    window is showing to drive the mouse with the controller: left stick / D-pad move the pointer,
 --    A = click, X = right click, right stick = scroll, LB / RB = previous / next tab, B = back to the
 --    game. While it is on, those buttons don't reach the game.
+--    Works whether the game reads the controller through XInput or DirectInput (the game's
+--    gamepad setting decides which one Ashita reports).
+--  * Quick logout / shutdown (off by default, Settings > Controller & mouse): LB three times
+--    quickly or Ctrl three times quickly asks "Log out?"; RB or Alt three times quickly asks
+--    "Shut down?". Nothing is sent until you pick Yes (click it, or press A; B or No cancels).
 --  * TrueFPS (a separate plugin by SQLCommit): buttons for it in Settings, and optional load with
 --    InfoManager.
 --  * Credits page.
@@ -18,6 +23,7 @@ if (S.cursor == nil) then S.cursor = true end
 if (S.pad == nil) then S.pad = true end
 if (S.padSpeed == nil) then S.padSpeed = 1.0 end
 S.tfps = S.tfps or {}
+if (S.quit == nil) then S.quit = false end
 local function Save() C.Save('misc_settings.lua', S) end
 
 -- ----- Windows mouse functions -----
@@ -50,6 +56,65 @@ local BLOCK = { [0] = true, [1] = true, [2] = true, [3] = true, [7] = true, [8] 
 
 local function WindowShowing() return not info.windowHidden end
 
+-- ----- quick logout / shutdown -----
+local quit = { ask = nil, presses = { logout = {}, shutdown = {} }, down = {} }
+local function Triple(kind)
+    local now, keep = os.clock(), {}
+    for _, t in ipairs(quit.presses[kind]) do if (now - t <= 0.8) then keep[#keep + 1] = t end end
+    keep[#keep + 1] = now
+    if (#keep >= 3) then
+        keep = {}
+        quit.ask = kind
+        quit.focus = true
+    end
+    quit.presses[kind] = keep
+end
+local function Answer(yes)
+    if (yes and quit.ask ~= nil) then C.Queue('/' .. quit.ask) end
+    quit.ask = nil
+end
+-- Returns true if the button press was used by the prompt (so it doesn't reach the game).
+local function QuitButton(b, down)
+    if (not S.quit) then return false end
+    if (quit.ask ~= nil and (b == 12 or b == 13)) then
+        if (down) then Answer(b == 12) end
+        return true
+    end
+    if ((b == 8 or b == 9) and down and not quit.down[b]) then Triple(b == 8 and 'logout' or 'shutdown') end
+    quit.down[b] = down
+    return false
+end
+local function DrawQuit()
+    if (quit.ask == nil) then return end
+    local io = imgui.GetIO()
+    local ok, dw, dh = pcall(function() local d = io.DisplaySize; return d.x or d[1], d.y or d[2] end)
+    if (ok and dw) then imgui.SetNextWindowPos({ dw / 2 - 130, dh / 2 - 50 }, ImGuiCond_Always) end
+    if (quit.focus) then quit.focus = false; pcall(imgui.SetNextWindowFocus) end
+    local flags = bit.bor(ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_AlwaysAutoResize, ImGuiWindowFlags_NoSavedSettings)
+    local open = { true }
+    local title = (quit.ask == 'logout') and 'Log out?##imquit' or 'Shut down?##imquit'
+    if (C.Begin(title, open, flags)) then
+        imgui.Text(quit.ask == 'logout' and 'Log out of this character?' or 'Shut down the game?')
+        if (imgui.Button('Yes (A)', { 120, 0 })) then Answer(true) end
+        imgui.SameLine()
+        if (imgui.Button('No (B)', { 120, 0 })) then Answer(false) end
+    end
+    C.End()
+    if (not open[1]) then quit.ask = nil end
+end
+function M.key(e)
+    if (not S.quit) then return end
+    local vk = e.wparam
+    local kind = ((vk == 0x11 or vk == 0xA2 or vk == 0xA3) and 'logout') or ((vk == 0x12 or vk == 0xA4 or vk == 0xA5) and 'shutdown') or nil
+    if (kind == nil) then return end
+    local lp = tonumber(e.lparam) or 0
+    if (lp < 0) then lp = lp + 4294967296 end
+    local up = lp >= 2147483648
+    local wasDown = (lp % 2147483648) >= 1073741824
+    if (up or wasDown) then return end
+    Triple(kind)
+end
+
 local function SwitchTab(step)
     local list = {}
     for _, n in ipairs(info.settings.Order()) do if (info.settings.Tab(n)) then list[#list + 1] = n end end
@@ -60,8 +125,9 @@ local function SwitchTab(step)
 end
 
 function M.xinput_button(e)
-    if (not S.pad or user32 == nil) then return end
     local b, down = e.button, (e.state == 1)
+    if (QuitButton(b, down)) then e.blocked = true; return end
+    if (not S.pad or user32 == nil) then return end
     if (not pad.on) then
         if (b == 7 and down and WindowShowing()) then
             pad.on = true
@@ -84,6 +150,65 @@ function M.xinput_button(e)
         end
     end
     if (BLOCK[b]) then e.blocked = true end
+end
+
+-- DirectInput: buttons start at 48 and read 128 when pressed; the d-pad (32) is an angle; the
+-- sticks are axes 0 / 4 (left) and 12 / 16 (right). Translated to the XInput ids used above.
+local DBTN = { [48] = 12, [49] = 13, [50] = 14, [51] = 15, [52] = 8, [53] = 9, [54] = 5, [55] = 4, [56] = 6, [57] = 7 }
+local DPAD = { [0] = 0, [9000] = 3, [18000] = 1, [27000] = 2 }
+local dpadDir = nil
+local axes = { min = 0, max = 0 }
+function M.dinput_button(e)
+    local b = e.button
+    if (b == 32) then
+        local dir = DPAD[e.state]
+        if (dpadDir ~= nil and dpadDir ~= dir) then
+            local f = { button = dpadDir, state = 0 }
+            M.xinput_button(f)
+            if (f.blocked) then e.blocked = true end
+        end
+        if (dir ~= nil and dir ~= dpadDir) then
+            local f = { button = dir, state = 1 }
+            M.xinput_button(f)
+            if (f.blocked) then e.blocked = true end
+        end
+        dpadDir = dir
+        return
+    end
+    if (DBTN[b] ~= nil) then
+        local f = { button = DBTN[b], state = (e.state == 128) and 1 or 0 }
+        M.xinput_button(f)
+        if (f.blocked) then e.blocked = true end
+        return
+    end
+    if (b == 0 or b == 4 or b == 12 or b == 16) then
+        local v = tonumber(e.state) or 0
+        axes[b] = v
+        if (v < axes.min) then axes.min = v end
+        if (v > axes.max) then axes.max = v end
+        if (pad.on) then e.blocked = true end
+    end
+end
+-- -1..1 from a DirectInput axis (range is learned from what it reports).
+local function DAxis(b)
+    local v = axes[b]
+    if (v == nil) then return 0 end
+    local center, span
+    if (axes.min >= 0) then center, span = 32767, 32767 else center, span = 0, math.max(math.abs(axes.min), axes.max, 1000) end
+    local f = (v - center) / span
+    if (math.abs(f) < 0.22) then return 0 end
+    local g = (math.abs(f) - 0.22) / 0.78
+    return (f < 0 and -1 or 1) * math.min(1, g * g)
+end
+local function DInputMouse()
+    if (not pad.on or axes[0] == nil) then return end
+    local sp = 22 * S.padSpeed
+    MoveBy(DAxis(0) * sp, DAxis(4) * sp)
+    local wy = -DAxis(16)
+    if (wy ~= 0 and os.clock() - pad.lastWheel > 0.06) then
+        pad.lastWheel = os.clock()
+        Mouse(0x0800, math.floor(wy * 120))
+    end
 end
 
 function M.xinput_state(e)
@@ -119,6 +244,8 @@ end
 -- ----- every frame -----
 local cursorSet = false
 function M.present()
+    pcall(DrawQuit)
+    pcall(DInputMouse)
     local io = imgui.GetIO()
     local want = false
     if (S.cursor) then
@@ -216,6 +343,13 @@ local function DrawPad()
     local sp = { S.padSpeed or 1 }
     if (imgui.SliderFloat('Pointer speed', sp, 0.3, 3.0, '%.1f')) then S.padSpeed = sp[1]; Save() end
     if (user32 == nil) then C.Orange('Windows mouse functions are not available, so the controller mouse cannot work.') end
+    imgui.TextDisabled('Works with the game\'s gamepad set to XInput or DirectInput. If another addon (like xmacro) uses')
+    imgui.TextDisabled('the same button, both react to it.')
+    imgui.Separator()
+    imgui.Text('Quick logout / shutdown')
+    v = { S.quit == true }
+    if (imgui.Checkbox('LB or Ctrl three times quickly: Log out?   RB or Alt three times quickly: Shut down?', v)) then S.quit = v[1]; quit.ask = nil; Save() end
+    C.Tip('Opens a Yes / No prompt in the middle of the screen. Nothing is sent until you pick Yes\n(click it or press A). B or No cancels. Then the game runs /logout or /shutdown as usual.')
 end
 
 local function DrawCredits()
@@ -223,7 +357,7 @@ local function DrawCredits()
     imgui.Spacing()
     local rows = {
         { 'Metrics', 'by Metra of HorizonXI (BSD license). Runs inside the Metrics tab; its license is in metrics\\LICENSE.txt.' },
-        { 'XIUI', 'by Team XIUI (github.com/tirem/XIUI). The ready check works with XIUI\'s, and the gil session tracking and bag fullness colors follow how XIUI does them.' },
+        { 'XIUI', 'by Team XIUI (github.com/tirem/XIUI). The gil session tracking and bag fullness colors follow how XIUI does them.' },
         { 'Find', 'by MalRD, zombie343 and sippius (Ashita v4 port). The Items tab and /find work the same way and use its storage slip list.' },
         { 'TrueFPS', 'by SQLCommit (MIT license, github.com/SQLCommit/TrueFPS). A separate plugin; Settings > TrueFPS has buttons for it.' },
         { 'HorizonXI wiki', 'horizonffxi.wiki (CC BY-SA 4.0): quests, missions, battlefields, HAAP, abilities, airship times, weather forecast.' },

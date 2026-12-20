@@ -1,0 +1,210 @@
+-- InfoManager: Timers tab. Your own named countdowns, as many as you like. They only show in this
+-- tab (no pop-ups), keep counting while the game or the addon is closed, and are saved for all
+-- your characters in timers.lua. Each one can start, pause, resume, restart and repeat.
+return function(info, ctx)
+local imgui = require('imgui')
+local C = info.C
+local M = {}
+
+local S = C.Load('timers.lua') or {}
+S.list = S.list or {} -- { name, dur (seconds), ends (os.time) | nil, left (seconds while paused) | nil, rep, note, chat }
+local function Save() C.Save('timers.lua', S) end
+
+local F = { name = { '' }, h = { 0 }, m = { 10 }, s = { 0 }, note = { '' }, rep = { false }, chat = { false }, edit = nil, sort = 1 }
+local PRESETS = { { '5m', 300 }, { '10m', 600 }, { '30m', 1800 }, { '1h', 3600 }, { '2h', 7200 }, { '4h', 14400 }, { '21h', 75600 }, { '24h', 86400 } }
+
+local function Left(t, now)
+    if (t.ends ~= nil) then return t.ends - now end
+    if (t.left ~= nil) then return t.left end
+    return t.dur
+end
+local function State(t, now)
+    if (t.ends ~= nil) then return (t.ends > now) and 'running' or 'done' end
+    if (t.left ~= nil) then return 'paused' end
+    return 'stopped'
+end
+local function Fmt(sec)
+    sec = math.max(0, math.floor(sec))
+    local d = math.floor(sec / 86400)
+    local h, m, s = math.floor((sec % 86400) / 3600), math.floor((sec % 3600) / 60), sec % 60
+    if (d > 0) then return string.format('%dd %02d:%02d:%02d', d, h, m, s) end
+    return string.format('%02d:%02d:%02d', h, m, s)
+end
+
+-- Repeating timers roll over; "tell me in chat" timers say so once when they finish.
+function M.present()
+    local now = os.time()
+    local changed = false
+    for _, t in ipairs(S.list) do
+        if (t.ends ~= nil and t.ends <= now) then
+            if (t.chat and not t.told) then
+                t.told = true
+                changed = true
+                pcall(ctx.say, 'Timer done: ' .. t.name)
+            end
+            if (t.rep and t.dur > 0) then
+                while (t.ends <= now) do t.ends = t.ends + t.dur end
+                t.told = nil
+                changed = true
+            end
+        end
+    end
+    if (changed) then Save() end
+end
+
+local function FormDuration() return (F.h[1] or 0) * 3600 + (F.m[1] or 0) * 60 + (F.s[1] or 0) end
+local function ClearForm()
+    F.name[1], F.note[1], F.h[1], F.m[1], F.s[1], F.rep[1], F.chat[1], F.edit = '', '', 0, 10, 0, false, false, nil
+end
+
+local function DrawForm()
+    imgui.Text(F.edit and 'Edit timer' or 'New timer')
+    imgui.SetNextItemWidth(180)
+    imgui.InputText('Name##tmname', F.name, 48)
+    imgui.SameLine()
+    imgui.SetNextItemWidth(220)
+    imgui.InputText('Note##tmnote', F.note, 96)
+    imgui.SetNextItemWidth(70); imgui.InputInt('h##tmh', F.h, 1, 1)
+    imgui.SameLine(); imgui.SetNextItemWidth(70); imgui.InputInt('m##tmm', F.m, 1, 5)
+    imgui.SameLine(); imgui.SetNextItemWidth(70); imgui.InputInt('s##tms', F.s, 1, 10)
+    F.h[1] = math.max(0, math.min(999, F.h[1])); F.m[1] = math.max(0, math.min(59, F.m[1])); F.s[1] = math.max(0, math.min(59, F.s[1]))
+    imgui.SameLine()
+    imgui.TextDisabled('Quick:')
+    for _, p in ipairs(PRESETS) do
+        imgui.SameLine()
+        if (imgui.SmallButton(p[1] .. '##tmp' .. p[2])) then
+            F.h[1], F.m[1], F.s[1] = math.floor(p[2] / 3600), math.floor((p[2] % 3600) / 60), p[2] % 60
+        end
+    end
+    imgui.Checkbox('Repeat when it ends##tmrep', F.rep)
+    C.Tip('Starts again by itself each time it reaches zero.')
+    imgui.SameLine()
+    imgui.Checkbox('Tell me in chat when it ends##tmchat', F.chat)
+    C.Tip('Off: it only shows as done here in this tab.')
+    local dur = FormDuration()
+    local name = F.name[1]:gsub('^%s+', ''):gsub('%s+$', '')
+    if (F.edit) then
+        if (imgui.Button('Save changes##tmsave')) then
+            local t = S.list[F.edit]
+            if (t ~= nil and name ~= '' and dur > 0) then
+                local wasRunning = t.ends ~= nil and t.ends > os.time()
+                t.name, t.note, t.rep, t.chat = name, F.note[1], F.rep[1] or nil, F.chat[1] or nil
+                if (t.dur ~= dur) then
+                    t.dur = dur
+                    if (wasRunning) then t.ends = os.time() + dur else t.ends, t.left = nil, nil end
+                end
+                Save()
+            end
+            ClearForm()
+        end
+        imgui.SameLine()
+        if (imgui.Button('Cancel##tmcancel')) then ClearForm() end
+    else
+        if (imgui.Button('Add and start##tmaddgo')) then
+            if (name ~= '' and dur > 0) then
+                S.list[#S.list + 1] = { name = name, note = F.note[1], dur = dur, ends = os.time() + dur, rep = F.rep[1] or nil, chat = F.chat[1] or nil }
+                Save(); ClearForm()
+            else ctx.say('Give the timer a name and a time first.') end
+        end
+        imgui.SameLine()
+        if (imgui.Button('Add (start later)##tmadd')) then
+            if (name ~= '' and dur > 0) then
+                S.list[#S.list + 1] = { name = name, note = F.note[1], dur = dur, rep = F.rep[1] or nil, chat = F.chat[1] or nil }
+                Save(); ClearForm()
+            else ctx.say('Give the timer a name and a time first.') end
+        end
+    end
+end
+
+local SORTS = { 'My order', 'Time left', 'Name' }
+local function Draw()
+    imgui.TextWrapped('Your own countdowns. They only show here, keep counting while the game is closed, and are shared by all your characters.')
+    DrawForm()
+    imgui.Separator()
+    if (#S.list == 0) then imgui.TextDisabled('No timers yet.'); return end
+    imgui.Text('Sort:')
+    for i, n in ipairs(SORTS) do
+        imgui.SameLine()
+        if (imgui.RadioButton(n .. '##tmsort' .. i, F.sort == i)) then F.sort = i end
+    end
+    local now = os.time()
+    local rows = {}
+    for i, t in ipairs(S.list) do rows[#rows + 1] = { i = i, t = t } end
+    if (F.sort == 2) then
+        table.sort(rows, function(a, b)
+            local la, lb = Left(a.t, now), Left(b.t, now)
+            if (la ~= lb) then return la < lb end
+            return a.i < b.i
+        end)
+    elseif (F.sort == 3) then
+        table.sort(rows, function(a, b) return a.t.name:lower() < b.t.name:lower() end)
+    end
+    local remove, move = nil, nil
+    if (imgui.BeginTable('##timers', 5, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders))) then
+        imgui.TableSetupColumn('Timer'); imgui.TableSetupColumn('Left'); imgui.TableSetupColumn('Ends at')
+        imgui.TableSetupColumn('Progress'); imgui.TableSetupColumn('')
+        imgui.TableHeadersRow()
+        for _, r in ipairs(rows) do
+            local t, i = r.t, r.i
+            local st = State(t, now)
+            local left = Left(t, now)
+            imgui.TableNextRow()
+            if (st == 'done') then pcall(imgui.TableSetBgColor, ImGuiTableBgTarget_RowBg1 or 2, imgui.GetColorU32({ 0.25, 0.6, 0.25, 0.35 })) end
+            imgui.TableNextColumn()
+            imgui.Text(t.name .. (t.rep and '  (repeats)' or ''))
+            if (t.note and t.note ~= '') then C.Tip(t.note) end
+            imgui.TableNextColumn()
+            if (st == 'done') then C.Green('Done ' .. Fmt(-left) .. ' ago')
+            elseif (st == 'paused') then C.Orange(Fmt(left) .. ' (paused)')
+            elseif (st == 'stopped') then imgui.TextDisabled(Fmt(left) .. ' (not started)')
+            elseif (left <= 60) then C.Orange(Fmt(left))
+            else imgui.Text(Fmt(left)) end
+            imgui.TableNextColumn()
+            if (t.ends ~= nil) then imgui.Text((os.date('%a %I:%M:%S %p', t.ends):gsub(' 0', ' '))) else imgui.TextDisabled('-') end
+            imgui.TableNextColumn()
+            local frac = (t.dur > 0) and math.min(1, math.max(0, 1 - left / t.dur)) or 1
+            pcall(imgui.ProgressBar, frac, { 110, 0 }, '')
+            imgui.TableNextColumn()
+            if (st == 'running') then
+                if (imgui.SmallButton('Pause##tmp' .. i)) then t.left = t.ends - now; t.ends = nil; Save() end
+            elseif (st == 'paused') then
+                if (imgui.SmallButton('Resume##tmr' .. i)) then t.ends = now + t.left; t.left = nil; t.told = nil; Save() end
+            else
+                if (imgui.SmallButton('Start##tms' .. i)) then t.ends = now + t.dur; t.left = nil; t.told = nil; Save() end
+            end
+            imgui.SameLine()
+            if (imgui.SmallButton('Restart##tmrs' .. i)) then t.ends = now + t.dur; t.left = nil; t.told = nil; Save() end
+            imgui.SameLine()
+            if (imgui.SmallButton('Stop##tmst' .. i)) then t.ends, t.left, t.told = nil, nil, nil; Save() end
+            C.Tip('Back to its full time, not running')
+            imgui.SameLine()
+            if (imgui.SmallButton('Edit##tme' .. i)) then
+                F.edit = i; F.name[1] = t.name; F.note[1] = t.note or ''
+                F.h[1], F.m[1], F.s[1] = math.floor(t.dur / 3600), math.floor((t.dur % 3600) / 60), t.dur % 60
+                F.rep[1], F.chat[1] = t.rep == true, t.chat == true
+            end
+            if (F.sort == 1) then
+                imgui.SameLine()
+                if (imgui.SmallButton('^##tmu' .. i)) then move = { i, -1 } end
+                imgui.SameLine()
+                if (imgui.SmallButton('v##tmd' .. i)) then move = { i, 1 } end
+            end
+            imgui.SameLine()
+            if (imgui.SmallButton('Delete##tmx' .. i)) then remove = i end
+        end
+        imgui.EndTable()
+    end
+    if (move ~= nil) then
+        local a, b = move[1], move[1] + move[2]
+        if (S.list[b] ~= nil) then S.list[a], S.list[b] = S.list[b], S.list[a]; Save() end
+    end
+    if (remove ~= nil) then
+        table.remove(S.list, remove)
+        if (F.edit == remove) then ClearForm() elseif (F.edit and F.edit > remove) then F.edit = F.edit - 1 end
+        Save()
+    end
+end
+
+M.tabs = { { name = 'Timers', draw = Draw } }
+return M
+end
