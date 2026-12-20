@@ -71,7 +71,7 @@ M.WeatherOn = WeatherOn
 -- At the character select screen it keeps showing (Vana'diel time needs no character).
 local DIRS = { 'N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW' }
 local DAY_ELEMENT = { 'Fire', 'Earth', 'Water', 'Wind', 'Ice', 'Lightning', 'Light', 'Dark' }
-local CDEF = { layout = 'stacked', vdate = false, dayElement = false, sec = false, h12 = false, coords = false,
+local CDEF = { layout = 'stacked', vdate = false, dayElement = false, sec = false, h12 = false, coords = false, xyz = false, cfollow = false,
     zone = false, cstyle = 'ring', csize = 22, ctext = true, cneedle = { 1.0, 0.85, 0.25, 1 }, cring = { 1, 1, 1, 0.65 },
     cnorth = { 1.0, 0.45, 0.45, 1 }, text = { 1, 1, 1, 1 }, hideMenus = true, otherClock = false, lock = false }
 for k, v in pairs(CDEF) do if (S.clock[k] == nil) then S.clock[k] = v end end
@@ -129,6 +129,81 @@ local function Coords()
     if (not ok or x == nil) then return nil end
     return x, y, z
 end
+-- Map grid square like the game's <pos> ("J-5"). Uses the game's own map table and floor
+-- check (the same way the boussole map addon does), so it matches the in-game map.
+local GRID = { tried = false, tbl = 0, ffn = nil, fthis = 0, zone = -1, floors = nil, t = 0, txt = nil }
+pcall(function()
+    local ffi = require('ffi')
+    pcall(ffi.cdef, 'typedef int32_t (__thiscall* imFloorFn)(void* pThis, float X, float Y, float Z);')
+    GRID.ffi = ffi
+end)
+local function GridInit()
+    GRID.tried = true
+    local a = ashita.memory.find('FFXiMain.dll', 0, '8A0D????????5333C05684C95774??8A5424188B7424148B7C2410B9', 0, 0)
+    if (a ~= nil and a ~= 0) then GRID.tbl = ashita.memory.read_uint32(a + 0x1C) end
+    local f = ashita.memory.find('FFXiMain.dll', 0, '8B542408568D4424108BF18B4C2410508B44240C', 0, 0)
+    local t = ashita.memory.find('FFXiMain.dll', 0, '8B7424148B4424108B7C240C8B0D', 0x0E, 0)
+    if (GRID.ffi and f ~= nil and f ~= 0 and t ~= nil and t ~= 0) then
+        GRID.ffn = GRID.ffi.cast('imFloorFn', f)
+        GRID.fthis = t
+    end
+end
+local function S8(v, half) if (v >= half) then return v - half * 2 end return v end
+local function GridEntry(i)
+    local b = GRID.tbl + i * 0x0E
+    return { zone = ashita.memory.read_uint16(b), floor = ashita.memory.read_uint8(b + 2),
+        scale = S8(ashita.memory.read_uint8(b + 5), 0x80),
+        ox = S8(ashita.memory.read_uint16(b + 0x0A), 0x8000), oy = S8(ashita.memory.read_uint16(b + 0x0C), 0x8000) }
+end
+-- All map entries for one zone, by floor id (built once per zone).
+local function GridFloors(zone)
+    if (GRID.zone == zone and GRID.floors) then return GRID.floors end
+    local floors, first, bad = {}, nil, 0
+    for i = 0, 4000 do
+        local e = GridEntry(i)
+        if (e.zone > 1023) then bad = bad + 1; if (bad > 3) then break end else bad = 0 end
+        if (e.zone == zone and floors[e.floor] == nil) then
+            floors[e.floor] = e
+            first = first or e
+        end
+    end
+    floors.first = first
+    GRID.zone, GRID.floors = zone, floors
+    return floors
+end
+local function GridText(x, y, z)
+    if (not GRID.tried) then pcall(GridInit) end
+    if (GRID.tbl == 0) then return nil end
+    local zone = C.ZoneId()
+    if (zone == nil) then return nil end
+    local floors = GridFloors(zone)
+    local e
+    if (GRID.ffn and GRID.fthis ~= 0) then
+        local okF, fl = pcall(function()
+            local this = ashita.memory.read_uint32(ashita.memory.read_uint32(GRID.fthis))
+            if (this == 0) then return nil end
+            return tonumber(GRID.ffn(GRID.ffi.cast('void*', this), x, z, y)) -- game order: x, height, y
+        end)
+        if (okF and fl ~= nil) then e = floors[fl] end
+    end
+    e = e or floors.first
+    if (e == nil or e.scale == 0) then return nil end
+    local k = 512.0 * math.abs(e.scale) / 2560.0
+    local mx, my = x * k, -(y * k)
+    local gx = math.floor((mx - e.ox - 16) / 32)
+    local gy = math.floor((my - e.oy - 16) / 32) + 1
+    gx = math.max(0, math.min(25, gx))
+    return string.format('%s-%d', string.char(65 + gx), gy)
+end
+local function Grid(x, y, z)
+    local now = os.clock()
+    if (now - GRID.t < 0.25 and GRID.txt ~= nil) then return GRID.txt end
+    GRID.t = now
+    local ok, t = pcall(GridText, x, y, z)
+    GRID.txt = ok and t or nil
+    return GRID.txt
+end
+M.Grid = Grid
 local function U32(c) return imgui.GetColorU32(c) end
 local function Cursor()
     local px, py = imgui.GetCursorScreenPos()
@@ -149,20 +224,22 @@ local function DrawRing(c, deg)
     local cx, cy = px + r + 6, py + r + 6
     dl:AddCircleFilled({ cx, cy }, r + 2, U32({ 0, 0, 0, 0.35 }), 32)
     dl:AddCircle({ cx, cy }, r, U32(c.cring), 32, 1.5)
-    -- Ticks every 45 degrees (longer at N / E / S / W) and the four letters, fixed to the world.
+    -- Ticks every 45 degrees (longer at N / E / S / W) and the four letters. North up: they stay
+    -- fixed and the arrow turns. Turn with me: the ring turns and the arrow always points up.
+    local rot = c.cfollow and -deg or 0
     for i = 0, 7 do
-        local a = (i * 45 - 90) * math.pi / 180
+        local a = (i * 45 + rot - 90) * math.pi / 180
         local inner = (i % 2 == 0) and r * 0.72 or r * 0.84
         dl:AddLine({ cx + math.cos(a) * inner, cy + math.sin(a) * inner }, { cx + math.cos(a) * r, cy + math.sin(a) * r }, U32(c.cring), 1.2)
     end
     for i, l in ipairs({ 'N', 'E', 'S', 'W' }) do
-        local a = ((i - 1) * 90 - 90) * math.pi / 180
+        local a = ((i - 1) * 90 + rot - 90) * math.pi / 180
         local tw, th = TextSize(l)
         local lr = r + 9 * (c.scale or 1)
         dl:AddText({ cx + math.cos(a) * lr - tw / 2, cy + math.sin(a) * lr - th / 2 }, U32(l == 'N' and c.cnorth or c.cring), l)
     end
     -- Arrow for where you face.
-    local a = (deg - 90) * math.pi / 180
+    local a = ((c.cfollow and 0 or deg) - 90) * math.pi / 180
     local tip = { cx + math.cos(a) * (r - 3), cy + math.sin(a) * (r - 3) }
     local wing = r * 0.28
     local back = { cx - math.cos(a) * r * 0.35, cy - math.sin(a) * r * 0.35 }
@@ -179,9 +256,11 @@ local function DrawNeedle(c, deg)
     local r = (c.csize or 22) * (c.scale or 1)
     local cx, cy = px + r + 4, py + r + 2
     dl:AddCircle({ cx, cy }, r, U32(c.cring), 24, 1.5)
-    local a = (deg - 90) * math.pi / 180
+    local a = ((c.cfollow and 0 or deg) - 90) * math.pi / 180
     dl:AddLine({ cx, cy }, { cx + math.cos(a) * (r - 3), cy + math.sin(a) * (r - 3) }, U32(c.cneedle), 2.5)
-    dl:AddText({ cx - 4, cy - r - 1 }, U32(c.cnorth), 'N')
+    local na = ((c.cfollow and -deg or 0) - 90) * math.pi / 180
+    local tw, th = TextSize('N')
+    dl:AddText({ cx + math.cos(na) * (r - th * 0.6) - tw / 2, cy + math.sin(na) * (r - th * 0.6) - th / 2 }, U32(c.cnorth), 'N')
     imgui.Dummy({ r * 2 + 8, r * 2 + 6 })
 end
 -- A strip like a modern game's heading bar: the letters slide past a center mark.
@@ -270,9 +349,15 @@ local function DrawClock()
             imgui.TextDisabled((os.date(fmt):gsub('^0', '')) .. ' local')
         end
         if (inGame and c.zone) then Next(); imgui.Text(C.ZoneName(C.ZoneId()) or '') end
-        if (inGame and c.coords) then
+        if (inGame and (c.coords or c.xyz)) then
             local x, y, z = Coords()
-            if (x ~= nil) then Next(); imgui.Text(string.format('X %.1f  Y %.1f  Z %.1f', x, y, z)) end
+            if (x ~= nil) then
+                if (c.coords) then
+                    local g = Grid(x, y, z)
+                    if (g ~= nil) then Next(); imgui.Text('(' .. g .. ')') end
+                end
+                if (c.xyz) then Next(); imgui.Text(string.format('X %.1f  Y %.1f  Z %.1f', x, y, z)) end
+            end
         end
         if (c.compass and inGame) then
             local deg = Heading()
@@ -613,12 +698,18 @@ local function DrawSettings()
     imgui.SameLine(); chk('12 hour##clk12', 'h12')
     imgui.SameLine(); chk('Seconds##clksec', 'sec')
     chk('Zone name##clkzone', 'zone')
-    imgui.SameLine(); chk('Coordinates (X / Y / Z)##clkxyz', 'coords', 'Your position in the zone, from the game.')
+    imgui.SameLine(); chk('Map grid square (like J-5)##clkgrid', 'coords', 'The map square you are in, the same as the game\'s <pos> and the in-game map.')
+    imgui.SameLine(); chk('X / Y / Z##clkxyz', 'xyz', 'Your raw position numbers in the zone.')
     imgui.Separator()
     imgui.Text('Compass')
     chk('Show the compass (facing direction)##clkcmp', 'compass')
     imgui.Text('Style:'); imgui.SameLine(); radio('Ring##cst1', 'cstyle', 'ring'); imgui.SameLine(); radio('Heading strip##cst2', 'cstyle', 'tape')
     imgui.SameLine(); radio('Needle##cst3', 'cstyle', 'needle'); imgui.SameLine(); radio('Text only##cst4', 'cstyle', 'text')
+    imgui.Text('Turn:'); imgui.SameLine()
+    if (imgui.RadioButton('North up (the arrow turns)##cfol0', not c.cfollow)) then c.cfollow = false; Save() end
+    imgui.SameLine()
+    if (imgui.RadioButton('Turn with me (where I face is always up)##cfol1', c.cfollow == true)) then c.cfollow = true; Save() end
+    if (imgui.IsItemHovered()) then imgui.SetTooltip('For the Ring and Needle styles. The Heading strip always turns with you.') end
     chk('Also show "Facing NE 45" text##clkctext', 'ctext')
     local cs = { c.csize or 22 }
     imgui.SetNextItemWidth(160)
