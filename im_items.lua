@@ -8,8 +8,8 @@
 --    Each reminder can follow the panel row's jobs, be on for every job, or for jobs you pick.
 --    The popup can stay open until you answer it or close itself after a set time, and it can be
 --    snoozed for a while, until you zone, until reload, or turned off.
---  * The Bags window is its own window: drag it anywhere, and it has its own Show / Hide button,
---    separate from the Items window panel's.
+--  * The Bags window is its own window: drag it anywhere. It shows or hides from the Show / Hide bar,
+--    next to the Gil and Items windows.
 return function(info, ctx)
 local imgui = require('imgui')
 local C = info.C
@@ -261,7 +261,7 @@ info.tallyAfter = function(p)
 
 end
 
--- ----- Bags window (its own window, own Show / Hide) -----
+-- ----- Bags window (its own window; Show / Hide is on the bar in infomanager.lua) -----
 local bagsFirst = true
 local function BagRows()
     local rows = {}
@@ -284,22 +284,16 @@ local function SavePos()
     end
 end
 local function DrawBags()
-    if (not S.bags.on or not C.InGame()) then return end
+    if (not S.bags.on or S.bags.hidden or not C.InGame()) then return end
     if ((S.bags.x or 0) == 0 and (S.bags.y or 0) == 0) then S.bags.x, S.bags.y = 420, 300 end
     imgui.SetNextWindowPos({ S.bags.x, S.bags.y }, bagsFirst and ImGuiCond_Always or ImGuiCond_FirstUseEver)
     bagsFirst = false
     local th = info.theme.Push()
-    imgui.SetNextWindowBgAlpha(S.bags.hidden and 0.35 or 0.6)
     local flags = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_NoResize, ImGuiWindowFlags_AlwaysAutoResize,
         ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoFocusOnAppearing)
     if (imgui.Begin('Bags##imbagswin', { true }, flags)) then
-        if (S.bags.hidden) then
-            if (imgui.SmallButton('Show bags##bagsshow')) then S.bags.hidden = false; Save() end
-            C.Tip('Shows the Bags window. Drag the window\'s edge to move it.')
-        else
+        do
             imgui.TextDisabled('Bags')
-            imgui.SameLine()
-            if (imgui.SmallButton('Hide##bagshide')) then S.bags.hidden = true; Save() end
             for _, r in ipairs(BagRows()) do
                 local pct = (r.used / r.max) * 100
                 local col = S.bags.c0
@@ -314,6 +308,15 @@ local function DrawBags()
     imgui.End()
     info.theme.Pop(th)
 end
+
+-- Shown / hidden from the Show / Hide bar (infomanager.lua).
+info.bags = {
+    IsShown = function() return S.bags.on and not S.bags.hidden end,
+    Toggle = function()
+        if (not S.bags.on or S.bags.hidden) then S.bags.on, S.bags.hidden = true, false else S.bags.hidden = true end
+        Save()
+    end,
+}
 
 -- ----- events -----
 function M.present()
@@ -348,7 +351,7 @@ end
 
 local function DrawSettings()
     imgui.Text('Bags window')
-    Check('Show the Bags window', S.bags, 'on', 'Its own window: drag it anywhere. Its Hide button shrinks it to a Show bags button.')
+    Check('Use the Bags window', S.bags, 'on', 'Its own window: drag it anywhere. Show or hide it with the Show / Hide bar.')
     imgui.SameLine()
     if (imgui.SmallButton(S.bags.hidden and 'Show it##bagsset' or 'Hide it##bagsset')) then S.bags.hidden = not S.bags.hidden; Save() end
     imgui.SameLine()

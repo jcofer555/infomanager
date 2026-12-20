@@ -5266,7 +5266,8 @@ local TAB_WORK = {
     ['Metrics'] = 'the damage parser running in the background',
 }
 local CHECKS = {
-    { 'tally', 'Items window panel', 'The small Gil / Total gil / items panel on screen. Its item rows are set on the Items window panel page.' },
+    { 'tally', 'Gil and Items windows', 'The small Gil window (Gil, Total gil, session) and Items window on screen. Each also has its own Show / Hide on the Show / Hide bar. Item rows are set on the Items window panel page.' },
+    { 'winbar', 'Show / Hide bar', 'A small bar with Show / Hide buttons for the Gil, Bags and Items windows. Drag it by its edge to move it.' },
     { 'bar', 'Bottom bar', 'The job and level bar at the bottom of the screen' },
     { 'expboost', 'EXP boost tracking', 'Watches for Dedication / EXP boost effects' },
     { 'currency', 'Currencies capture', 'Saves currencies when you open the Currencies menus' },
@@ -5326,7 +5327,7 @@ local function DrawGeneral()
         info.SaveWindowSettings()
     end
     if (imgui.IsItemHovered()) then
-        imgui.SetTooltip('Keeps the Character Info window, its Show / Hide button and the walkthrough and key item windows\nin front of other addon windows (XIUI and others) and the game menus.\nOther windows still come forward while you click or drag them.')
+        imgui.SetTooltip('Keeps the Character Info window and the walkthrough and key item windows\nin front of other addon windows (XIUI and others) and the game menus.\nOther windows still come forward while you click or drag them.')
     end
     if (top[1]) then
         imgui.Indent(20)
@@ -5437,7 +5438,7 @@ local function Draw()
     end
 end
 
-return { Tab = Tab, On = On, Draw = Draw, Order = Order }
+return { Tab = Tab, On = On, Draw = Draw, Order = Order, Set = Set }
 end)()
 -- ===== end Settings tab =====
 -- ===== Abilities tab =====
@@ -5819,7 +5820,7 @@ end)()
 -- ===== end Aggro warning tint =====
 
 -- ===== Window color themes =====
--- A Theme dropdown (Status tab) recolors the Character Info window and its Show / Hide button.
+-- A Theme dropdown (Status tab) recolors the Character Info window, the Show / Hide bar and the panels.
 -- The choice is saved as windowSettings.theme. "Default" pushes nothing, so the normal Ashita
 -- look stays. Each theme is built from a few base colors; hover / active shades are derived.
 info.theme = (function()
@@ -5979,7 +5980,6 @@ info.autoOpen = true -- open the window by default once a character is logged in
 
 local function DrawInfoWindow()
     info.ourFocus, info.ourFocusNext = info.ourFocusNext, false -- which of our windows had focus last frame (Always on top)
-    info.showClickRect = nil -- set again below while the Show / Hide button is drawn
     -- Close the window if we're back at character select so it doesn't stay on screen; it opens
     -- again by itself once a character is logged in.
     if (not IsLoggedIn()) then
@@ -5995,7 +5995,7 @@ local function DrawInfoWindow()
         local nm = AshitaCore:GetMemoryManager():GetParty():GetMemberName(0)
         if (nm ~= nil and nm ~= '') then infoSelected = nm end
         infoVisible[1] = true
-        -- Starts hidden: only the Show button is on screen until you click it.
+        -- Starts hidden: /info shows it.
         info.windowHidden = true
         if (info.hideButtonPos == nil) then
             -- No saved Show button spot yet: put it near the top right of the saved window spot.
@@ -6025,67 +6025,8 @@ local function DrawInfoWindow()
         infoFocus = false
         if (imgui.SetNextWindowFocus ~= nil) then imgui.SetNextWindowFocus() end
     end
-    -- The separate Show / Hide button. It is always on screen while the window is in use: it reads
-    -- Show while the window is hidden and Hide while it is showing, so the window can be hidden
-    -- from here or from the Hide button inside the window.
-    do
-        local p = info.hideButtonPos or { 100, 100 }
-        imgui.SetNextWindowPos(p, ImGuiCond_Always)
-        imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, { 0, 0 })
-        local flags = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_NoResize,
-            ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_NoMove,
-            ImGuiWindowFlags_AlwaysAutoResize, ImGuiWindowFlags_NoBackground, ImGuiWindowFlags_NoSavedSettings)
-        local themeN = info.theme.Push()
-        info.KeepOnTop()
-        if (imgui.Begin('Character Info##shown', { true }, flags)) then
-            local clicked = imgui.Button((info.windowHidden and 'Show' or 'Hide') .. '##infowindow')
-            -- Remember the button's spot so its clicks are kept from reaching the game.
-            pcall(function()
-                local a, b = imgui.GetItemRectMin()
-                local c, e = imgui.GetItemRectMax()
-                if (type(a) == 'table') then a, b = a.x or a[1], a.y or a[2] end
-                if (type(c) == 'table') then c, e = c.x or c[1], c.y or c[2] end
-                info.showClickRect = { a, b, c, e }
-                -- Another addon's window (a map, say) covering the button: its clicks are left alone.
-                local mx, my = imgui.GetMousePos()
-                if (type(mx) == 'table') then mx, my = mx.x or mx[1], mx.y or mx[2] elseif (type(mx) == 'userdata') then mx, my = mx.x, mx.y end
-                local over = mx ~= nil and mx >= a and mx <= c and my >= b and my <= e
-                info.showCovered = over and not imgui.IsWindowHovered() or false
-            end)
-            -- Shift + left click on the Show button picks it up; it follows the mouse until the
-            -- button is released. A click that moved it does not show the window.
-            local okS, shift = pcall(function() return imgui.GetIO().KeyShift == true end)
-            shift = okS and shift
-            local okM, a, b = pcall(imgui.GetMousePos)
-            local mx, my = nil, nil
-            if (okM) then
-                if (type(a) == 'table') then mx, my = a.x or a[1], a.y or a[2] else mx, my = a, b end
-            end
-            if (info.showDrag ~= nil) then
-                if (imgui.IsMouseDown(0) and mx ~= nil) then
-                    local nx, ny = mx - info.showDrag[1], my - info.showDrag[2]
-                    if (nx ~= p[1] or ny ~= p[2]) then info.showDrag[3] = true end
-                    info.hideButtonPos = { nx, ny }
-                    info.showMoved = true
-                else
-                    if (info.showDrag[3]) then
-                        clicked = false
-                        info.windowSettings = info.windowSettings or {}
-                        info.windowSettings.showX, info.windowSettings.showY = info.hideButtonPos[1], info.hideButtonPos[2]
-                        info.SaveWindowSettings()
-                    end
-                    info.showDrag = nil
-                end
-            elseif (shift and mx ~= nil and imgui.IsItemHovered() and imgui.IsMouseClicked(0)) then
-                info.showDrag = { mx - p[1], my - p[2], false }
-            end
-            if (clicked and not shift and info.showDrag == nil) then info.windowHidden = not info.windowHidden end
-        end
-        imgui.End()
-        info.theme.Pop(themeN)
-        imgui.PopStyleVar(1)
-        if (info.windowHidden) then return end
-    end
+    -- No separate Show button any more: /info (or X x3 on a controller) shows the window.
+    if (info.windowHidden) then return end
 
     local ws = info.windowSettings or {}
     if (not info.windowApplied) then
@@ -6120,7 +6061,7 @@ local function DrawInfoWindow()
             imgui.EndCombo()
         end
 
-        -- Hide button at the top right: hides the whole window except a Show button in its place.
+        -- Hide button at the top right: hides the whole window (/info shows it again).
         do
             local bw = imgui.CalcTextSize('Hide') + 8
             imgui.SameLine(math.max(imgui.GetWindowWidth() - bw - 10, 0))
@@ -6910,10 +6851,17 @@ local function LoadTallyPos()
         tallyPos.x, tallyPos.y = saved.x, saved.y
     end
     if (type(saved) == 'table') then
-        tallyPos.collapsed = (saved.collapsed == true)
-        -- cx / cy: where the collapsed panel (Gil, Total gil, Show) sits. Unset: same spot as the full panel.
-        if (tonumber(saved.cx) and tonumber(saved.cy)) then tallyPos.cx, tallyPos.cy = saved.cx, saved.cy end
+        -- gx / gy: the Gil window, ix / iy: the Items window, bx / by: the Show / Hide bar.
+        -- Older saves had one panel at x / y (and a collapsed Gil spot at cx / cy).
+        for _, k in ipairs({ 'gx', 'gy', 'ix', 'iy', 'bx', 'by' }) do
+            if (tonumber(saved[k])) then tallyPos[k] = saved[k] end
+        end
+        tallyPos.gilHidden = (saved.gilHidden == true)
+        tallyPos.itemsHidden = (saved.itemsHidden == true)
+        if (tallyPos.gx == nil and tonumber(saved.cx) and tonumber(saved.cy)) then tallyPos.gx, tallyPos.gy = saved.cx, saved.cy end
     end
+    if (tallyPos.gx == nil) then tallyPos.gx, tallyPos.gy = tallyPos.x, tallyPos.y end
+    if (tallyPos.ix == nil) then tallyPos.ix, tallyPos.iy = tallyPos.x, tallyPos.y + 52 end
 end
 
 local function MousePos()
@@ -6929,8 +6877,10 @@ local function ShiftHeld()
 end
 
 local function DrawTallyWindow()
-    info.tallyBtnRect, info.tallyGhostRect = nil, nil
     if (not tallyVisible[1] or not IsLoggedIn()) then return end
+    if (tallyPos.gilHidden and tallyPos.itemsHidden) then info.tallyClickRects = {}; return end
+    if (tallyPos.gx == nil) then tallyPos.gx, tallyPos.gy = tallyPos.x, tallyPos.y end
+    if (tallyPos.ix == nil) then tallyPos.ix, tallyPos.iy = tallyPos.x, tallyPos.y + 52 end
     RefreshTally()
 
     local name = AshitaCore:GetMemoryManager():GetParty():GetMemberName(0)
@@ -7054,148 +7004,163 @@ local function DrawTallyWindow()
         return (a[4] or 0) < (b[4] or 0)
     end)
 
-    -- Width of the collapsed panel (Gil, Total gil and its button), worked out before collapsing.
-    local smallBtnW = math.max(TextWidth('Hide'), TextWidth('Show')) + 8
+    -- Gil rows (Gil, Total gil, gil session) go in the Gil window, the rest in the Items window.
+    local gilLines, itemLines = {}, {}
+    for _, l in ipairs(lines) do
+        if (Rank(l) < 3) then gilLines[#gilLines + 1] = l else itemLines[#itemLines + 1] = l end
+    end
+
     -- Each row can have its own text size (l[6], 1 = normal), set in Item options.
     local baseLineH = imgui.GetTextLineHeightWithSpacing()
     local function LW(l) return TextWidth(l[1]) * (l[6] or 1) end
     local function LH(l) return baseLineH * (l[6] or 1) end
-    local smallW = math.max(LW(lines[1]), LW(lines[2]), LW(lines[1]) + 10 + smallBtnW)
-
-    -- Collapsed with the Hide button on the Gil row: only Gil and Total gil are shown.
-    if (tallyPos.collapsed) then
-        lines = { lines[1], lines[2] }
-    end
-
-    local dl = imgui.GetBackgroundDrawList()
-    local lineH = baseLineH
-    local w = 0
-    local totalH = 0
-    for _, l in ipairs(lines) do
-        w = math.max(w, LW(l))
-        totalH = totalH + LH(l)
-    end
-    -- Room on the right for the reminder toggles (im_items.lua).
-    local iconW = (not tallyPos.collapsed and info.tallyIconW ~= nil) and (tonumber(info.tallyIconW()) or 0) or 0
-    w = w + iconW
-
-    -- The full panel and the collapsed one (Gil, Total gil, Show) each have their own saved spot:
-    -- Shift + drag moves whichever one is showing, and Hide / Show jumps to the other one's spot.
-    local px, py = tallyPos.x, tallyPos.y
-    if (tallyPos.collapsed and tallyPos.cx ~= nil) then px, py = tallyPos.cx, tallyPos.cy end
-
-    -- Hide/Show button on the right of the Gil row; the panel gets wider to make room for it.
-    local btnLabel = tallyPos.collapsed and 'Show' or 'Hide'
-    local btnW = math.max(TextWidth('Hide'), TextWidth('Show')) + 8
-    local btnGap = 10
-    w = math.max(w, LW(lines[1]) + btnGap + btnW)
-    local btnX1, btnY1 = px + w - btnW, py - 1
-    local btnX2, btnY2 = btnX1 + btnW, btnY1 + LH(lines[1]) - 2
-
-    local SEP_GAP = tallyPos.collapsed and 0 or 8 -- extra space under the two gil rows, where the faint separator line sits
-    local h = totalH + 6 + SEP_GAP
-
-    -- While the full panel is showing, the collapsed panel's button stays where it was and reads
-    -- Hide, so the panel can be collapsed from there too. Only when the collapsed panel has its
-    -- own spot (otherwise it would sit on top of the full panel).
-    local ghost = nil
-    if (not tallyPos.collapsed and tallyPos.cx ~= nil and (tallyPos.cx ~= tallyPos.x or tallyPos.cy ~= tallyPos.y)) then
-        local gx1, gy1 = tallyPos.cx + smallW - btnW, tallyPos.cy - 1
-        ghost = { gx1, gy1, gx1 + btnW, gy1 + lineH - 2 }
-    end
-
-    -- Shift + left click on the panel picks it up; it follows the mouse until the button is released.
     local mx, my = MousePos()
     local down = imgui.IsMouseDown(0)
-    local onBtn = (mx ~= nil and mx >= btnX1 and mx <= btnX2 and my >= btnY1 and my <= btnY2)
-    local onGhost = (ghost ~= nil and mx ~= nil and mx >= ghost[1] and mx <= ghost[3] and my >= ghost[2] and my <= ghost[4])
-    if (tallyDrag ~= nil) then
-        if (down and mx ~= nil) then
-            if (tallyPos.collapsed or tallyDrag.small) then
-                tallyPos.cx, tallyPos.cy = mx - tallyDrag.dx, my - tallyDrag.dy
-            else
-                tallyPos.x, tallyPos.y = mx - tallyDrag.dx, my - tallyDrag.dy
-            end
-        else
-            tallyDrag = nil
-            SaveTallyPos()
-        end
-    elseif (down and not tallyPrevDown and onGhost and ShiftHeld()) then
-        -- Shift + drag on the separate Hide button moves the collapsed panel's spot.
-        tallyDrag = { dx = mx - tallyPos.cx, dy = my - tallyPos.cy, small = true }
-    elseif (down and not tallyPrevDown and onGhost) then
-        tallyPos.collapsed = true
-        SaveTallyPos()
-    elseif (down and not tallyPrevDown and mx ~= nil and ShiftHeld()
-        and mx >= px - 6 and mx <= px + w + 6
-        and my >= py - 4 and my <= py - 4 + h) then
-        tallyDrag = { dx = mx - px, dy = my - py }
-    elseif (down and not tallyPrevDown and onBtn) then
-        tallyPos.collapsed = not tallyPos.collapsed
-        SaveTallyPos()
-    end
+    local pressed = down and not tallyPrevDown
     tallyPrevDown = down
-    local btnHover = (mx ~= nil and mx >= btnX1 and mx <= btnX2 and my >= btnY1 and my <= btnY2)
-    -- Clicks on these buttons are handled by the mouse event below (so the game doesn't get them).
-    info.tallyBtnRect, info.tallyGhostRect = { btnX1, btnY1, btnX2, btnY2 }, ghost
 
-    local x, y = px, py
-    if (tallyDrag ~= nil) then -- follow the mouse this frame too
-        if (tallyPos.collapsed and tallyPos.cx ~= nil) then x, y = tallyPos.cx, tallyPos.cy else x, y = tallyPos.x, tallyPos.y end
-        btnX1, btnY1 = x + w - btnW, y - 1
-        btnX2, btnY2 = btnX1 + btnW, btnY1 + LH(lines[1]) - 2
-    end
-    -- Full panel: a faint grey background that is more solid, so the text is always easy to read.
-    -- Collapsed panel (Gil, Total gil, Show): the lighter see-through black.
-    local bg = tallyPos.collapsed and { 0, 0, 0, 0.5 } or { 0.22, 0.22, 0.22, 0.85 }
-    -- With a theme picked (Status tab), the panel and its buttons use the theme's colors.
+    -- Panel colors follow the theme picked on the Status tab.
+    local bg = { 0.22, 0.22, 0.22, 0.85 }
     local thBg, thBtn, thBtnH = info.theme.Color('ImGuiCol_WindowBg'), info.theme.Color('ImGuiCol_Button'), info.theme.Color('ImGuiCol_ButtonHovered')
-    if (thBg ~= nil) then bg = { thBg[1], thBg[2], thBg[3], tallyPos.collapsed and 0.6 or 0.88 } end
+    if (thBg ~= nil) then bg = { thBg[1], thBg[2], thBg[3], 0.88 } end
     local btnCol = thBtn and { thBtn[1], thBtn[2], thBtn[3], 0.85 } or { 0.25, 0.3, 0.45, 0.8 }
     local btnColH = thBtnH and { thBtnH[1], thBtnH[2], thBtnH[3], 0.95 } or { 0.35, 0.45, 0.65, 0.9 }
     info.tallyBg = bg
-    dl:AddRectFilled({ x - 6, y - 4 }, { x + w + 6, y + totalH + 2 + SEP_GAP },
-        imgui.GetColorU32(bg), 4)
-    if (not tallyPos.collapsed) then
-        local sepY = y + LH(lines[1]) + LH(lines[2]) + SEP_GAP / 2 - 2
-        dl:AddLine({ x - 2, sepY }, { x + w + 2, sepY }, imgui.GetColorU32({ 1, 1, 1, 0.12 }), 1)
-    end
-    dl:AddRectFilled({ btnX1, btnY1 }, { btnX2, btnY2 },
-        imgui.GetColorU32(btnHover and btnColH or btnCol), 3)
-    dl:AddText({ btnX1 + (btnW - TextWidth(btnLabel)) / 2, btnY1 + 1 }, imgui.GetColorU32({ 1, 1, 1, 1 }), btnLabel)
-    local ty = y
-    local rowY = {}
-    for i, l in ipairs(lines) do
-        local pos = { x, ty + (i > 2 and SEP_GAP or 0) }
-        rowY[i] = pos[2]
-        local col = imgui.GetColorU32(l[2])
-        local sc = l[6] or 1
-        -- Bigger or smaller text uses the font-and-size form of AddText; if this imgui build
-        -- doesn't have it, the row is drawn at the normal size.
-        if (sc == 1 or not pcall(function() dl:AddText(imgui.GetFont(), imgui.GetFontSize() * sc, pos, col, l[1]) end)) then
-            dl:AddText(pos, col, l[1])
+    local thBorder = info.theme.Color('ImGuiCol_Border')
+    local dl = imgui.GetBackgroundDrawList()
+
+    -- One panel: background, rows, and Shift + drag to move it. Returns its spot and size.
+    local function Panel(which, rows, posX, posY, extraW)
+        if (#rows == 0) then return nil end
+        local w, h = 0, 0
+        for _, l in ipairs(rows) do w = math.max(w, LW(l)); h = h + LH(l) end
+        w = w + (extraW or 0)
+        local x, y = tallyPos[posX], tallyPos[posY]
+        if (tallyDrag ~= nil and tallyDrag.which == which) then
+            if (down and mx ~= nil) then
+                tallyPos[posX], tallyPos[posY] = mx - tallyDrag.dx, my - tallyDrag.dy
+                x, y = tallyPos[posX], tallyPos[posY]
+            else
+                tallyDrag = nil
+                SaveTallyPos()
+            end
+        elseif (tallyDrag == nil and pressed and mx ~= nil and ShiftHeld()
+            and mx >= x - 6 and mx <= x + w + 6 and my >= y - 4 and my <= y + h + 2) then
+            tallyDrag = { which = which, dx = mx - x, dy = my - y }
         end
-        ty = ty + LH(l)
+        dl:AddRectFilled({ x - 6, y - 4 }, { x + w + 6, y + h + 2 }, imgui.GetColorU32(bg), 4)
+        if (thBorder ~= nil) then
+            dl:AddRect({ x - 6, y - 4 }, { x + w + 6, y + h + 2 }, imgui.GetColorU32({ thBorder[1], thBorder[2], thBorder[3], 0.6 }), 4)
+        end
+        local ty, rowY = y, {}
+        for i, l in ipairs(rows) do
+            rowY[i] = ty
+            local col = imgui.GetColorU32(l[2])
+            local sc = l[6] or 1
+            -- Bigger or smaller text uses the font-and-size form of AddText; if this imgui build
+            -- doesn't have it, the row is drawn at the normal size.
+            if (sc == 1 or not pcall(function() dl:AddText(imgui.GetFont(), imgui.GetFontSize() * sc, { x, ty }, col, l[1]) end)) then
+                dl:AddText({ x, ty }, col, l[1])
+            end
+            ty = ty + LH(l)
+        end
+        return x, y, w, h, rowY
     end
 
-    -- The separate Hide button at the collapsed panel's spot (recomputed in case it was just dragged).
-    if (ghost ~= nil and not tallyPos.collapsed) then
-        local gx1, gy1 = tallyPos.cx + smallW - btnW, tallyPos.cy - 1
-        local gHover = (mx ~= nil and mx >= gx1 and mx <= gx1 + btnW and my >= gy1 and my <= gy1 + lineH - 2)
-        dl:AddRectFilled({ gx1, gy1 }, { gx1 + btnW, gy1 + lineH - 2 },
-            imgui.GetColorU32(gHover and btnColH or btnCol), 3)
-        dl:AddText({ gx1 + (btnW - TextWidth('Hide')) / 2, gy1 + 1 }, imgui.GetColorU32({ 1, 1, 1, 1 }), 'Hide')
-    end
-
-    -- Modules draw next to the panel (bag fullness column, reminder toggles).
+    if (not tallyPos.gilHidden) then Panel('gil', gilLines, 'gx', 'gy') end
     info.tallyClickRects = {}
-    if (info.tallyAfter ~= nil) then
-        local okA, errA = pcall(info.tallyAfter, { dl = dl, x = x, y = y, w = w, h = totalH + 2 + SEP_GAP, iconW = iconW,
-            lines = lines, rowY = rowY, LH = LH, collapsed = tallyPos.collapsed, mx = mx, my = my, bg = bg,
-            btnCol = btnCol, btnColH = btnColH, clicks = info.tallyClickRects })
-        if (not okA) then info.tallyAfterErr = tostring(errA) end
+    if (not tallyPos.itemsHidden) then
+        -- Room on the right for the reminder toggles (im_items.lua).
+        local iconW = (info.tallyIconW ~= nil) and (tonumber(info.tallyIconW()) or 0) or 0
+        local x, y, w, h, rowY = Panel('items', itemLines, 'ix', 'iy', iconW)
+        -- Modules draw next to the panel (reminder toggles).
+        if (x ~= nil and info.tallyAfter ~= nil) then
+            local okA, errA = pcall(info.tallyAfter, { dl = dl, x = x, y = y, w = w, h = h, iconW = iconW,
+                lines = itemLines, rowY = rowY, LH = LH, collapsed = false, mx = mx, my = my, bg = bg,
+                btnCol = btnCol, btnColH = btnColH, clicks = info.tallyClickRects })
+            if (not okA) then info.tallyAfterErr = tostring(errA) end
+        end
     end
 end
+
+-- The Show / Hide bar: one small window with a button for each of the Gil, Bags and Items windows.
+-- Each window shows or hides on its own. Drag the bar by its edge (or Shift + drag) to move it.
+-- Its clicks are handled by the mouse event below, so they don't also click in the game.
+info.barRects = {}
+function info.WindowBarStates()
+    local bags = info.bags
+    return {
+        { key = 'gil', label = 'Gil', shown = info.settings.On('tally') and not tallyPos.gilHidden },
+        { key = 'bags', label = 'Bags', shown = bags ~= nil and bags.IsShown() or false, missing = bags == nil },
+        { key = 'items', label = 'Items', shown = info.settings.On('tally') and not tallyPos.itemsHidden },
+    }
+end
+function info.ToggleWindow(key)
+    if (key == 'bags') then
+        if (info.bags ~= nil) then info.bags.Toggle() end
+        return
+    end
+    local f = (key == 'gil') and 'gilHidden' or 'itemsHidden'
+    if (not info.settings.On('tally')) then
+        -- Panels were turned off in Settings: turn them on with only this one showing.
+        info.settings.Set('off', 'tally', true)
+        tallyPos.gilHidden, tallyPos.itemsHidden = true, true
+        tallyPos[f] = false
+    else
+        tallyPos[f] = not tallyPos[f]
+    end
+    SaveTallyPos()
+end
+local barFirst = true
+local function DrawWindowBar()
+    info.barRects = {}
+    if (not IsLoggedIn() or info.settings.On('winbar') == false) then return end
+    if (tallyPos.bx == nil) then tallyPos.bx, tallyPos.by = tallyPos.gx or 20, math.max((tallyPos.gy or 200) - 34, 0) end
+    imgui.SetNextWindowPos({ tallyPos.bx, tallyPos.by }, barFirst and ImGuiCond_Always or ImGuiCond_FirstUseEver)
+    barFirst = false
+    local th = info.theme.Push()
+    imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, { 5, 4 })
+    local flags = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_NoResize, ImGuiWindowFlags_AlwaysAutoResize,
+        ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_NoSavedSettings,
+        ImGuiWindowFlags_NoFocusOnAppearing)
+    if (imgui.Begin('Windows##imwinbar', { true }, flags)) then
+        for i, b in ipairs(info.WindowBarStates()) do
+            if (i > 1) then imgui.SameLine() end
+            if (b.shown) then
+                imgui.Button('Hide ' .. b.label .. '##wb' .. b.key)
+            else
+                imgui.PushStyleColor(ImGuiCol_Text, { 0.75, 0.75, 0.75, 1 })
+                imgui.Button('Show ' .. b.label .. '##wb' .. b.key)
+                imgui.PopStyleColor(1)
+            end
+            pcall(function()
+                local a, c = imgui.GetItemRectMin()
+                local d, e = imgui.GetItemRectMax()
+                if (type(a) == 'table') then a, c = a.x or a[1], a.y or a[2] end
+                if (type(d) == 'table') then d, e = d.x or d[1], d.y or d[2] end
+                info.barRects[#info.barRects + 1] = { a, c, d, e, b.key }
+            end)
+            if (imgui.IsItemHovered()) then
+                imgui.SetTooltip((b.shown and 'Hide' or 'Show') .. ' the ' .. b.label .. ' window. Drag this bar by its edge to move it.')
+            end
+        end
+        -- Remember where it was dragged to.
+        if (not imgui.IsMouseDown(0)) then
+            local okP, wx, wy = pcall(imgui.GetWindowPos)
+            if (okP) then
+                if (type(wx) == 'table') then wx, wy = wx.x or wx[1], wx.y or wx[2] end
+                if (wx ~= nil and (math.abs(wx - tallyPos.bx) > 0.5 or math.abs(wy - tallyPos.by) > 0.5)) then
+                    tallyPos.bx, tallyPos.by = wx, wy
+                    SaveTallyPos()
+                end
+            end
+        end
+    end
+    imgui.End()
+    imgui.PopStyleVar(1)
+    info.theme.Pop(th)
+end
+info.DrawWindowBar = DrawWindowBar
 -- ===== end gil / items window =====
 
 -- ===== Metrics tab =====
@@ -7608,15 +7573,11 @@ ashita.events.register('command', 'infomanager_command_cb', function(e)
         if (args[3] == 'options' or args[3] == 'config') then
             info.tallycfg.Toggle()
         elseif (args[3] == 'pos' and tonumber(args[4]) and tonumber(args[5])) then
-            -- Moves whichever panel is showing: the full one, or the collapsed one.
-            if (tallyPos.collapsed) then
-                tallyPos.cx, tallyPos.cy = tonumber(args[4]), tonumber(args[5])
-            else
-                tallyPos.x, tallyPos.y = tonumber(args[4]), tonumber(args[5])
-            end
+            -- Moves the Gil window.
+            tallyPos.gx, tallyPos.gy = tonumber(args[4]), tonumber(args[5])
             SaveTallyPos()
         else
-            tallyVisible[1] = not tallyVisible[1]
+            info.ToggleWindow('gil')
         end
     elseif (arg == 'ki') then
         if (args[3] and args[3]:lower() == 'dump') then
@@ -7651,7 +7612,7 @@ ashita.events.register('command', 'infomanager_command_cb', function(e)
         if (now - lastInfoCmd > 0.4) then
             lastInfoCmd = now
             if (infoVisible[1] and not info.windowHidden) then
-                -- Showing: /info hides it like the Hide button (only the Show button stays).
+                -- Showing: /info hides it like the Hide button .
                 if (not info.showMoved and info.lastHideButtonPos ~= nil) then info.hideButtonPos = info.lastHideButtonPos end
                 info.windowHidden = true
             else
@@ -7678,7 +7639,9 @@ ashita.events.register('d3d_present', 'infomanager_present_cb', DrawInfoWindow)
 ashita.events.register('d3d_present', 'infomanager_expbuff_cb', function() if (info.settings.On('expboost')) then CheckDedicationBuff() end end)
 ashita.events.register('d3d_present', 'infomanager_bar_cb', function() if (info.settings.On('bar')) then DrawBar() end end)
 ashita.events.register('d3d_present', 'infomanager_tally_cb', function()
-    if (info.settings.On('tally')) then DrawTallyWindow() else info.tallyBtnRect, info.tallyGhostRect = nil, nil end
+    if (info.settings.On('tally')) then DrawTallyWindow() else info.tallyClickRects = {} end
+    local ok, err = pcall(info.DrawWindowBar)
+    if (not ok) then info.barErr = tostring(err) end
 end)
 -- Left clicks on the Show / Hide buttons (gil panel and main window) are handled here and
 -- blocked, so they don't also click in the game. (A blocked click never reaches ImGui either, so
@@ -7695,17 +7658,14 @@ ashita.events.register('mouse', 'infomanager_mouse_cb', function(e)
     if (ShiftHeld()) then return end
     local function In(r) return r ~= nil and r[1] ~= nil and e.x >= r[1] and e.x <= r[3] and e.y >= r[2] and e.y <= r[4] end
     local hit = false
-    if (In(info.showClickRect) and not info.showCovered) then
-        info.windowHidden = not info.windowHidden
-        hit = true
-    elseif (In(info.tallyBtnRect)) then
-        tallyPos.collapsed = not tallyPos.collapsed
-        SaveTallyPos()
-        hit = true
-    elseif (In(info.tallyGhostRect)) then
-        tallyPos.collapsed = true
-        SaveTallyPos()
-        hit = true
+    for _, r in ipairs(info.barRects or {}) do
+        if (In(r)) then
+            if (msg == 0x201 or msg == 0x203) then info.ToggleWindow(r[5]) end
+            hit = true
+            break
+        end
+    end
+    if (hit) then
     elseif (msg == 0x201 or msg == 0x203) then
         for _, r in ipairs(info.tallyClickRects or {}) do
             if (In(r)) then

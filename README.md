@@ -56,17 +56,18 @@ These are mock-ups drawn to show the layout of the newer parts; colors follow th
 
 ### Show and Hide
 
-- **Hide button (top right of the window):** hides the whole window and leaves a small **Show** button in its place.
-- **The X on the window:** hides it the same way as the Hide button.
-- **The separate button:** reads **Show** while the window is hidden and **Hide** while it's open, so you can toggle the window from either spot.
-- **Shift + drag the separate button** to move it anywhere. Its spot is saved.
-- The window's own position and size are saved too.
+- **`/info`** shows the window, and typing it again hides it. There's no separate Show button.
+- **Hide button (top right of the window)** and **the X on the window** both hide it.
+- The window's position and size are saved.
+
+### Show / Hide bar
+
+A small bar on screen with three buttons: **Gil**, **Bags** and **Items**. Each one shows or hides its own window, and the three work separately. A button reads **Hide** while its window is showing and **Show** while it's hidden. Drag the bar by its edge (or Shift + drag) to move it. Its spot is saved. All three windows and the bar use the theme picked on the Status tab. Settings > Tabs and checks can turn the bar off.
 
 ## Items window panel
 
-This panel (the gil panel) is always on screen and is drawn behind other windows. It shows:
+These are two small windows drawn behind other windows: the **Gil window** (Gil, Total gil and the gil session) and the **Items window**. The Items window shows:
 
-- Gil and Total gil (green at 20,000 or more, red below that)
 - Silent Oil and Prism Powder (green above 7, orange from 3 to 7, red at 2 or fewer)
 - Shihei and Shinobi-Tabi (green above 20, orange from 6 to 20, red at 5 or fewer)
 - Instant Warp and Instant Reraise
@@ -80,12 +81,12 @@ This panel (the gil panel) is always on screen and is drawn behind other windows
 
 **Controls:**
 
-- **Hide / Show button on the Gil row:** switches between the full panel and a small one that shows only Gil and Total gil.
-- **Shift + drag the panel** to move it. The full panel and the small panel each have their own saved spot, and clicking Hide or Show jumps the panel to that view's spot.
-- **Hide button at the small panel's spot:** while the full panel is open, the small panel's button stays where it was and reads **Hide**. You can collapse the panel from there or from the full panel's own Hide. Shift + drag that button to move the small panel's spot.
-- The full panel has a faint grey background so its text is easy to read. The small panel uses a lighter, see-through black. With a theme picked, both use the theme's colors.
+- Gil is green at 20,000 or more and red below that (Gil and Total gil each on its own).
+- **Show / Hide:** use the Gil and Items buttons on the Show / Hide bar.
+- **Shift + drag the Gil or Items window** to move it. Each has its own saved spot.
+- Both have a faint grey background so the text is easy to read. With a theme picked, they use the theme's colors.
 - **Gil session:** under Total gil, the gil gained (or lost) this session and gil per hour, like XIUI. Settings > Bags & reminders turns it on or off, keeps it across reloads or not, and resets it (`/imgil reset`).
-- **Bags window:** its own window showing how full each bag you pick is, colored by how full it is (warning and danger percentages and colors are set in Settings > Bags & reminders). Drag it anywhere; its spot is saved. Its own **Hide** button shrinks it to a **Show bags** button, separate from the panel's Hide / Show.
+- **Bags window:** its own window showing how full each bag you pick is, colored by how full it is (warning and danger percentages and colors are set in Settings > Bags & reminders). Drag it anywhere; its spot is saved. Show or hide it with the Bags button on the Show / Hide bar.
 - **Reminder dots:** each item row has a dot on the right. Click it to turn on a reminder: when you have none of that item outside town, a popup says so. The popup can **Snooze** (5 minutes to 2 hours), hide until you zone, until the addon reloads, or turn the reminder off. In Settings > Bags & reminders you choose whether the popup stays open until you answer it or closes itself after 10 seconds to 5 minutes, and which jobs each reminder is for: the same jobs as its panel row, every job, or jobs you pick (main or sub). Warp counts Instant Warp, a Warp Cudgel, or Black Mage (main or sub) level 17+ with the Warp spell.
 
 
@@ -112,8 +113,8 @@ The bottom bar shows your job, EXP, EXP/hr and TNL. While an EXP boost buff is o
 |---|---|
 | `/info` | Shows or hides the Character Info window |
 | `/find [text]` | Opens the window on the Items tab and searches for the text you typed |
-| `/info gil` | Shows or hides the gil panel |
-| `/info gil pos <x> <y>` | Moves whichever gil panel view is showing |
+| `/info gil` | Shows or hides the Gil window |
+| `/info gil pos <x> <y>` | Moves the Gil window |
 | `/info item options` | Opens Settings > Items window panel (which rows the panel shows, colors, sizes) |
 | `/imgil reset` | Starts a new gil session on the panel |
 | `/clock` | Shows or hides the Vana'diel clock |
@@ -160,8 +161,8 @@ Metrics commands such as `/met reset` and `/met nano` still work. If the tab sho
 
 ## Color themes
 
-The **Theme** dropdown above the tabs recolors the Character Info window and its
-Show / Hide button. Choices: Default, Midnight, Crimson, Forest, Amethyst, Ocean, Gold, Slate and
+The **Theme** dropdown above the tabs recolors the Character Info window, the Show / Hide bar
+and the Gil, Items and Bags windows. Choices: Default, Midnight, Crimson, Forest, Amethyst, Ocean, Gold, Slate and
 Light. Your pick is saved in `window_settings.lua`.
 
 ## Aggro warning tint
@@ -225,7 +226,7 @@ The Settings tab has these pages: Tabs and checks, Items window panel, Bags & re
 
 **Tabs and checks**
 
-**Window:** **Always on top** keeps the Character Info window, its Show / Hide button and the walkthrough and key item windows in front of other addon windows (XIUI and others). Other windows still come forward while you click or drag them.
+**Window:** **Always on top** keeps the Character Info window and the walkthrough and key item windows in front of other addon windows (XIUI and others). Other windows still come forward while you click or drag them.
 XIUI (and similar overlays) draws on a layer that is always above every window, so the only way to keep it from covering the Character Info window is to hide it. With Always on top on, **Hide XIUI and other overlays while the window is open** (on by default) hides Ashita's on-screen text and overlays, which XIUI follows, while the window is showing, and brings them back as soon as you hide it.
 
 **Tabs:** untick a tab to hide it, and use **Up** / **Down** to change the tab order (**Default tab order** puts it back). Hiding Items, History or Metrics also stops that tab's background work (saving bag contents, recording gil, EXP and items, or the damage parser).
@@ -258,8 +259,8 @@ These files are saved in `config\addons\infomanager\`:
 | `items\` | Each character's bag contents, for the Items tab |
 | `conquest.lua` | Conquest region owners |
 | `key_items.txt` | Key item dump output |
-| `window_settings.lua` | Character Info window position and size, the Show button spot, theme, and Settings tab choices |
-| `tally_settings.lua` | Gil panel spots (full and small), and whether it's collapsed |
+| `window_settings.lua` | Character Info window position and size, theme, and Settings tab choices |
+| `tally_settings.lua` | Gil window, Items window and Show / Hide bar spots, and which are hidden |
 | `bar_settings.lua` | Bottom bar position, size and visibility |
 | `lfp_settings.lua` | Saved LFP tab sets, per character |
 | `gil_history.lua` | Gil history rows, per character |
