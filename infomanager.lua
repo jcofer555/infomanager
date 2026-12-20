@@ -924,6 +924,9 @@ function info.CollectInfo()
     -- Reputation is only learned from fame-checker NPC dialogue, so carry the saved levels over.
     if (prev) then d.fame = prev.fame end
 
+    -- Key items / quests / missions marked by hand on their tabs.
+    if (prev) then d.kiManual, d.logManual = prev.kiManual, prev.logManual end
+
     -- Reset timers (/testyourmite etc.) are only set by their commands, so always carry them over.
     if (prev) then d.resets = prev.resets end
 
@@ -1574,6 +1577,15 @@ local function DrawExpBoost(d)
     if (boost == nil) then
         if (isMe and HasDedication()) then
             imgui.TextDisabled('EXP boost active, item unknown (used while the addon was not loaded).')
+            -- Pick the item to start tracking it (as if full; /info exp <item> <left> sets the amount left).
+            imgui.TextDisabled('Which one is it?')
+            for short, id in pairs(DedicationShortNames) do
+                local it = DedicationItems[id]
+                if (it ~= nil) then
+                    imgui.SameLine()
+                    if (imgui.SmallButton(it.name .. '##dedpick' .. short)) then info.SetExpBoost(short, tostring(it.max)) end
+                end
+            end
         end
         return
     end
@@ -2291,6 +2303,7 @@ local KeyItemNameOverride = {
     { 'crimson orb', 'perm' },
     { 'boarding permit', 'perm' },
     { 'clamming kit', 'temp' },
+    { 'gift token', 'temp' }, -- Starlight Celebration gift tokens (Star / Bell / Snow-themed)
 }
 
 local function KeyItemIsTemp(id)
@@ -2412,7 +2425,8 @@ function info.KeyItemDump()
     say('Wrote ' .. #ki.ids .. ' key items to ' .. path)
 end
 
-local function DrawKeyItemSection(title, list, filter)
+-- button: optional { label, fn(name), tip, isMarked(name) } drawn after each row.
+local function DrawKeyItemSection(title, list, filter, button)
     local shown = {}
     for _, n in ipairs(list) do
         if (filter == '' or n:lower():find(filter, 1, true)) then shown[#shown + 1] = n end
@@ -2427,6 +2441,11 @@ local function DrawKeyItemSection(title, list, filter)
             -- Double-click lists the quests and missions that name this key item.
             if (info.guides.DoubleClickRow(n, 'ki' .. title .. n)) then info.guides.OpenKI(n) end
             if (imgui.IsItemHovered()) then imgui.SetTooltip('Double-click to see which quests and missions use it') end
+            if (button ~= nil and (button[4] == nil or button[4](n))) then
+                imgui.SameLine()
+                if (imgui.SmallButton(button[1] .. '##kib' .. title .. n)) then button[2](n) end
+                if (button[3] and imgui.IsItemHovered()) then imgui.SetTooltip(button[3]) end
+            end
         end
     end
 end
@@ -2444,24 +2463,43 @@ local function DrawKeyItems(d)
     if (imgui.IsItemHovered()) then imgui.SetTooltip('Adds a "Not owned" list at the bottom. Double-click any key item for its quests and missions.') end
 
     local temp, perm = {}, {}
+    local have = {}
     for _, id in ipairs(ki.ids) do
         local name = KeyItemName(id) or ('Key item #' .. id)
+        have[name] = true
         -- Map key items (e.g. "Map of the Valkurm Dunes") are left out of the lists.
         if (not name:lower():find('%f[%a]map%f[%A]')) then
             local list = KeyItemIsTemp(id) and temp or perm
             list[#list + 1] = name
         end
     end
+    -- Key items marked as owned by hand (the "Have it" button), until the server list has them.
+    d.kiManual = d.kiManual or {}
+    for n in pairs(d.kiManual) do
+        if (have[n]) then d.kiManual[n] = nil
+        else
+            local lower = n:lower()
+            local isTemp = lower:find('supplies%s*$') ~= nil
+            for _, o in ipairs(KeyItemNameOverride) do if (lower:find(o[1], 1, true)) then isTemp = (o[2] == 'temp') end end
+            local list = isTemp and temp or perm
+            list[#list + 1] = n
+        end
+    end
+    local unmark = { 'Unmark', function(n) d.kiManual[n] = nil; SaveInfo() end, 'Marked by hand. Click to remove the mark.',
+        function(n) return d.kiManual[n] == true end }
     -- A-Z, ignoring upper/lower case.
     local function ByName(a, b) return a:lower() < b:lower() end
     table.sort(temp, ByName)
     table.sort(perm, ByName)
-    DrawKeyItemSection('Temporary', temp, filter)
-    DrawKeyItemSection('Permanent', perm, filter)
+    DrawKeyItemSection('Temporary', temp, filter, unmark)
+    DrawKeyItemSection('Permanent', perm, filter, unmark)
 
     -- Key items you don't have yet that a quest or mission page names (search works here too).
     if (info.kiShowMissing) then
-        DrawKeyItemSection('Not owned', info.guides.MissingKIs(d), filter)
+        local miss = {}
+        for _, n in ipairs(info.guides.MissingKIs(d)) do if (not d.kiManual[n]) then miss[#miss + 1] = n end end
+        DrawKeyItemSection('Not owned', miss, filter, { 'Have it', function(n) d.kiManual[n] = true; SaveInfo() end,
+            'Mark this key item as owned (the server list replaces the mark once it has it).' })
     end
 end
 -- ===== end Key Items tab =====
@@ -2744,6 +2782,32 @@ local function AreaEntries(kind, area, raw, status)
     return ids
 end
 
+-- Quests / missions marked completed by hand (the Mark done button): d.logManual[kind][areaKey][name] = true.
+-- They count as completed until the server log shows them done.
+local function ApplyMarks(d, entries, kind, area, status)
+    local marks = d.logManual and d.logManual[kind] and d.logManual[kind][area.key]
+    if (marks == nil or next(marks) == nil) then return entries end
+    local out, seen = {}, {}
+    for _, en in ipairs(entries) do
+        seen[en.name] = true
+        if (marks[en.name] and en.done) then
+            marks[en.name] = nil -- the log has it now
+            out[#out + 1] = en
+        elseif (marks[en.name]) then
+            if (status ~= 2 and status ~= 4) then out[#out + 1] = { name = en.name, done = true, marked = true } end
+        else
+            out[#out + 1] = en
+        end
+    end
+    if (status == 1 or status == 3) then
+        for n in pairs(marks) do
+            if (not seen[n]) then out[#out + 1] = { name = n, done = true, marked = true } end
+        end
+    end
+    table.sort(out, function(x, y) return x.name:lower() < y.name:lower() end)
+    return out
+end
+
 -- For the extra modules: name -> 'done' or 'current' for every quest or mission in the saved log,
 -- plus the current CoP mission id (CoP has no completed bits; ids increase as it goes on).
 function info.LogStatusMap(d, kind)
@@ -2757,6 +2821,8 @@ function info.LogStatusMap(d, kind)
                 if (en.done or out[en.name] == nil) then out[en.name] = en.done and 'done' or 'current' end
             end
         end
+        local marks = d.logManual and d.logManual[kind] and d.logManual[kind][area.key]
+        for n in pairs(marks or {}) do out[n] = 'done' end
     end
     local cop = nil
     if (kind == 'missions') then
@@ -2791,7 +2857,7 @@ local function DrawLog(d, kind, areas)
     local total = 0
     for i, a in ipairs(areas) do
         if (f.area == 1 or f.area - 1 == i) then
-            local entries = AreaEntries(kind, a, raw, f.status)
+            local entries = ApplyMarks(d, AreaEntries(kind, a, raw, f.status), kind, a, f.status)
             if (filter ~= '') then
                 local kept = {}
                 for _, en in ipairs(entries) do
@@ -2815,10 +2881,29 @@ local function DrawLog(d, kind, areas)
                     imgui.SameLine()
                     if (en.notStarted) then
                         imgui.TextDisabled('[Not started]')
+                    elseif (en.marked) then
+                        imgui.TextColored({ 0.4, 1.0, 0.4, 1.0 }, '[Completed, marked]')
                     elseif (en.done) then
                         imgui.TextColored({ 0.4, 1.0, 0.4, 1.0 }, '[Completed]')
                     else
                         imgui.TextColored({ 1.0, 0.65, 0.1, 1.0 }, '[Current]')
+                    end
+                    -- Mark done / Unmark by hand (for things done before the addon could see the log).
+                    if (not en.done or en.marked) then
+                        imgui.SameLine()
+                        local bid = '##lm' .. kind .. a.key .. en.name
+                        if (en.marked) then
+                            if (imgui.SmallButton('Unmark' .. bid)) then
+                                d.logManual[kind][a.key][en.name] = nil
+                                SaveInfo()
+                            end
+                        elseif (imgui.SmallButton('Mark done' .. bid)) then
+                            d.logManual = d.logManual or {}
+                            d.logManual[kind] = d.logManual[kind] or {}
+                            d.logManual[kind][a.key] = d.logManual[kind][a.key] or {}
+                            d.logManual[kind][a.key][en.name] = true
+                            SaveInfo()
+                        end
                     end
                 end
             end
@@ -3652,6 +3737,17 @@ local function ItemsDrawResults()
     end
 end
 
+-- Width for a character dropdown: the longest name in `names` plus room for the arrow and a little padding.
+function info.NameWidth(names, extra)
+    local w = 60
+    for _, n in ipairs(names or {}) do
+        local tw = imgui.CalcTextSize(tostring(n))
+        if (type(tw) == 'table') then tw = tw.x or tw[1] end
+        w = math.max(w, (tw or 0))
+    end
+    return math.floor(w + 34 + (extra or 0))
+end
+
 local function DrawItems()
     if (ItemsUI.character == nil) then
         ItemsUI.characters = ItemsReadCharacters()
@@ -3659,7 +3755,9 @@ local function DrawItems()
         ItemsUI.dirty = true
     end
 
-    imgui.SetNextItemWidth(200)
+    local cw = { ITEMS_ALL }
+    for _, n in ipairs(ItemsUI.characters or {}) do cw[#cw + 1] = n end
+    imgui.SetNextItemWidth(info.NameWidth(cw))
     if (imgui.BeginCombo('Character##itemschar', ItemsUI.character)) then
         if (imgui.Selectable(ITEMS_ALL, ItemsUI.character == ITEMS_ALL)) then ItemsUI.character = ITEMS_ALL; ItemsUI.dirty = true end
         for _, name in ipairs(ItemsUI.characters) do
@@ -4746,7 +4844,9 @@ local function Draw()
     imgui.Text('Character:'); imgui.SameLine(LX)
     local list = { { 'All characters' } }
     for _, c in ipairs(SortedSet(chars)) do list[#list + 1] = { c, c } end
-    p = Combo('##ghchar', 'Character', H.fChar or 'All characters', list)
+    local cn = {}
+    for _, v in ipairs(list) do cn[#cn + 1] = v[1] end
+    p = Combo('##ghchar', 'Character', H.fChar or 'All characters', list, info.NameWidth(cn))
     if (p) then H.fChar = p[2] end
 
     imgui.Text('Direction:'); imgui.SameLine(LX)
@@ -4998,7 +5098,9 @@ local function Draw()
     imgui.Text('Character:'); imgui.SameLine(LX)
     list = { { 'All characters' } }
     for _, c in ipairs(G.SortedSet(chars)) do list[#list + 1] = { c, c } end
-    p = G.Combo('##xhchar', 'Character', X.fChar or 'All characters', list)
+    local cn = {}
+    for _, v in ipairs(list) do cn[#cn + 1] = v[1] end
+    p = G.Combo('##xhchar', 'Character', X.fChar or 'All characters', list, info.NameWidth(cn))
     if (p) then X.fChar = p[2] end
 
     imgui.Text('Type:'); imgui.SameLine(LX)
@@ -5959,6 +6061,7 @@ local function DrawInfoWindow()
                 info.SaveWindowSettings()
             end
         end
+        imgui.SetNextItemWidth(info.NameWidth(SortedKeys(infoData)))
         if (imgui.BeginCombo('Character', infoSelected or 'none')) then
             for _, n in ipairs(SortedKeys(infoData)) do
                 if (imgui.Selectable(n, n == infoSelected)) then infoSelected = n end

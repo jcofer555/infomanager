@@ -146,7 +146,9 @@ function M.Draw()
     imgui.Text('Character:'); imgui.SameLine(LX)
     local list = { { 'All characters' } }
     for _, c in ipairs(gh.SortedSet(chars)) do list[#list + 1] = { c, c } end
-    p = gh.Combo('##ihchar', 'Character', H.fChar or 'All characters', list)
+    local cn = {}
+    for _, v in ipairs(list) do cn[#cn + 1] = v[1] end
+    p = gh.Combo('##ihchar', 'Character', H.fChar or 'All characters', list, info.NameWidth(cn))
     if (p) then H.fChar = p[2] end
     imgui.Text('Direction:'); imgui.SameLine(LX)
     local DIRS = { 'All', 'Came in', 'Went out' }
