@@ -104,8 +104,27 @@ end
 -- Talking to Eeko-Weeko in Windurst, she says which consulates you've helped:
 -- "...it coming from the direction of the Windurst Consulate and Bastok Consulate."
 -- Those nations are marked done on the Resets tab (info.EcoSync in infomanager.lua).
+-- Getting the Eco Warrior reward item records that nation, like its button on the Resets tab:
+-- Indigested Stalagmite = San d'Oria, Indigested Meat = Windurst, Indigested Ore = Bastok.
+local ECO_ITEMS = { stalagmite = 'sandoria', meat = 'windurst', ore = 'bastok' }
+local ecoSeen = -10
+local function EcoItem(msg)
+    local low = C.CleanText(msg):lower()
+    local what = low:match('obtains? an? indigested (%a+)')
+    local nation = what and ECO_ITEMS[what]
+    if (nation == nil) then return end
+    -- Only your own: "You obtain ..." or "<your name> obtains ...".
+    local me = (C.PlayerName() or ''):lower()
+    local who = low:match('^%s*(%S+)%s+obtains?')
+    if (who ~= 'you' and who ~= me) then return end
+    if (os.clock() - ecoSeen < 2) then return end -- the same drop can show twice
+    ecoSeen = os.clock()
+    if (info.RecordReset ~= nil) then pcall(info.RecordReset, 'eco', true, nation) end
+end
+
 function M.text_in(e)
     local msg = e.message_modified or e.message
+    if (type(msg) == 'string' and msg:lower():find('indigested', 1, true)) then pcall(EcoItem, msg); return end
     if (type(msg) ~= 'string' or not msg:find('Eeko%-Weeko')) then return end
     local low = msg:gsub('[\30\31].', ''):lower()
     local part = low:match('from the direction of (.*)')
