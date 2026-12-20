@@ -2218,7 +2218,7 @@ local function DrawResets(d)
                 AshitaCore:GetChatManager():QueueCommand(1, '/yell ' .. msg)
             end
         end
-        if (imgui.IsItemHovered()) then imgui.SetTooltip('Yells: {Summoner} {Looking for Party} Eco ' .. EcoNames[n] .. ' {/tell}') end
+        if (imgui.IsItemHovered()) then imgui.SetTooltip('Yells: {Summoner} {Looking for Party} Eco {' .. EcoNames[n] .. '} {/tell}') end
     end
     if (info.DrawResetsExtra ~= nil) then pcall(info.DrawResetsExtra, d) end
 end
