@@ -73,7 +73,7 @@ local DIRS = { 'N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW' }
 local DAY_ELEMENT = { 'Fire', 'Earth', 'Water', 'Wind', 'Ice', 'Lightning', 'Light', 'Dark' }
 local CDEF = { layout = 'stacked', vdate = false, dayElement = false, sec = false, h12 = false, coords = false, xyz = false, cfollow = false,
     zone = false, cstyle = 'ring', csize = 22, ctext = true, cneedle = { 1.0, 0.85, 0.25, 1 }, cring = { 1, 1, 1, 0.65 },
-    cnorth = { 1.0, 0.45, 0.45, 1 }, text = { 1, 1, 1, 1 }, hideMenus = true, hideSmall = true, otherClock = false, lock = false }
+    cnorth = { 1.0, 0.45, 0.45, 1 }, text = { 1, 1, 1, 1 }, hideMenus = true, hideSmall = true, lock = false }
 for k, v in pairs(CDEF) do if (S.clock[k] == nil) then S.clock[k] = v end end
 
 -- Game menu / cutscene detection (memory signatures by Velyn, as used by XIUI).
@@ -294,35 +294,21 @@ local function DrawTape(c, deg)
     imgui.Dummy({ w, h + 2 })
 end
 
--- Ashita's own "clock" addon draws a clock too; while ours is on it can be unloaded for you.
-local other = { did = false, checked = false }
-local function OtherClock()
-    local c = S.clock
-    local exists = ashita.fs.exists(AshitaCore:GetInstallPath() .. 'addons\\clock\\clock.lua')
-    if (not exists) then return end
-    local want = c.on and c.otherClock
-    if (want and not other.did) then
-        other.did = true
-        S.otherUnloaded = true
-        Save()
-        C.Queue('/addon unload clock')
-    elseif ((not want) and other.did) then
-        other.did = false
-        S.otherUnloaded = nil
-        Save()
-        C.Queue('/addon load clock')
-    end
+-- The old option that unloaded Ashita's "clock" addon is gone (the user asked to stop it). If it
+-- had unloaded that addon, load it back once.
+local otherChecked = false
+local function RestoreOtherClock()
+    otherChecked = true
+    S.clock.otherClock = nil
+    if (not S.otherUnloaded) then return end
+    S.otherUnloaded = nil
+    Save()
+    if (ashita.fs.exists(AshitaCore:GetInstallPath() .. 'addons\\clock\\clock.lua')) then C.Queue('/addon load clock') end
 end
 
 local function DrawClock()
     local c = S.clock
-    if (other.checked == false) then
-        other.checked = true
-        -- After a reload the other clock may have been loaded again by a script: unload it again.
-        if (S.otherUnloaded and c.on and c.otherClock) then other.did = false end
-        if (S.otherUnloaded and not (c.on and c.otherClock)) then other.did = true end
-    end
-    pcall(OtherClock)
+    if (not otherChecked) then pcall(RestoreOtherClock) end
     if (not c.on) then return end
     local inGame = C.InGame()
     if (inGame and c.hideMenus and GameUiUp()) then return end
@@ -734,7 +720,6 @@ local function DrawSettings()
     chk('Hide while a game menu, the map or a cutscene is up##clkhm', 'hideMenus', 'Addon windows are always drawn on top of the game\'s own windows, so the clock steps aside\ninstead. It also never pulls itself in front of other addon windows.')
     imgui.SameLine()
     chk('Small menus too##clkhs', 'hideSmall', 'Also hide for the small menus: the target menu (Chat, Magic, Abilities, Trust...), the magic and\nability lists, chat mode and macro palettes. Only typing in chat keeps it showing.')
-    chk('Turn off Ashita\'s "clock" addon while this clock is on##clkother', 'otherClock', 'Unloads the clock addon (if you have it) while this clock is on, and loads it back when you turn this clock off.\nThe game\'s own time display in the main menu is part of the game and can\'t be removed by an addon.')
     imgui.Separator()
     imgui.TextDisabled('If the compass points the wrong way in game, fix it here:')
     chk('Mirror the compass##clkflip', 'flip')
