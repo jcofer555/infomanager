@@ -100,6 +100,23 @@ function M.dinput_button(e)
     end
 end
 
+-- ----- Eco Warrior from Eeko-Weeko -----
+-- Talking to Eeko-Weeko in Windurst, she says which consulates you've helped:
+-- "...it coming from the direction of the Windurst Consulate and Bastok Consulate."
+-- Those nations are marked done on the Resets tab (info.EcoSync in infomanager.lua).
+function M.text_in(e)
+    local msg = e.message_modified or e.message
+    if (type(msg) ~= 'string' or not msg:find('Eeko%-Weeko')) then return end
+    local low = msg:gsub('[\30\31].', ''):lower()
+    local part = low:match('from the direction of (.*)')
+    if (part == nil) then return end
+    local done = {}
+    if (part:find('windurst', 1, true)) then done.windurst = true end
+    if (part:find('bastok', 1, true)) then done.bastok = true end
+    if (part:find('san d', 1, true) or part:find('sandoria', 1, true)) then done.sandoria = true end
+    if (next(done) ~= nil and info.EcoSync ~= nil) then pcall(info.EcoSync, done) end
+end
+
 -- ----- every frame -----
 local cursorSet = false
 function M.present()

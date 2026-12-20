@@ -2265,6 +2265,38 @@ function info.ClearReset(key, nation)
     print(chat.header('InfoManager'):append(chat.message(def.label .. ' entry cleared.')))
 end
 
+-- Eeko-Weeko (Windurst) tells you which consulates you've helped this week ("...coming from the
+-- direction of the Windurst Consulate and Bastok Consulate."). `done` = { nation = true } from that
+-- line: the nation list is set to match, and the Eco timer is stamped if it wasn't running.
+function info.EcoSync(done)
+    local name = AshitaCore:GetMemoryManager():GetParty():GetMemberName(0)
+    if (name == nil or name == '' or next(done) == nil) then return end
+    LoadInfo()
+    local d = infoData[name] or { jobs = {}, combat = {}, magic = {}, crafts = {}, updated = os.time() }
+    d.resets = d.resets or {}
+    d.eco = d.eco or { done = {} }
+    local same = true
+    for _, n in ipairs(EcoOrder) do
+        if ((d.eco.done[n] == true) ~= (done[n] == true)) then same = false end
+    end
+    local old = d.resets.eco
+    local running = old ~= nil and os.time() < ResetAvailableAt(ResetEvents.eco, old) and not d.eco.ready
+    if (same and running) then return end
+    d.eco.done = {}
+    local list = {}
+    for _, n in ipairs(EcoOrder) do
+        if (done[n]) then d.eco.done[n] = true; list[#list + 1] = EcoNames[n] end
+    end
+    if (d.eco.last == nil or not done[d.eco.last]) then
+        for _, n in ipairs(EcoOrder) do if (done[n]) then d.eco.last = n end end
+    end
+    d.eco.ready = nil
+    if (not running) then d.resets.eco = os.time() end
+    infoData[name] = d
+    SaveInfo()
+    print(chat.header('InfoManager'):append(chat.message('Eco Warrior updated from Eeko-Weeko: done ' .. table.concat(list, ', ') .. '.')))
+end
+
 local lastResetCmd = 0
 function info.RecordReset(key, force, nation)
     -- Ignore a second identical command arriving within 0.4s (the same double-fire /info guards against).
