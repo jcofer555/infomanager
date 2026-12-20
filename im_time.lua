@@ -302,7 +302,7 @@ local function DrawClock()
     imgui.End()
     info.theme.Pop(th)
 end
-M.present = DrawClock
+M.present = function() DrawClock(); if (M.CheckHighwindFile) then pcall(M.CheckHighwindFile) end end
 
 -- ----- Vana Time tab -----
 local function DrawTimers()
@@ -457,6 +457,69 @@ local function DrawWeather()
     end
 end
 
+-- ----- Highwind import from the Highwind TOD Bot (Discord) -----
+-- Copy the bot's /tod reply in Discord (select it, Ctrl+C) and click Import: each airship's
+-- "Last: 12:58 PM" becomes that airship's kill time. A time with no date is taken as the most
+-- recent time it was that clock time (today, or yesterday if that's still ahead). A date written
+-- out ("December 16, 2026 12:58 PM" or "12/16/2026 12:58 PM") is used as is.
+local MONTHS = { january = 1, february = 2, march = 3, april = 4, may = 5, june = 6, july = 7, august = 8,
+    september = 9, october = 10, november = 11, december = 12 }
+local SHIP_KEYS = { { 'bastok', 'Bastok' }, { 'kazham', 'Kazham' }, { 'san doria', 'San d\'Oria' }, { 'windurst', 'Windurst' } }
+local function ParseWhen(txt, now)
+    local h, mi, ap = txt:match('(%d%d?):(%d%d)%s*([AaPp])%.?[Mm]')
+    local h24 = false
+    if (h == nil) then h, mi = txt:match('(%d%d?):(%d%d)'); h24 = true end
+    if (h == nil) then return nil end
+    h, mi = tonumber(h), tonumber(mi)
+    if (not h24) then
+        ap = ap:lower()
+        if (ap == 'p' and h < 12) then h = h + 12 elseif (ap == 'a' and h == 12) then h = 0 end
+    end
+    local mon, day, yr = txt:match('(%a+)%s+(%d%d?),%s*(%d%d%d%d)')
+    local mnum = mon and MONTHS[mon:lower()]
+    if (mnum == nil) then
+        local m2, d2, y2 = txt:match('(%d%d?)/(%d%d?)/(%d%d%d%d)')
+        if (m2) then mnum, day, yr = tonumber(m2), d2, y2 end
+    end
+    if (mnum ~= nil) then
+        return os.time({ year = tonumber(yr), month = mnum, day = tonumber(day), hour = h, min = mi, sec = 0 })
+    end
+    local t = os.date('*t', now)
+    t.hour, t.min, t.sec = h, mi, 0
+    local ts = os.time(t)
+    if (ts > now + 60) then ts = ts - 86400 end
+    if (txt:lower():find('yesterday', 1, true)) then ts = ts - 86400 end
+    return ts
+end
+function M.ImportHighwind(text)
+    if (type(text) ~= 'string' or text == '') then return 0, 'Nothing to import: copy the bot\'s message first.' end
+    local now = os.time()
+    local flat = text:gsub('\r', '')
+    local low = flat:lower():gsub('[^%w:/,%s]', '')
+    local found = 0
+    for _, sk in ipairs(SHIP_KEYS) do
+        local s1 = low:find(sk[1], 1, true)
+        if (s1 ~= nil) then
+            -- The part after this airship's name, up to the next airship's name.
+            local stop = #low + 1
+            for _, o in ipairs(SHIP_KEYS) do
+                local s2 = low:find(o[1], s1 + #sk[1], true)
+                if (s2 ~= nil and s2 < stop) then stop = s2 end
+            end
+            local seg = low:sub(s1, stop - 1)
+            local last = seg:match('last%s*:?%s*(.-)%s*next') or seg:match('last%s*:?%s*(.*)')
+            local ts = last and ParseWhen(last, now)
+            if (ts ~= nil and ts <= now + 60) then
+                S.highwind[sk[2]] = ts
+                found = found + 1
+            end
+        end
+    end
+    if (found > 0) then Save(); return found, nil end
+    return 0, 'No "Last:" times found. Copy the Highwind TOD Bot\'s reply (the one listing Bastok, Kazham, San d\'Oria and Windurst).'
+end
+local HW = { paste = { '' }, msg = nil }
+
 -- ----- Resets tab: Highwind -----
 -- Highwind (HorizonXI custom NM) rides the airships; each airship has its own spawn that respawns
 -- 4 hours after it was killed. Record a kill to see when that airship can have it again.
@@ -487,6 +550,43 @@ function info.DrawResetsExtra(d)
         end
         imgui.EndTable()
     end
+    -- Import from the Highwind TOD Bot in the HorizonXI Highwind Discord (#highwind-todos).
+    if (imgui.Button('Import from clipboard##hwclip')) then
+        local ok, txt = pcall(imgui.GetClipboardText)
+        local n, err = M.ImportHighwind(ok and txt or '')
+        HW.msg = err or ('Imported ' .. n .. ' airship time' .. (n == 1 and '' or 's') .. '.')
+    end
+    C.Tip('In Discord, run /tod in #highwind-todos (or find the Highwind TOD Bot\'s latest reply),\nselect the whole reply, press Ctrl+C, then click this. Each airship\'s "Last:" time becomes its kill time.')
+    imgui.SameLine()
+    if (imgui.SmallButton('Paste box##hwpaste')) then HW.showPaste = not HW.showPaste end
+    if (HW.showPaste) then
+        imgui.InputTextMultiline('##hwpastebox', HW.paste, 4000, { 420, 90 })
+        if (imgui.SmallButton('Import pasted text##hwimp')) then
+            local n, err = M.ImportHighwind(HW.paste[1])
+            HW.msg = err or ('Imported ' .. n .. ' airship time' .. (n == 1 and '' or 's') .. '.')
+            if (err == nil) then HW.paste[1] = '' end
+        end
+    end
+    if (HW.msg) then imgui.TextDisabled(HW.msg) end
+    -- A file written by the optional helper on your PC (tools\highwind_import.ps1) is picked up too.
+    pcall(M.CheckHighwindFile)
+end
+
+-- Optional: highwind_paste.txt in this addon's config folder (written by tools\highwind_import.ps1
+-- from your clipboard) is imported once each time it changes.
+local hwFile = { t = 0, size = nil }
+function M.CheckHighwindFile()
+    if (os.clock() - hwFile.t < 5) then return end
+    hwFile.t = os.clock()
+    local f = io.open(C.Path('highwind_paste.txt'), 'rb')
+    if (f == nil) then return end
+    local txt = f:read('*a')
+    f:close()
+    if (txt == nil or txt == '' or txt == S.hwLastFile) then return end
+    S.hwLastFile = txt
+    local n, err = M.ImportHighwind(txt)
+    HW.msg = err or ('Imported ' .. n .. ' airship time' .. (n == 1 and '' or 's') .. ' from the helper.')
+    Save()
 end
 
 -- ----- settings -----
