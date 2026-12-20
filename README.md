@@ -4,7 +4,7 @@ An Ashita v4 addon for HorizonXI. It keeps a record of every character you log i
 
 ## Install
 
-1. Copy this whole repo into `addons\infomanager\`, so you have `addons\infomanager\infomanager.lua`, `slips.lua`, `exp_camps.lua`, `aggro_mobs.lua`, `log_guides.lua`, `atlist.lua` and the `metrics\` folder side by side.
+1. Copy this whole repo into `addons\infomanager\`, so you have `addons\infomanager\infomanager.lua`, the `im_*.lua` module files, the `*_data.lua` files, `slips.lua`, `exp_camps.lua`, `aggro_mobs.lua`, `log_guides.lua`, `atlist.lua` and the `metrics\` folder side by side.
 2. Optional: put `log_names.lua` next to it, or in `config\addons\infomanager\`. It holds the quest and mission names shown on the Quests and Missions tabs.
 3. In game, type `/addon load infomanager`.
 
@@ -16,22 +16,30 @@ Use the **Character** box at the top to pick which saved character to look at. T
 
 | Tab | What it shows |
 |---|---|
-| Status | Stats and resistances, plus details from `/checkparam`. **Share to chat** (at the bottom) sends any of the 3 sections to Say, Tell, Party, Linkshell, Linkshell2, Shout or Yell: one click sends it once, split into lines 2 seconds apart |
+| Status | Stats and resistances, plus details from `/checkparam` and a **hit rates** column: your melee and ranged hit and crit rates against the last monster you attacked and for the session, and how many of its attacks you avoided. **Share to chat** (at the bottom) sends any of the 3 sections to Say, Tell, Party, Linkshell, Linkshell2, Shout or Yell: one click sends it once, split into lines 2 seconds apart |
 | Jobs | The level of every job, in alphabetical order |
 | Skills | Combat, Magic and Crafting skills in one tab, each in a section you can open or close, with the job they were captured on. Levels show decimals (like 6.1) counted from your skill-up messages (~ means the starting decimal was a guess until the next level). Combat and Magic have a **Highest** column: the best level seen on any job or level sync, gold when it's above your current level (hover for the job). Crafting lists HorizonXI's Clamming skill too, and a **Per hour** column: tick a craft to count its skill-ups per hour (counts restart when the addon reloads) |
-| Rank | Nation rank and fame |
+| Rank | Nation rank and fame. Type a fame level you already know; talking to the fame NPC or a fame achievement line in chat ("Achieve a fame level of 9 with the Tenshodo") replaces it |
 | Currencies | Every currency that isn't 0, with gil listed last |
-| Resets | Countdowns for Test Your Mite, Pulling the Strings, Pulling the Plug, Eco Warrior (with the nation rotation) and Highwind |
-| Warps | Gate crystals (Teleport spells) and outpost warps |
-| Key Items | Temporary and permanent key items, with a search box |
-| Quests / Missions | Your quest and mission log by area, with a search box |
-| Items | Searches the bags of every saved character, like the Find addon (storage slips included), with job, equipment slot and item level filters |
-| Gil History | Every gil change with date, time, amount, balance and where it came from or went (see below) |
-| Exp History | Every EXP and limit point gain with date, time, chain number, the monster it came from and your job (see below) |
-| Abilities | Look up job abilities, spells, songs, ninjutsu, traits, blood pacts, pet commands and weapon skills: which jobs get them, at what level, and details (see below) |
+| Resets | Countdowns for Test Your Mite, Pulling the Strings, Pulling the Plug, Eco Warrior (with the nation rotation) and Highwind, with **Mark done now** buttons, plus a Highwind table per airship (Killed / Clear buttons, 4 hour respawn, next Jeuno departure) |
+| Warps | Gate crystals (Teleport spells) and outpost warps, each with an **Owned** checkbox and All / None buttons (rank 3 is needed to use outpost warps from Jeuno) |
+| Key Items | Temporary and permanent key items, with a search box. Gift tokens count as temporary. **Have it** marks a key item you own that the server list doesn't show yet |
+| Quests / Missions | Your quest and mission log by area, with a search box. **Mark done** marks one completed by hand until the log shows it |
+| Items | Searches the bags of every saved character, like the Find addon (storage slips included), with job, equipment slot, item level and bag filters |
+| History | Gil, EXP and Item history in one tab, picked with a dropdown (see below) |
+| Lookup | Look up any item (details, jobs with yours in green, how many you and your other characters own) or any ability, spell or weapon skill (see below) |
+| Trials | Weapon skill quest points for each "of Trials" weapon (1 per weapon skill, +1 / +2 / +4 for level 1 / 2 / 3 skillchains, 300 needed) and the Blade of Darkness count (100 kills with Chaosbringer) |
+| Battlefields | Every BCNM and KSNM from the wiki: zone, level cap, members, time, orb and rewards with drop rates. Search by name, zone or **an item it drops**, and show only ones with rewards you own |
+| HAAP | Each HAAP NPC's items, whether your rank, mission or quest progress makes you eligible, and your HAAP points (from chat, or typed in) |
+| Friends | Friends list and blacklist. Tell / Invite / Remove buttons, Add to event (if the eventtracker addon is installed). Tells and invites to or from blacklisted players are blocked, and their party invites are declined |
+| Ready Check | Saved ready check wordings, each a button that sends it to party chat. Works with XIUI's ready check: a popup lets you answer, and a window shows who answered Yes (or /) |
+| Vana Time | Vana'diel date and time, moon phase, next full and new moon, the next 16 days, guild hours, and airship / ferry times |
+| Weather | The weather forecast for any zone (normal, common and rare), or search every zone for an element |
+| Guides | Crafting, fishing, clamming and equipment guides from the wiki. Items they name that you own are marked in green |
+| Skillchains | Skillchain calculator: pick an opener to see every closer and the skillchain it makes, or pick a skillchain to see every pair. Weapon skills you know are green |
 | Exp Camps | EXP camps from the HorizonXI wiki (party, mana burn, undead/cure burn, BST burn and BST solo), with camp type, section and zone pickers, search, a level range box (like `30-35`), and an "only my level" filter |
 | LFP | Builds a looking-for-party message from your jobs and sends it to the channels you pick (see below) |
-| Settings | Turn tabs and background checks on or off (see below) |
+| Settings | Turn tabs and background checks on or off, change the tab order, and more (see below) |
 | Metrics | A full copy of the Metrics parser (see below) |
 
 The current character's data refreshes every 60 seconds while the window is open.
@@ -44,9 +52,9 @@ The current character's data refreshes every 60 seconds while the window is open
 - **Shift + drag the separate button** to move it anywhere. Its spot is saved.
 - The window's own position and size are saved too.
 
-## Gil panel
+## Items window panel
 
-This panel is always on screen and is drawn behind other windows. It shows:
+This panel (the gil panel) is always on screen and is drawn behind other windows. It shows:
 
 - Gil and Total gil (green at 20,000 or more, red below that)
 - Silent Oil and Prism Powder (green above 7, orange from 3 to 7, red at 2 or fewer)
@@ -65,12 +73,15 @@ This panel is always on screen and is drawn behind other windows. It shows:
 - **Hide / Show button on the Gil row:** switches between the full panel and a small one that shows only Gil and Total gil.
 - **Shift + drag the panel** to move it. The full panel and the small panel each have their own saved spot, and clicking Hide or Show jumps the panel to that view's spot.
 - **Hide button at the small panel's spot:** while the full panel is open, the small panel's button stays where it was and reads **Hide**. You can collapse the panel from there or from the full panel's own Hide. Shift + drag that button to move the small panel's spot.
-- The full panel has a faint grey background so its text is easy to read. The small panel uses a lighter, see-through black.
+- The full panel has a faint grey background so its text is easy to read. The small panel uses a lighter, see-through black. With a theme picked, both use the theme's colors.
+- **Gil session:** under Total gil, the gil gained (or lost) this session and gil per hour, like XIUI. Settings > Bags & reminders turns it on or off, keeps it across reloads or not, and resets it (`/imgil reset`).
+- **Bag column:** to the right of the panel, how full each bag you pick is, colored by how full it is (warning and danger percentages and colors are set in Settings > Bags & reminders). Click a bag to sort it (the same request as the game's own Sort; `/bagsort` sorts the ticked bags). Sorting after every zone is an option, off by default.
+- **Reminder dots:** each item row has a dot on the right. Click it to turn on a reminder: when you have none of that item outside town, a popup says so, with buttons to hide it until you zone, until the addon reloads, or for good. Warp counts Instant Warp, a Warp Cudgel, or Black Mage (main or sub) level 17+ with the Warp spell.
 
 
-### Gil panel items
+### Items window panel settings
 
-Open the **Settings** tab and pick **Gil panel items** (or type `/info item options`, which opens it directly) to turn the gil panel on or off and choose what shows under Gil and Total gil:
+Open the **Settings** tab and pick **Items window panel** (or type `/info item options`, which opens it directly) to turn the gil panel on or off and choose what shows under Gil and Total gil:
 
 - turn each item row on or off, and hide it when you have none;
 - pick the main jobs it shows for (none picked = every job), and the sub jobs that can actually use it (Shihei and Shinobi-Tabi: NIN). Those sub jobs count only with **Also show rows my sub job can use** on;
@@ -93,7 +104,12 @@ The bottom bar shows your job, EXP, EXP/hr and TNL. While an EXP boost buff is o
 | `/find [text]` | Opens the window on the Items tab and searches for the text you typed |
 | `/info gil` | Shows or hides the gil panel |
 | `/info gil pos <x> <y>` | Moves whichever gil panel view is showing |
-| `/info item options` | Opens Settings > Gil panel items (which rows the gil panel shows, colors, sizes) |
+| `/info item options` | Opens Settings > Items window panel (which rows the panel shows, colors, sizes) |
+| `/imgil reset` | Starts a new gil session on the panel |
+| `/bagsort` | Sorts the bags ticked in Settings > Bags & reminders |
+| `/readycheck` (or `/rc`) | Sends your first saved ready check |
+| `/clock` | Shows or hides the Vana'diel clock |
+| `/lookup <name>` | Opens the Lookup tab and searches items for the name |
 | `/info aggro` | Lists monsters within 25 yalms and why each one does or doesn't trigger the aggro tint |
 | `/info clamming <value>` | Sets your clamming skill by hand (it is also picked up from skill-up messages) |
 | `/info bar` | Shows or hides the bottom bar |
@@ -159,7 +175,13 @@ The LFP (looking for party) tab helps you advertise for a party:
 
 To keep a setup, type a name and click **Save set**. Saved sets are kept per character, and each one in the list has **Send** (sends that set's message once, to its channels), **Load** and **Delete** buttons.
 
-## Gil History tab
+## History tab
+
+Pick **Gil**, **EXP** or **Items** in the History dropdown.
+
+**Items** saves a row every time the total count of an item on this character goes up or down (moving it between your own bags doesn't count): when, which item, how many, and the likely source and who, worked out like the Gil history. Items that came or went with a gil change (a shop purchase, a trade, an NPC reward) are also listed in that gil row's **Items** column.
+
+### Gil
 
 Each time this character's gil goes up or down, a row is saved with the date and time, the amount (green when received, red when sent), the new balance, the source, and who it was from or to when known:
 
@@ -177,28 +199,42 @@ Each time this character's gil goes up or down, a row is saved with the date and
 
 Dropdowns filter by character (or all), direction (received or sent), source, from/to name and date (today, yesterday, last 7 or 30 days, or a month), plus a text search. Received, sent and net totals for the filtered rows show above the table, and every column header sorts. Only changes made while the addon is running are recorded, starting now. Up to 3,000 rows are kept per character.
 
-## Exp History tab
+### EXP
 
 Each EXP or limit point gain in chat ("You gain 120 experience points", including EXP chains) is saved with the date, time, amount, chain number, what it came from (the monster defeated just before, or a training regime) and your job and level at the time. EXP lost on death and level ups and downs are saved too. Dropdowns filter by character, type, source monster, job and date, plus a text search. Totals for the filtered rows show above the table, and every column header sorts. Only gains made while the addon is running are recorded, starting now. Up to 5,000 rows are kept per character.
 
-## Abilities tab
+## Lookup tab
 
-Search for any job ability, spell, song, ninjutsu, job trait, blood pact, pet command, wyvern ability or weapon skill by name. Use the **Job** dropdown to list everything one job gets (the **My job** button picks your current main job), and the **Type** dropdown to narrow to one kind (for example SMN + Blood Pact: Rage). **Only what I have now** hides anything above your current level in that job. Each row shows the job and the level it unlocks at. Weapon skills show the skill level they need instead. Click a row to see its details below the list: every job that gets it and at what level, plus the description, MP, cast and recast times, element, skillchain and Horizon changes, where the wiki has them. The data comes from the HorizonXI wiki (CC BY-SA 4.0) and is bundled in `skills_data.lua`.
+**Items:** type part of any item's name to list matching items from the game's own data (optionally only items you own, only equipment, or only gear your job can use). Click one to see its description, level, slot, jobs (your current job in green), damage and delay, stack size, Rare / Ex, how many you own and in which bags, and how many your other characters have.
+
+**Abilities and spells:** search for any job ability, spell, song, ninjutsu, job trait, blood pact, pet command, wyvern ability or weapon skill by name. Use the **Job** dropdown to list everything one job gets (the **My job** button picks your current main job), and the **Type** dropdown to narrow to one kind (for example SMN + Blood Pact: Rage). **Only what I have now** hides anything above your current level in that job. Each row shows the job and the level it unlocks at. Weapon skills show the skill level they need instead. Click a row to see its details below the list: every job that gets it and at what level, plus the description, MP, cast and recast times, element, skillchain and Horizon changes, where the wiki has them. The data comes from the HorizonXI wiki (CC BY-SA 4.0) and is bundled in `skills_data.lua`.
 
 ## Settings tab
 
-The Settings tab has two pages.
+The Settings tab has these pages: Tabs and checks, Items window panel, Bags & reminders, Clock, Controller & mouse, TrueFPS and Credits.
 
 **Tabs and checks**
 
 **Window:** **Always on top** keeps the Character Info window, its Show / Hide button and the walkthrough and key item windows in front of other addon windows (XIUI and others). Other windows still come forward while you click or drag them.
 XIUI (and similar overlays) draws on a layer that is always above every window, so the only way to keep it from covering the Character Info window is to hide it. With Always on top on, **Hide XIUI and other overlays while the window is open** (on by default) hides Ashita's on-screen text and overlays, which XIUI follows, while the window is showing, and brings them back as soon as you hide it.
 
-**Tabs:** untick a tab to hide it. Hiding Items, Gil History, Exp History or Metrics also stops that tab's background work (saving bag contents, recording gil or EXP, or the damage parser).
+**Tabs:** untick a tab to hide it, and use **Up** / **Down** to change the tab order (**Default tab order** puts it back). Hiding Items, History or Metrics also stops that tab's background work (saving bag contents, recording gil, EXP and items, or the damage parser).
+
+**Auto /checkparam every 60 seconds** (a background check) refreshes the Status details while the window is showing. It never runs while zoning or for 20 seconds after, and its lines are kept out of chat.
 
 **Background checks:** untick to stop one from running: the aggro tint, the gil panel, the bottom bar, EXP boost tracking, currency capture, conquest capture, key item capture, quest and mission log capture (this is also how the addon tells if your subjob is unlocked), fame and clamming from chat, and the controller shortcut (on an Xbox controller, press **B three times quickly** to hide the Character Info window and **X three times quickly** to show it; the presses still reach the game), and the keyboard shortcut (press **Esc three times quickly** to hide the window; Esc still reaches the game). Hover a check to see what it does. Choices are saved in `window_settings.lua`.
 
-**Gil panel items** is the gil panel's on/off switch plus its item rows, colors and sizes (see [Gil panel items](#gil-panel-items)).
+**Items window panel** is the panel's on/off switch plus its item rows, colors and sizes (see [Items window panel settings](#items-window-panel-settings)).
+
+**Bags & reminders:** the bag column, gil session, item reminders and bag sorting (see [Items window panel](#items-window-panel)).
+
+**Clock:** a Vana'diel clock window that shows the time, day (in its element color), moon phase and a compass (which way you face), even at character select. Size, background and which parts show are set here. `/clock` toggles it.
+
+**Controller & mouse:** **Draw a mouse pointer over addon windows** stops the pointer from disappearing over addon windows. **Controller mouse:** on an Xbox controller, click the right stick while the Character Info window is showing: the left stick or D-pad moves the pointer, A clicks, X right-clicks, the right stick scrolls, LB / RB switch tabs, and B (or the right stick again) goes back to the game. Those buttons don't reach the game while it is on.
+
+**TrueFPS:** [TrueFPS](https://github.com/SQLCommit/TrueFPS) by SQLCommit is its own Ashita plugin for high frame rates, faster cutscenes and cutscene freeze recovery. This page shows whether it is installed, loads or unloads it, opens its settings, sets its frame limit, cutscene speed, smooth mode and FPS counter, and can load it whenever InfoManager loads.
+
+**Credits:** see [Credits](#credits).
 
 ## Saved files
 
@@ -214,8 +250,14 @@ These files are saved in `config\addons\infomanager\`:
 | `tally_settings.lua` | Gil panel spots (full and small), and whether it's collapsed |
 | `bar_settings.lua` | Bottom bar position, size and visibility |
 | `lfp_settings.lua` | Saved LFP tab sets, per character |
-| `gil_history.lua` | Gil History tab rows, per character |
-| `exp_history.lua` | Exp History tab rows, per character |
+| `gil_history.lua` | Gil history rows, per character |
+| `exp_history.lua` | EXP history rows, per character |
+| `item_history.lua` | Item history rows, per character |
+| `panel_extras.lua` | Bag column, gil session, item reminders and bag sort settings |
+| `social.lua` | Friends list, blacklist and saved ready checks |
+| `trials.lua`, `haap.lua` | Trials points and HAAP points, per character |
+| `clock_settings.lua` | Clock window settings and Highwind kill times |
+| `misc_settings.lua` | Mouse pointer, controller mouse and TrueFPS settings |
 | `log_names.lua` (optional) | Quest and mission names |
 
 Metrics settings are stored in Ashita's per-character settings folders under `config\addons\infomanager\`.
@@ -223,4 +265,14 @@ Metrics settings are stored in Ashita's per-character settings folders under `co
 ## Requirements
 
 - Ashita v4 (HorizonXI)
-- Nothing else. InfoManager doesn't need any other addon: the storage slip list (`slips.lua`), the EXP camp list (`exp_camps.lua`), the aggro monster list (`aggro_mobs.lua`), the quest and mission walkthroughs (`log_guides.lua`) and the Metrics code (`metrics\`) ship in its own folder. Keep the whole `addons\infomanager\` folder together.
+- Nothing else. InfoManager doesn't need any other addon (TrueFPS and eventtracker are optional): the storage slip list (`slips.lua`), the EXP camp list (`exp_camps.lua`), the aggro monster list (`aggro_mobs.lua`), the quest and mission walkthroughs (`log_guides.lua`) and the Metrics code (`metrics\`) ship in its own folder. Keep the whole `addons\infomanager\` folder together.
+
+## Credits
+
+- **Metrics** by Metra of HorizonXI (BSD license) runs inside the Metrics tab. Its license is in `metrics\LICENSE.txt`.
+- **XIUI** by Team XIUI ([github.com/tirem/XIUI](https://github.com/tirem/XIUI)): the ready check works with XIUI's, and the gil session tracking and bag fullness colors follow how XIUI does them.
+- **Find**, the Ashita find addon: the Items tab and `/find` work the same way and use its storage slip list.
+- **TrueFPS** by SQLCommit (MIT license, [github.com/SQLCommit/TrueFPS](https://github.com/SQLCommit/TrueFPS)): a separate plugin with its own Settings page here.
+- **HorizonXI wiki** ([horizonffxi.wiki](https://horizonffxi.wiki), CC BY-SA 4.0): quests, missions, battlefields, HAAP, abilities, weapon skills, guides, airship times and the weather forecast.
+- **LandSandBoat** (GPL): weather patterns and guild hours.
+- **pyogenes.com**: Vana'diel time and moon phase formulas.
