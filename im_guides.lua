@@ -1,0 +1,137 @@
+-- InfoManager: Guides tab. Crafting, fishing / clamming and equipment guides from the HorizonXI
+-- wiki (guides_data.lua), readable in game. Items the guides name that you own (this character
+-- live, or any saved character) are marked in green with how many you have.
+return function(info, ctx)
+local imgui = require('imgui')
+local C = info.C
+local M = {}
+
+local G = { data = nil, group = 1, page = 1, search = { '' }, ownedOnly = { false }, live = {}, liveAt = -99 }
+local GOLD, GREEN = { 1.0, 0.85, 0.4, 1 }, { 0.45, 1.0, 0.45, 1 }
+
+-- One scan of this character's bags: { [itemId] = count }, refreshed every 5 seconds.
+local function Live()
+    if (os.clock() - G.liveAt < 5) then return G.live end
+    G.liveAt = os.clock()
+    local t = {}
+    pcall(function()
+        local inv = C.Mem():GetInventory()
+        for _, b in ipairs(C.BAGS) do
+            for j = 1, inv:GetContainerCountMax(b.id) or 0 do
+                local e = inv:GetContainerItem(b.id, j)
+                if (e ~= nil and e.Id ~= 0 and e.Id ~= 65535) then
+                    t[e.Id] = (t[e.Id] or 0) + ((e.Count ~= nil and e.Count > 0) and e.Count or 1)
+                end
+            end
+        end
+    end)
+    G.live = t
+    return t
+end
+
+-- "You 3, Alt 1" for an item name, or nil if nobody has it (or it isn't an item).
+local ownCache = {}
+local function Owned(name)
+    local it = C.ItemByName(name)
+    if (it == nil) then return nil end
+    local c = ownCache[it.Id]
+    if (c ~= nil and os.clock() - c.at < 5) then return c.text end
+    local parts = {}
+    local mine = Live()[it.Id] or 0
+    if (mine > 0) then parts[#parts + 1] = 'you ' .. mine end
+    local me = C.PlayerName()
+    for n, t in pairs(C.OwnedAll()) do
+        if (n ~= me and (t[it.Id] or 0) > 0) then parts[#parts + 1] = n .. ' ' .. t[it.Id] end
+    end
+    local text = (#parts > 0) and table.concat(parts, ', ') or nil
+    ownCache[it.Id] = { at = os.clock(), text = text }
+    return text
+end
+
+local function OwnedLine(l)
+    for _, n in ipairs(l[3] or {}) do if (Owned(n)) then return true end end
+    return false
+end
+
+local function DrawLine(l, i)
+    local kind, text = l[1], l[2]
+    if (kind == 'h') then
+        imgui.Spacing()
+        imgui.TextColored(GOLD, text)
+        imgui.Separator()
+    elseif (kind == 'h3') then
+        imgui.TextColored({ 0.6, 0.9, 1.0, 1 }, text)
+    elseif (kind == 'li') then
+        imgui.Bullet()
+        imgui.SameLine()
+        imgui.PushTextWrapPos(0); imgui.Text(text); imgui.PopTextWrapPos()
+    else
+        imgui.PushTextWrapPos(0); imgui.Text(text); imgui.PopTextWrapPos()
+    end
+    -- Items on this line that you own.
+    for _, n in ipairs(l[3] or {}) do
+        local o = Owned(n)
+        if (o) then
+            imgui.Indent(20)
+            imgui.TextColored(GREEN, 'Have ' .. n .. ': ' .. o)
+            imgui.Unindent(20)
+        end
+    end
+end
+
+local function Draw()
+    if (G.data == nil) then G.data = C.LoadData('guides_data.lua') or {} end
+    if (#G.data == 0) then imgui.Text('guides_data.lua was not found (it should be next to infomanager.lua).'); return end
+    local grp = G.data[G.group] or G.data[1]
+    imgui.Text('Kind:'); imgui.SameLine(90)
+    imgui.SetNextItemWidth(220)
+    if (imgui.BeginCombo('##gdgroup', grp.group)) then
+        for i, g in ipairs(G.data) do
+            if (imgui.Selectable(g.group .. '##gdg' .. i, i == G.group)) then G.group, G.page = i, 1 end
+        end
+        imgui.EndCombo()
+    end
+    grp = G.data[G.group] or G.data[1]
+    local page = grp.pages[G.page] or grp.pages[1]
+    imgui.Text('Guide:'); imgui.SameLine(90)
+    imgui.SetNextItemWidth(320)
+    if (imgui.BeginCombo('##gdpage', page and page.title or '')) then
+        for i, p in ipairs(grp.pages) do
+            if (imgui.Selectable(p.title .. '##gdp' .. i, i == G.page)) then G.page = i end
+        end
+        imgui.EndCombo()
+    end
+    imgui.Text('Search:'); imgui.SameLine(90)
+    imgui.SetNextItemWidth(220)
+    imgui.InputText('##gdsearch', G.search, 64)
+    imgui.SameLine()
+    imgui.Checkbox('Only lines with items I have##gdown', G.ownedOnly)
+    imgui.Separator()
+    if (page == nil) then return end
+    local q = G.search[1]:lower()
+    if (info.BeginChild('##gdbody', { 0, -22 }, false)) then
+        local heading = nil
+        for i, l in ipairs(page.lines) do
+            if (l[1] == 'h') then heading = l end
+            local show = true
+            if (q ~= '' and not l[2]:lower():find(q, 1, true)) then show = false end
+            if (show and G.ownedOnly[1] and not OwnedLine(l)) then show = false end
+            if (q == '' and not G.ownedOnly[1]) then show = true end
+            if (show) then
+                -- When filtering, show the section heading above the first match in it.
+                if ((q ~= '' or G.ownedOnly[1]) and heading ~= nil and heading ~= l and not heading.shown) then
+                    DrawLine(heading, i)
+                end
+                if (heading) then heading.shown = (q ~= '' or G.ownedOnly[1]) end
+                DrawLine(l, i)
+            end
+        end
+        for _, l in ipairs(page.lines) do l.shown = nil end
+    end
+    imgui.EndChild()
+    imgui.TextDisabled('From the HorizonXI wiki (CC BY-SA 4.0): ' .. page.title)
+end
+
+M.tabs = { { name = 'Guides', draw = Draw } }
+return M
+end

@@ -1,0 +1,252 @@
+-- InfoManager: Skillchains tab. A skillchain calculator (like hxisc.com) using HorizonXI's weapon
+-- skills and their skillchain properties (sc_data.lua, from the HorizonXI wiki).
+--  * "After a weapon skill": pick the opener, see every weapon skill that closes a skillchain off
+--    it, the skillchain made and its level, and what could continue it.
+--  * "Make a skillchain": pick a skillchain (Light, Fusion, ...) and see every opener / closer pair.
+-- Filters: weapon type for each side, and only weapon skills this character knows.
+return function(info, ctx)
+local imgui = require('imgui')
+local C = info.C
+local M = {}
+
+-- { result, opener property, closer property }
+local COMBOS = {
+    { 'Light', 'Light', 'Light' }, { 'Light', 'Fragmentation', 'Fusion' }, { 'Light', 'Fusion', 'Fragmentation' },
+    { 'Darkness', 'Darkness', 'Darkness' }, { 'Darkness', 'Distortion', 'Gravitation' }, { 'Darkness', 'Gravitation', 'Distortion' },
+    { 'Fusion', 'Liquefaction', 'Impaction' }, { 'Fusion', 'Distortion', 'Fusion' },
+    { 'Gravitation', 'Detonation', 'Compression' }, { 'Gravitation', 'Fusion', 'Gravitation' },
+    { 'Distortion', 'Transfixion', 'Scission' }, { 'Distortion', 'Fragmentation', 'Distortion' },
+    { 'Fragmentation', 'Induration', 'Reverberation' }, { 'Fragmentation', 'Gravitation', 'Fragmentation' },
+    { 'Liquefaction', 'Impaction', 'Liquefaction' }, { 'Liquefaction', 'Scission', 'Liquefaction' },
+    { 'Scission', 'Liquefaction', 'Scission' }, { 'Scission', 'Detonation', 'Scission' },
+    { 'Reverberation', 'Scission', 'Reverberation' }, { 'Reverberation', 'Transfixion', 'Reverberation' },
+    { 'Detonation', 'Scission', 'Detonation' }, { 'Detonation', 'Impaction', 'Detonation' }, { 'Detonation', 'Compression', 'Detonation' },
+    { 'Induration', 'Reverberation', 'Induration' },
+    { 'Impaction', 'Reverberation', 'Impaction' }, { 'Impaction', 'Induration', 'Impaction' },
+    { 'Transfixion', 'Compression', 'Transfixion' },
+    { 'Compression', 'Transfixion', 'Compression' }, { 'Compression', 'Induration', 'Compression' },
+}
+local LEVEL = { Light = 3, Darkness = 3, Fusion = 2, Fragmentation = 2, Gravitation = 2, Distortion = 2 }
+local RESULTS = { 'Light', 'Darkness', 'Fusion', 'Fragmentation', 'Gravitation', 'Distortion', 'Liquefaction', 'Scission',
+    'Reverberation', 'Detonation', 'Induration', 'Impaction', 'Transfixion', 'Compression' }
+local ELEM = { Light = 'Fire Wind Thunder Light', Darkness = 'Earth Water Ice Dark', Fusion = 'Fire Light', Fragmentation = 'Wind Thunder',
+    Gravitation = 'Earth Dark', Distortion = 'Water Ice', Liquefaction = 'Fire', Scission = 'Earth', Reverberation = 'Water',
+    Detonation = 'Wind', Induration = 'Ice', Impaction = 'Thunder', Transfixion = 'Light', Compression = 'Dark' }
+local SKILL_ID = { ['Hand-to-Hand'] = 1, Dagger = 2, Sword = 3, ['Great Sword'] = 4, Axe = 5, ['Great Axe'] = 6, Scythe = 7,
+    Polearm = 8, Katana = 9, ['Great Katana'] = 10, Club = 11, Staff = 12, Archery = 25, Marksmanship = 26 }
+
+local WS, TYPES = nil, nil
+local UI = { mode = 1, opener = nil, result = 'Light', tOpen = nil, tClose = nil, known = { false }, search = { '' } }
+
+local function Cap(s) return (s:gsub('^%l', string.upper)) end
+local function Load()
+    WS = C.LoadData('sc_data.lua') or {}
+    local set = {}
+    for _, w in ipairs(WS) do
+        for i, p in ipairs(w.p) do w.p[i] = Cap(p) end
+        set[w.t] = true
+    end
+    TYPES = {}
+    for t in pairs(set) do TYPES[#TYPES + 1] = t end
+    table.sort(TYPES)
+end
+
+-- Skillchain made by an opener with props `a` followed by a closer with props `b` (first match
+-- in the opener's property order, as the game checks them), or nil.
+local function Chain(a, b)
+    for _, pa in ipairs(a) do
+        for _, pb in ipairs(b) do
+            for _, c in ipairs(COMBOS) do
+                if (c[2] == pa and c[3] == pb) then return c[1] end
+            end
+        end
+    end
+    return nil
+end
+
+-- Does this character know the weapon skill? true / false, or nil if it can't be told.
+local knownCache, knownAt = {}, 0
+local function Known(w)
+    if (os.clock() - knownAt > 10) then knownCache, knownAt = {}, os.clock() end
+    local k = knownCache[w.n]
+    if (k ~= nil) then return k or nil end
+    local ok, v = pcall(function()
+        local a = C.Res():GetAbilityByName(w.n, 0)
+        if (a == nil) then return nil end
+        return C.Mem():GetPlayer():HasAbility(a.Id)
+    end)
+    if (ok and v ~= nil) then knownCache[w.n] = (v == true) else knownCache[w.n] = false end
+    return knownCache[w.n] or nil
+end
+
+local function Pass(w, t)
+    if (t ~= nil and w.t ~= t) then return false end
+    if (UI.known[1] and Known(w) ~= true) then return false end
+    return true
+end
+
+local function Props(p) return table.concat(p, ', ') end
+local function LevelText(r) return 'Lv.' .. (LEVEL[r] or 1) end
+local function ResultColor(r)
+    local l = LEVEL[r] or 1
+    if (l >= 3) then return { 1.0, 0.85, 0.4, 1 } elseif (l == 2) then return { 0.55, 0.85, 1.0, 1 } end
+    return { 0.85, 0.85, 0.85, 1 }
+end
+
+local function TypeCombo(id, cur, label)
+    imgui.Text(label); imgui.SameLine(130)
+    imgui.SetNextItemWidth(170)
+    local pick = cur
+    if (imgui.BeginCombo(id, cur or 'Any weapon')) then
+        if (imgui.Selectable('Any weapon##' .. id, cur == nil)) then pick = nil end
+        for _, t in ipairs(TYPES) do
+            if (imgui.Selectable(t .. '##' .. id .. t, cur == t)) then pick = t end
+        end
+        imgui.EndCombo()
+    end
+    return pick
+end
+
+local function DrawAfter()
+    UI.tOpen = TypeCombo('##scto', UI.tOpen, 'Opener weapon:')
+    UI.tClose = TypeCombo('##sctc', UI.tClose, 'Closer weapon:')
+    imgui.Text('Search:'); imgui.SameLine(130)
+    imgui.SetNextItemWidth(170)
+    imgui.InputText('##scsearch', UI.search, 48)
+    local q = UI.search[1]:lower()
+    local avail = imgui.GetContentRegionAvail()
+    local aw = (type(avail) == 'table') and (avail.x or avail[1]) or avail or 600
+    if (info.BeginChild('##scopen', { math.floor(aw * 0.33), -4 }, true)) then
+        for i, w in ipairs(WS) do
+            if (Pass(w, UI.tOpen) and (q == '' or w.n:lower():find(q, 1, true))) then
+                if (imgui.Selectable(w.n .. '##sco' .. i, UI.opener == w)) then UI.opener = w end
+                C.Tip(w.t .. ' ' .. (w.l ~= '' and w.l or '?') .. '\n' .. Props(w.p))
+            end
+        end
+    end
+    imgui.EndChild()
+    imgui.SameLine()
+    if (info.BeginChild('##scclose', { 0, -4 }, true)) then
+        local o = UI.opener
+        if (o == nil) then
+            imgui.TextDisabled('Pick the opening weapon skill on the left.')
+        else
+            imgui.TextColored({ 1.0, 0.85, 0.4, 1 }, o.n)
+            imgui.SameLine(); imgui.TextDisabled('(' .. o.t .. ': ' .. Props(o.p) .. ')')
+            local rows = {}
+            for _, w in ipairs(WS) do
+                if (Pass(w, UI.tClose)) then
+                    local r = Chain(o.p, w.p)
+                    if (r) then rows[#rows + 1] = { w = w, r = r } end
+                end
+            end
+            table.sort(rows, function(a, b)
+                local la, lb = LEVEL[a.r] or 1, LEVEL[b.r] or 1
+                if (la ~= lb) then return la > lb end
+                if (a.r ~= b.r) then return a.r < b.r end
+                return a.w.n < b.w.n
+            end)
+            imgui.Text(#rows .. ' closers')
+            if (imgui.BeginTable('##scrows', 4, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_ScrollY), { 0, -4 })) then
+                imgui.TableSetupScrollFreeze(0, 1)
+                imgui.TableSetupColumn('Closer'); imgui.TableSetupColumn('Weapon'); imgui.TableSetupColumn('Skillchain'); imgui.TableSetupColumn('Continue with')
+                imgui.TableHeadersRow()
+                local cont = {}
+                for i, x in ipairs(rows) do
+                    imgui.TableNextRow()
+                    imgui.TableNextColumn()
+                    if (Known(x.w) == true) then C.Green(x.w.n) else imgui.Text(x.w.n) end
+                    imgui.TableNextColumn(); imgui.Text(x.w.t)
+                    imgui.TableNextColumn(); imgui.TextColored(ResultColor(x.r), x.r .. ' ' .. LevelText(x.r))
+                    C.Tip('Magic burst elements: ' .. (ELEM[x.r] or '?'))
+                    imgui.TableNextColumn()
+                    -- Third step: what chains off the skillchain just made.
+                    local cc = cont[x.r]
+                    if (cc == nil) then
+                        cc = { n = 0 }
+                        for _, w3 in ipairs(WS) do
+                            if (Pass(w3, UI.tClose)) then
+                                local r3 = Chain({ x.r }, w3.p)
+                                if (r3) then
+                                    cc.n = cc.n + 1
+                                    if (cc.best == nil or (LEVEL[r3] or 1) > (LEVEL[cc.best.r] or 1)) then cc.best = { w = w3, r = r3 } end
+                                end
+                            end
+                        end
+                        cont[x.r] = cc
+                    end
+                    local n, best = cc.n, cc.best
+                    if (best) then
+                        imgui.Text(best.w.n .. ' > ' .. best.r)
+                        C.Tip(n .. ' weapon skills continue this chain. Best: ' .. best.w.n .. ' makes ' .. best.r .. ' ' .. LevelText(best.r))
+                    else
+                        imgui.TextDisabled('-')
+                    end
+                end
+                imgui.EndTable()
+            end
+        end
+    end
+    imgui.EndChild()
+end
+
+local function DrawMake()
+    imgui.Text('Skillchain:'); imgui.SameLine(130)
+    imgui.SetNextItemWidth(170)
+    if (imgui.BeginCombo('##scres', UI.result .. ' ' .. LevelText(UI.result))) then
+        for _, r in ipairs(RESULTS) do
+            if (imgui.Selectable(r .. ' ' .. LevelText(r) .. '##scr' .. r, UI.result == r)) then UI.result = r end
+        end
+        imgui.EndCombo()
+    end
+    imgui.SameLine(); imgui.TextDisabled('bursts: ' .. (ELEM[UI.result] or ''))
+    UI.tOpen = TypeCombo('##scto2', UI.tOpen, 'Opener weapon:')
+    UI.tClose = TypeCombo('##sctc2', UI.tClose, 'Closer weapon:')
+    -- Worked out again only when a choice changes (it is a lot of pairs).
+    local key = table.concat({ UI.result, UI.tOpen or '', UI.tClose or '', tostring(UI.known[1]), tostring(math.floor(os.clock() / 10)) }, '|')
+    if (UI.makeKey ~= key) then
+        UI.makeKey = key
+        local rows = {}
+        for _, a in ipairs(WS) do
+            if (Pass(a, UI.tOpen)) then
+                for _, b in ipairs(WS) do
+                    if (Pass(b, UI.tClose) and Chain(a.p, b.p) == UI.result) then rows[#rows + 1] = { a = a, b = b } end
+                end
+            end
+            if (#rows > 1500) then break end
+        end
+        UI.makeRows = rows
+    end
+    local rows = UI.makeRows
+    imgui.Text(#rows .. ' pairs' .. (#rows > 1500 and ' (pick weapons to narrow it down)' or ''))
+    if (imgui.BeginTable('##scmake', 4, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_ScrollY), { 0, -4 })) then
+        imgui.TableSetupScrollFreeze(0, 1)
+        imgui.TableSetupColumn('Opener'); imgui.TableSetupColumn('Weapon'); imgui.TableSetupColumn('Closer'); imgui.TableSetupColumn('Weapon')
+        imgui.TableHeadersRow()
+        for _, x in ipairs(rows) do
+            imgui.TableNextRow()
+            imgui.TableNextColumn(); if (Known(x.a) == true) then C.Green(x.a.n) else imgui.Text(x.a.n) end
+            imgui.TableNextColumn(); imgui.Text(x.a.t)
+            imgui.TableNextColumn(); if (Known(x.b) == true) then C.Green(x.b.n) else imgui.Text(x.b.n) end
+            imgui.TableNextColumn(); imgui.Text(x.b.t)
+        end
+        imgui.EndTable()
+    end
+end
+
+local function Draw()
+    if (WS == nil) then Load() end
+    if (#WS == 0) then imgui.Text('sc_data.lua was not found (it should be next to infomanager.lua).'); return end
+    if (imgui.RadioButton('After a weapon skill##scm1', UI.mode == 1)) then UI.mode = 1 end
+    imgui.SameLine()
+    if (imgui.RadioButton('Make a skillchain##scm2', UI.mode == 2)) then UI.mode = 2 end
+    imgui.SameLine()
+    imgui.Checkbox('Only weapon skills I know##sck', UI.known)
+    C.Tip('Weapon skills this character has learned are shown in green.')
+    imgui.Separator()
+    if (UI.mode == 1) then DrawAfter() else DrawMake() end
+end
+
+M.tabs = { { name = 'Skillchains', draw = Draw } }
+return M
+end
