@@ -379,9 +379,13 @@ end
 
 local function BeginCapture(sendCommand, hideLines)
     if (os.clock() < captureUntil) then return end -- already capturing
+    -- Not while zoning or for 20 seconds after zoning in: the game refuses it then or prints it late.
+    if (sendCommand and (info.cpZoning or os.clock() - (info.cpZoneAt or -999) < 20)) then return end
     captureLines = {}
     captureHide = (hideLines == true)
     captureUntil = os.clock() + 2
+    -- Lines that come in late are still hidden for a few more seconds.
+    info.cpHideUntil = captureHide and (os.clock() + 7) or 0
     info.captureSent = (sendCommand == true) -- true when this addon sent the /checkparam itself
     info.FinishCheckparam:once(2.2)
     if (sendCommand) then
@@ -390,7 +394,15 @@ local function BeginCapture(sendCommand, hideLines)
 end
 
 local function OnCheckparamText(e)
-    if (os.clock() >= captureUntil) then return end
+    if (os.clock() >= captureUntil) then
+        -- After a hidden capture closes, keep hiding stragglers (stat lines and the name header).
+        if (os.clock() < (info.cpHideUntil or 0) and not ChatModes[(e.mode or 0) % 256]) then
+            local l = CleanLine(tostring(e.message or '')):gsub('%.$', '')
+            local nm = AshitaCore:GetMemoryManager():GetParty():GetMemberName(0)
+            if (l:match('^[%a%s\']+:%s*%-?%d') or (nm ~= nil and l:lower() == (nm .. ':'):lower())) then e.blocked = true end
+        end
+        return
+    end
     if (ChatModes[(e.mode or 0) % 256]) then return end
     local line = CleanLine(tostring(e.message or ''))
     line = line:gsub('%.$', '') -- the game ends these lines with a period
@@ -538,16 +550,21 @@ local function MatchFame(lower)
     return nil
 end
 
-function info.SaveFame(region, level)
+-- src: 'npc' (fame NPC wording, exact), 'achievement' (an "Achieve a fame level of N" line, a
+-- minimum: only raises the level), 'manual' (typed on the Rank tab). Detection replaces a typed level.
+function info.SaveFame(region, level, src)
     CheckCharacter()
-    if (fameSeen[region] == level) then return end
+    src = src or 'npc'
+    if (src == 'npc' and fameSeen[region] == level) then return end
     local name = AshitaCore:GetMemoryManager():GetParty():GetMemberName(0)
     if (name == nil or name == '') then return end
 
     LoadInfo()
     local d = infoData[name] or { jobs = {}, combat = {}, magic = {}, crafts = {}, updated = os.time() }
     d.fame = d.fame or {}
-    d.fame[region] = { level = level, updated = os.time() }
+    local cur = d.fame[region]
+    if (src == 'achievement' and cur ~= nil and cur.src ~= 'manual' and (cur.level or 0) >= level) then return end
+    d.fame[region] = { level = level, updated = os.time(), src = src }
     infoData[name] = d
     infoSelected = infoSelected or name
     SaveInfo()
@@ -583,6 +600,20 @@ local function OnFameText(e)
     local region, level = MatchFame(line:lower())
     if (region ~= nil) then
         pcall(info.SaveFame, region, level)
+        return
+    end
+    -- HorizonXI achievement: "Achievement Unlocked: Achieve a fame level of 9 with the Tenshodo."
+    local lv, who = line:lower():match('achieve a fame level of (%d+) with (.-)%.?%s*$')
+    if (lv ~= nil) then
+        who = who:gsub('^the ', '')
+        local map = { { 'tenshodo', 'norg' }, { 'norg', 'norg' }, { 'san d', 'sandoria' }, { 'bastok', 'bastok' },
+            { 'windurst', 'windurst' }, { 'jeuno', 'jeuno' }, { 'mhaura', 'windurst' }, { 'kazham', 'windurst' } }
+        for _, m in ipairs(map) do
+            if (who:find(m[1], 1, true)) then
+                pcall(info.SaveFame, m[2], tonumber(lv), 'achievement')
+                return
+            end
+        end
     end
 end
 -- ===== end reputation capture =====
@@ -1607,7 +1638,11 @@ local function DrawStatus(d)
         end
     end
 
-    if (imgui.BeginTable('statuslayout', (#params > 0) and 2 or 1)) then
+    -- Hit rates column (im_combat.lua) on the logged-in character's page.
+    local nmNow = AshitaCore:GetMemoryManager():GetParty():GetMemberName(0)
+    local combatCol = (info.DrawCombatCol ~= nil and nmNow ~= nil and infoData[nmNow] == d)
+    local nCols = 1 + ((#params > 0) and 1 or 0) + (combatCol and 1 or 0)
+    if (imgui.BeginTable('statuslayout', nCols)) then
     imgui.TableNextRow()
     imgui.TableSetColumnIndex(0)
     if (imgui.BeginTable('status', 2, ImGuiTableFlags_RowBg)) then
@@ -1639,6 +1674,11 @@ local function DrawStatus(d)
             end
             imgui.EndTable()
         end
+    end
+    if (combatCol) then
+        imgui.TableSetColumnIndex(nCols - 1)
+        local okC, errC = pcall(info.DrawCombatCol)
+        if (not okC) then imgui.TextDisabled(tostring(errC)) end
     end
     imgui.EndTable()
     end
@@ -1895,13 +1935,35 @@ local function DrawRank(d)
     imgui.Text('Reputation')
     imgui.Separator()
     local fame = d.fame or {}
-    if (imgui.BeginTable('fame', 2, ImGuiTableFlags_RowBg)) then
+    -- Type a level you already know; talking to the fame NPC or a fame achievement line replaces it.
+    if (imgui.BeginTable('fame', 3, ImGuiTableFlags_RowBg)) then
+        imgui.TableSetupColumn('Area')
+        imgui.TableSetupColumn('Level', ImGuiTableColumnFlags_WidthFixed, 110)
+        imgui.TableSetupColumn('From')
         for _, key in ipairs(FameOrder) do
             local f = fame[key]
-            StatRow(FameRegions[key], f and ('Level ' .. tostring(f.level)) or '-')
+            imgui.TableNextRow()
+            imgui.TableNextColumn(); imgui.Text(FameRegions[key])
+            imgui.TableNextColumn()
+            imgui.SetNextItemWidth(95)
+            local v = { (f and f.level) or 0 }
+            if (imgui.InputInt('##fame' .. key, v)) then
+                local lvl = math.max(0, math.min(9, v[1]))
+                d.fame = d.fame or {}
+                d.fame[key] = (lvl > 0) and { level = lvl, updated = os.time(), src = 'manual' } or nil
+                fame = d.fame
+                fameSeen[key] = nil
+                SaveInfo()
+            end
+            imgui.TableNextColumn()
+            if (f ~= nil) then
+                local from = (f.src == 'manual') and 'typed in' or ((f.src == 'achievement') and 'achievement (at least)' or 'fame NPC')
+                imgui.TextDisabled(from .. (f.updated and ('  ' .. os.date('%Y-%m-%d', f.updated)) or ''))
+            end
         end
         imgui.EndTable()
     end
+    imgui.TextDisabled('Type a level you know (0 = unknown). The fame NPC or a fame achievement in chat updates it.')
     if (next(fame) == nil) then
         imgui.TextDisabled('Talk to each city\'s reputation NPC to record it:')
         imgui.TextDisabled('Namonutice, Flaco, Zabirego-Hajigo, Mendi, Vaultimand')
@@ -5059,6 +5121,7 @@ local CHECKS = {
     { 'keyitems', 'Key item capture', 'Saves your key items from the server' },
     { 'log', 'Quest and mission log capture', 'Saves your quest and mission log from the server (also used to tell if subjob is unlocked)' },
     { 'fame', 'Fame and clamming from chat', 'Reads fame and clamming skill-up lines in chat' },
+    { 'cpauto', 'Auto /checkparam every 60 seconds', 'While the Character Info window is showing, runs /checkparam <me> every minute (hidden from chat) to keep the details current. Never while zoning.' },
     { 'skillups', 'Skill-ups from chat', 'Reads your skill-up lines in chat for skill decimals (12.3) and crafting skill-ups per hour' },
     { 'eschide', 'Keyboard: Esc x3 hides the window', 'Press Esc three times quickly to hide the Character Info window (Esc still reaches the game)' },
     { 'padhide', 'Controller: B x3 hides, X x3 shows the window', 'On an Xbox controller, press B three times quickly to hide the Character Info window, or X three times quickly to show it (the presses still reach the game)' },
@@ -5800,7 +5863,7 @@ local function DrawInfoWindow()
     if (nowClock - lastAutoRefresh >= AUTO_REFRESH_SECONDS) then
         lastAutoRefresh = nowClock
         pcall(info.CollectInfo)
-        if (checkparam_on_info) then
+        if (checkparam_on_info and not info.windowHidden and info.settings.On('cpauto')) then
             pcall(BeginCapture, true, checkparam_hide_on_refresh)
         end
     end
@@ -7432,6 +7495,10 @@ ashita.events.register('packet_in', 'infomanager_metricspkt_cb', function(e) if 
 ashita.events.register('d3d_present', 'infomanager_itemsave_cb', function() if (info.settings.Tab('Items')) then Items.Tick() end end)
 ashita.events.register('unload', 'infomanager_unload_cb', Items.OnUnload)
 ashita.events.register('text_in', 'infomanager_checkparam_cb', OnCheckparamText)
+ashita.events.register('packet_in', 'infomanager_cpzone_cb', function(e)
+    if (e.id == 0x00B) then info.cpZoning = true
+    elseif (e.id == 0x00A) then info.cpZoning = false; info.cpZoneAt = os.clock() end
+end)
 ashita.events.register('text_in', 'infomanager_skills_cb', function(e) if (info.settings.On('skillups')) then pcall(info.skills.OnText, e) end end)
 ashita.events.register('text_in', 'infomanager_fame_cb', function(e) if (info.settings.On('fame')) then return OnFameText(e) end end)
 ashita.events.register('text_in', 'infomanager_exphist_text_cb', function(e) if (info.settings.Tab('History')) then pcall(info.exphist.OnText, e) end end)
