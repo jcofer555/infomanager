@@ -401,5 +401,128 @@ function C.FmtDuration(sec)
     return string.format('%dm %02ds', m, s)
 end
 
+-- ----- Alerts: screen flash and sound (used by Timers and Highwind) -----
+-- cfg = { flash = bool, flashLen = seconds per flash, flashCount = n, flashColor = {r,g,b,a},
+--         sound = bool, volume = 0-100, beeps = n }
+-- The sound is a short beep written as a .wav in the config folder (one per volume, so the
+-- volume is in the sound itself and the game's own volume isn't touched) and played by Windows.
+C.ALERT_DEF = { flash = true, flashLen = 0.4, flashCount = 3, flashColor = { 1.0, 0.85, 0.2, 0.45 }, sound = true, volume = 60, beeps = 2 }
+function C.AlertDefaults(cfg)
+    cfg = cfg or {}
+    for k, v in pairs(C.ALERT_DEF) do
+        if (cfg[k] == nil) then
+            if (type(v) == 'table') then cfg[k] = { v[1], v[2], v[3], v[4] } else cfg[k] = v end
+        end
+    end
+    return cfg
+end
+local alert = { flashes = {}, winmm = nil, tried = false, frame = -1 }
+local function Wav(volume, beeps)
+    local path = C.Path(string.format('alert_beep_%d_%d.wav', volume, beeps))
+    if (ashita.fs.exists(path)) then return path end
+    local rate, freq = 22050, 880
+    local amp = math.floor(32767 * 0.9 * volume / 100)
+    local parts = {}
+    local function Sample(v)
+        if (v < 0) then v = v + 65536 end
+        parts[#parts + 1] = string.char(v % 256, math.floor(v / 256))
+    end
+    for b = 1, beeps do
+        local n = math.floor(rate * 0.18)
+        for i = 0, n - 1 do
+            local env = math.min(1, i / 200, (n - i) / 200) -- soft edges, no clicks
+            Sample(math.floor(amp * env * math.sin(2 * math.pi * freq * i / rate)))
+        end
+        if (b < beeps) then for _ = 1, math.floor(rate * 0.12) do Sample(0) end end
+    end
+    local data = table.concat(parts)
+    local function U32(v) return string.char(v % 256, math.floor(v / 256) % 256, math.floor(v / 65536) % 256, math.floor(v / 16777216) % 256) end
+    local function U16(v) return string.char(v % 256, math.floor(v / 256) % 256) end
+    local hdr = 'RIFF' .. U32(36 + #data) .. 'WAVEfmt ' .. U32(16) .. U16(1) .. U16(1) .. U32(rate) .. U32(rate * 2) .. U16(2) .. U16(16) .. 'data' .. U32(#data)
+    pcall(ashita.fs.create_dir, ctx.dir)
+    local f = io.open(path, 'wb')
+    if (f == nil) then return nil end
+    f:write(hdr .. data)
+    f:close()
+    return path
+end
+function C.PlaySound(volume, beeps)
+    volume = math.max(0, math.min(100, math.floor(tonumber(volume) or 60)))
+    beeps = math.max(1, math.min(5, math.floor(tonumber(beeps) or 2)))
+    if (volume == 0) then return end
+    if (not alert.tried) then
+        alert.tried = true
+        pcall(function()
+            local ffi = require('ffi')
+            pcall(ffi.cdef, 'int PlaySoundA(const char* pszSound, void* hmod, uint32_t fdwSound);')
+            alert.winmm = ffi.load('winmm')
+        end)
+    end
+    if (alert.winmm == nil) then return end
+    local path = Wav(volume, beeps)
+    if (path ~= nil) then pcall(alert.winmm.PlaySoundA, path, nil, 0x00020003) end -- SND_FILENAME | SND_ASYNC | SND_NODEFAULT
+end
+function C.Alert(cfg)
+    cfg = C.AlertDefaults(cfg)
+    if (cfg.sound) then C.PlaySound(cfg.volume, cfg.beeps) end
+    if (cfg.flash and (tonumber(cfg.flashCount) or 0) > 0) then
+        alert.flashes[#alert.flashes + 1] = { start = os.clock(), len = math.max(0.05, tonumber(cfg.flashLen) or 0.4),
+            count = math.floor(tonumber(cfg.flashCount) or 3), color = cfg.flashColor }
+    end
+end
+-- Called every frame (by any module; only the first call each frame draws).
+function C.AlertPresent()
+    if (#alert.flashes == 0) then return end
+    local imgui = require('imgui')
+    local okF, frame = pcall(imgui.GetFrameCount)
+    if (okF and frame == alert.frame) then return end
+    alert.frame = frame
+    local io = imgui.GetIO()
+    local okD, dw, dh = pcall(function() local d = io.DisplaySize; return d.x or d[1], d.y or d[2] end)
+    if (not okD or dw == nil) then dw, dh = 4000, 3000 end
+    local now, keep = os.clock(), {}
+    for _, f in ipairs(alert.flashes) do
+        local t = now - f.start
+        if (t < f.len * 2 * f.count) then
+            keep[#keep + 1] = f
+            if ((t % (f.len * 2)) < f.len) then
+                local c = f.color or C.ALERT_DEF.flashColor
+                pcall(function() imgui.GetForegroundDrawList():AddRectFilled({ 0, 0 }, { dw, dh }, imgui.GetColorU32(c)) end)
+            end
+        end
+    end
+    alert.flashes = keep
+end
+-- Settings for one alert (id makes the labels unique). Returns true if something changed.
+function C.AlertSettings(cfg, id)
+    local imgui = require('imgui')
+    local changed = false
+    local v = { cfg.flash == true }
+    if (imgui.Checkbox('Flash the screen##af' .. id, v)) then cfg.flash = v[1]; changed = true end
+    if (cfg.flash) then
+        imgui.SameLine(); imgui.SetNextItemWidth(110)
+        local n = { math.floor(tonumber(cfg.flashCount) or 3) }
+        if (imgui.SliderInt('times##afc' .. id, n, 1, 10)) then cfg.flashCount = n[1]; changed = true end
+        imgui.SameLine(); imgui.SetNextItemWidth(130)
+        local l = { tonumber(cfg.flashLen) or 0.4 }
+        if (imgui.SliderFloat('seconds each##afl' .. id, l, 0.1, 3.0, '%.1f')) then cfg.flashLen = l[1]; changed = true end
+        imgui.SameLine()
+        if (imgui.ColorEdit4('Color##afcol' .. id, cfg.flashColor, ImGuiColorEditFlags_NoInputs or 32)) then changed = true end
+    end
+    v = { cfg.sound == true }
+    if (imgui.Checkbox('Play a sound##as' .. id, v)) then cfg.sound = v[1]; changed = true end
+    if (cfg.sound) then
+        imgui.SameLine(); imgui.SetNextItemWidth(130)
+        local vol = { math.floor(tonumber(cfg.volume) or 60) }
+        if (imgui.SliderInt('volume##asv' .. id, vol, 0, 100, '%d%%')) then cfg.volume = vol[1]; changed = true end
+        imgui.SameLine(); imgui.SetNextItemWidth(100)
+        local b = { math.floor(tonumber(cfg.beeps) or 2) }
+        if (imgui.SliderInt('beeps##asb' .. id, b, 1, 5)) then cfg.beeps = b[1]; changed = true end
+    end
+    imgui.SameLine()
+    if (imgui.SmallButton('Test##at' .. id)) then C.Alert(cfg) end
+    return changed
+end
+
 return { }
 end

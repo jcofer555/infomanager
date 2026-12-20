@@ -375,7 +375,34 @@ local function DrawClock()
     imgui.End()
     info.theme.Pop(th)
 end
-M.present = function() DrawClock(); if (M.CheckHighwindFile) then pcall(M.CheckHighwindFile) end end
+-- Flash / sound when an airship's Highwind can spawn again (4 hours after the recorded kill).
+S.hwAlert = C.AlertDefaults(S.hwAlert)
+if (S.hwAlert.on == nil) then S.hwAlert.on = true end
+S.hwAlerted = S.hwAlerted or {}
+local hwCheckAt = 0
+local function HighwindAlerts()
+    if (os.clock() - hwCheckAt < 1) then return end
+    hwCheckAt = os.clock()
+    local now = os.time()
+    for _, a in ipairs(AIRSHIPS) do
+        local k = S.highwind[a]
+        if (k ~= nil and now >= k + 4 * 3600 and S.hwAlerted[a] ~= k) then
+            S.hwAlerted[a] = k
+            Save()
+            -- Only when it just opened up (not for one that opened while the game was closed).
+            if (S.hwAlert.on and now - (k + 4 * 3600) < 90) then
+                pcall(C.Alert, S.hwAlert)
+                pcall(ctx.say, 'Highwind can spawn on the ' .. a .. ' airship now.')
+            end
+        end
+    end
+end
+M.present = function()
+    DrawClock()
+    if (M.CheckHighwindFile) then pcall(M.CheckHighwindFile) end
+    pcall(HighwindAlerts)
+    pcall(C.AlertPresent)
+end
 
 -- ----- Vana Time tab -----
 local function DrawTimers()
@@ -643,6 +670,11 @@ function info.DrawResetsExtra(d)
         end
     end
     if (HW.msg) then imgui.TextDisabled(HW.msg) end
+    if (imgui.CollapsingHeader('Alert when Highwind can spawn##hwalert')) then
+        local v = { S.hwAlert.on == true }
+        if (imgui.Checkbox('Alert me when an airship\'s Highwind can spawn again##hwaon', v)) then S.hwAlert.on = v[1]; Save() end
+        if (S.hwAlert.on and C.AlertSettings(S.hwAlert, 'hw')) then Save() end
+    end
     -- A file written by the optional helper on your PC (tools\highwind_import.ps1) is picked up too.
     pcall(M.CheckHighwindFile)
 end

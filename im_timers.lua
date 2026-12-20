@@ -9,6 +9,8 @@ local M = {}
 local S = C.Load('timers.lua') or {}
 S.list = S.list or {} -- { name, dur (seconds), ends (os.time) | nil, left (seconds while paused) | nil, rep, note, chat }
 local function Save() C.Save('timers.lua', S) end
+-- Flash / sound when a timer ends (Settings in this tab).
+S.alert = C.AlertDefaults(S.alert)
 
 local F = { name = { '' }, h = { 0 }, m = { 10 }, s = { 0 }, note = { '' }, rep = { false }, chat = { false }, edit = nil, sort = 1 }
 local PRESETS = { { '5m', 300 }, { '10m', 600 }, { '30m', 1800 }, { '1h', 3600 }, { '2h', 7200 }, { '4h', 14400 }, { '21h', 75600 }, { '24h', 86400 } }
@@ -37,6 +39,13 @@ function M.present()
     local changed = false
     for _, t in ipairs(S.list) do
         if (t.ends ~= nil and t.ends <= now) then
+            -- Only alert for a timer that just ended (not one that ended while the game was closed).
+            if (not t.alerted and now - t.ends < 60) then
+                t.alerted = true
+                pcall(C.Alert, S.alert)
+            elseif (not t.alerted) then
+                t.alerted = true
+            end
             if (t.chat and not t.told) then
                 t.told = true
                 changed = true
@@ -44,12 +53,13 @@ function M.present()
             end
             if (t.rep and t.dur > 0) then
                 while (t.ends <= now) do t.ends = t.ends + t.dur end
-                t.told = nil
+                t.told, t.alerted = nil, nil
                 changed = true
             end
         end
     end
     if (changed) then Save() end
+    pcall(C.AlertPresent)
 end
 
 local function FormDuration() return (F.h[1] or 0) * 3600 + (F.m[1] or 0) * 60 + (F.s[1] or 0) end
@@ -121,6 +131,9 @@ local function Draw()
     imgui.TextWrapped('Your own countdowns. They only show here, keep counting while the game is closed, and are shared by all your characters.')
     DrawForm()
     imgui.Separator()
+    if (imgui.CollapsingHeader('When a timer ends##tmalert')) then
+        if (C.AlertSettings(S.alert, 'tm')) then Save() end
+    end
     if (#S.list == 0) then imgui.TextDisabled('No timers yet.'); return end
     imgui.Text('Sort:')
     for i, n in ipairs(SORTS) do
@@ -168,14 +181,14 @@ local function Draw()
             if (st == 'running') then
                 if (imgui.SmallButton('Pause##tmp' .. i)) then t.left = t.ends - now; t.ends = nil; Save() end
             elseif (st == 'paused') then
-                if (imgui.SmallButton('Resume##tmr' .. i)) then t.ends = now + t.left; t.left = nil; t.told = nil; Save() end
+                if (imgui.SmallButton('Resume##tmr' .. i)) then t.ends = now + t.left; t.left = nil; t.told = nil; t.alerted = nil; Save() end
             else
-                if (imgui.SmallButton('Start##tms' .. i)) then t.ends = now + t.dur; t.left = nil; t.told = nil; Save() end
+                if (imgui.SmallButton('Start##tms' .. i)) then t.ends = now + t.dur; t.left = nil; t.told = nil; t.alerted = nil; Save() end
             end
             imgui.SameLine()
-            if (imgui.SmallButton('Restart##tmrs' .. i)) then t.ends = now + t.dur; t.left = nil; t.told = nil; Save() end
+            if (imgui.SmallButton('Restart##tmrs' .. i)) then t.ends = now + t.dur; t.left = nil; t.told = nil; t.alerted = nil; Save() end
             imgui.SameLine()
-            if (imgui.SmallButton('Stop##tmst' .. i)) then t.ends, t.left, t.told = nil, nil, nil; Save() end
+            if (imgui.SmallButton('Stop##tmst' .. i)) then t.ends, t.left, t.told, t.alerted = nil, nil, nil, nil; Save() end
             C.Tip('Back to its full time, not running')
             imgui.SameLine()
             if (imgui.SmallButton('Edit##tme' .. i)) then

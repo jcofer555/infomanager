@@ -5278,7 +5278,6 @@ local CHECKS = {
     { 'cpauto', 'Auto /checkparam every 60 seconds', 'While the Character Info window is showing, runs /checkparam <me> every minute (hidden from chat) to keep the details current. Never while zoning.' },
     { 'skillups', 'Skill-ups from chat', 'Reads your skill-up lines in chat for skill decimals (12.3) and crafting skill-ups per hour' },
     { 'eschide', 'Keyboard: Esc x3 hides the window', 'Press Esc three times quickly to hide the Character Info window (Esc still reaches the game)' },
-    { 'padhide', 'Controller: B x3 hides, X x3 shows the window', 'On an Xbox controller, press B three times quickly to hide the Character Info window, or X three times quickly to show it (the presses still reach the game)' },
 }
 
 local function WS() return info.windowSettings or {} end
@@ -6025,7 +6024,7 @@ local function DrawInfoWindow()
         infoFocus = false
         if (imgui.SetNextWindowFocus ~= nil) then imgui.SetNextWindowFocus() end
     end
-    -- No separate Show button any more: /info (or X x3 on a controller) shows the window.
+    -- No separate Show button any more: /info shows the window.
     if (info.windowHidden) then return end
 
     local ws = info.windowSettings or {}
@@ -6853,7 +6852,7 @@ local function LoadTallyPos()
     if (type(saved) == 'table') then
         -- gx / gy: the Gil window, ix / iy: the Items window, bx / by: the Show / Hide bar.
         -- Older saves had one panel at x / y (and a collapsed Gil spot at cx / cy).
-        for _, k in ipairs({ 'gx', 'gy', 'ix', 'iy', 'bx', 'by' }) do
+        for _, k in ipairs({ 'gx', 'gy', 'gb', 'ix', 'iy', 'ib', 'bx', 'by' }) do
             if (tonumber(saved[k])) then tallyPos[k] = saved[k] end
         end
         tallyPos.gilHidden = (saved.gilHidden == true)
@@ -7035,10 +7034,15 @@ local function DrawTallyWindow()
         local w, h = 0, 0
         for _, l in ipairs(rows) do w = math.max(w, LW(l)); h = h + LH(l) end
         w = w + (extraW or 0)
-        local x, y = tallyPos[posX], tallyPos[posY]
+        -- The bottom edge stays put (gb / ib): rows coming and going grow or shrink it upward.
+        local posB = (which == 'gil') and 'gb' or 'ib'
+        if (tallyPos[posB] == nil) then tallyPos[posB] = tallyPos[posY] + h end
+        local x, y = tallyPos[posX], tallyPos[posB] - h
+        tallyPos[posY] = y
         if (tallyDrag ~= nil and tallyDrag.which == which) then
             if (down and mx ~= nil) then
                 tallyPos[posX], tallyPos[posY] = mx - tallyDrag.dx, my - tallyDrag.dy
+                tallyPos[posB] = tallyPos[posY] + h
                 x, y = tallyPos[posX], tallyPos[posY]
             else
                 tallyDrag = nil
@@ -7574,7 +7578,7 @@ ashita.events.register('command', 'infomanager_command_cb', function(e)
             info.tallycfg.Toggle()
         elseif (args[3] == 'pos' and tonumber(args[4]) and tonumber(args[5])) then
             -- Moves the Gil window.
-            tallyPos.gx, tallyPos.gy = tonumber(args[4]), tonumber(args[5])
+            tallyPos.gx, tallyPos.gy, tallyPos.gb = tonumber(args[4]), tonumber(args[5]), nil
             SaveTallyPos()
         else
             info.ToggleWindow('gil')
@@ -7701,34 +7705,6 @@ ashita.events.register('unload', 'infomanager_exphist_unload_cb', function() if 
 ashita.events.register('text_in', 'infomanager_gilhist_text_cb', function(e) if (info.settings.Tab('History')) then pcall(info.gilhist.OnText, e) end end)
 ashita.events.register('packet_in', 'infomanager_gilhist_in_cb', function(e) if (info.settings.Tab('History')) then info.gilhist.OnPacketIn(e) end end)
 ashita.events.register('packet_out', 'infomanager_gilhist_out_cb', function(e) if (info.settings.Tab('History')) then info.gilhist.OnPacketOut(e) end end)
--- Xbox controller: pressing B three times quickly (within 0.8 seconds) hides the Character Info
--- window and its popups, like the Hide button; pressing X three times quickly shows it again.
--- Button ids as Ashita v4 reports them (B = 13, X = 14, same as tCrossBar's Xbox layout). The
--- presses still reach the game. Can be turned off in Settings.
--- Controllers the game reads through DirectInput send dinput_button instead (B = 49, X = 50,
--- 128 = pressed), so both are handled.
-info.pad = { [13] = { down = false, presses = {} }, [14] = { down = false, presses = {} } }
-function info.PadHideButton(button, down)
-    local b = info.pad[button]
-    if (b == nil or not info.settings.On('padhide')) then return end
-    if (down and not b.down) then
-        local now, keep = os.clock(), {}
-        for _, t in ipairs(b.presses) do if (now - t <= 0.8) then keep[#keep + 1] = t end end
-        keep[#keep + 1] = now
-        if (#keep >= 3) then
-            keep = {}
-            info.windowHidden = (button == 13)
-        end
-        b.presses = keep
-    end
-    b.down = down
-end
-ashita.events.register('xinput_button', 'infomanager_padb_cb', function(e) info.PadHideButton(e.button, e.state == 1) end)
-ashita.events.register('dinput_button', 'infomanager_padbd_cb', function(e)
-    local map = { [49] = 13, [50] = 14 }
-    if (map[e.button] ~= nil) then info.PadHideButton(map[e.button], e.state == 128) end
-end)
-
 -- Keyboard: pressing Esc three times quickly (within 0.8 seconds) hides the Character Info window,
 -- like triple B on a controller. Held-key repeats don't count, and Esc still reaches the game.
 info.escPresses = {}

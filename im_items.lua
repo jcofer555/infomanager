@@ -42,8 +42,31 @@ Def(S.remind, 'icons', true)
 Def(S.remind, 'items', {})
 Def(S.remind, 'jobs', {})      -- [key] = { mode = 'row' | 'any' | 'pick', set = { [jobId] = true } }
 Def(S.remind, 'stay', 0)       -- seconds the popup stays before it hides until you zone; 0 = until answered
+Def(S.remind, 'chars', {})     -- per character: [name] = { items = {}, jobs = {} }
 S.sort = nil                   -- bag sorting was removed
 local function Save() C.Save('panel_extras.lua', S) end
+
+-- Reminders are per character. A character seen for the first time starts with a copy of the
+-- reminders from before they were per character.
+local function Copy(t)
+    if (type(t) ~= 'table') then return t end
+    local o = {}
+    for k, v in pairs(t) do o[k] = Copy(v) end
+    return o
+end
+local noChar = { items = {}, jobs = {} }
+local function R()
+    local name = C.PlayerName()
+    if (name == nil or name == '') then return noChar end
+    local r = S.remind.chars[name]
+    if (r == nil) then
+        r = { items = Copy(S.remind.items) or {}, jobs = Copy(S.remind.jobs) or {} }
+        S.remind.chars[name] = r
+        Save()
+    end
+    r.items, r.jobs = r.items or {}, r.jobs or {}
+    return r
+end
 
 -- ----- gil session -----
 local seenThisLoad = {}
@@ -106,8 +129,8 @@ local function ItemName(d) return d.name or d.label end
 -- Is this reminder on for the jobs you're on now? 'row' = the jobs the panel row is set to show
 -- for (Item options), 'any' = every job, 'pick' = the jobs ticked for it (main or sub job counts).
 local function JobMode(key)
-    local j = S.remind.jobs[key]
-    if (j == nil) then j = { mode = 'row', set = {} }; S.remind.jobs[key] = j end
+    local j = R().jobs[key]
+    if (j == nil) then j = { mode = 'row', set = {} }; R().jobs[key] = j end
     j.set = j.set or {}
     return j
 end
@@ -134,7 +157,7 @@ local function Missing()
     cache.t = os.clock()
     local out = {}
     local warpDone = false
-    for key, on in pairs(S.remind.items) do
+    for key, on in pairs(R().items) do
         local snoozed = snoozeUntil[key] ~= nil and os.time() < snoozeUntil[key]
         if (on and not dismissZone[key] and not dismissLoad[key] and not snoozed and ForMyJobs(key)) then
             if (WARP_KEYS[key]) then
@@ -201,7 +224,7 @@ local function DrawReminder()
             end
             imgui.SameLine()
             if (imgui.SmallButton('Turn off##ro' .. i)) then
-                for _, k in ipairs(AllKeysFor(m)) do S.remind.items[k] = nil end
+                for _, k in ipairs(AllKeysFor(m)) do R().items[k] = nil end
                 Save()
                 cache.t = 0
             end
@@ -238,7 +261,7 @@ info.tallyAfter = function(p)
                 local r = 4.5
                 local cx, cy = p.x + p.w - 6, p.rowY[i] + h / 2 - 1
                 local rect = { cx - 7, cy - 7, cx + 7, cy + 7 }
-                local on = S.remind.items[key] == true
+                local on = R().items[key] == true
                 local hover = In(p.mx, p.my, rect)
                 if (on) then
                     dl:AddCircleFilled({ cx, cy }, r, U32({ 1.0, 0.8, 0.2, 1 }))
@@ -250,7 +273,7 @@ info.tallyAfter = function(p)
                         or 'Click to get a popup when you have none of this outside town.')
                 end
                 p.clicks[#p.clicks + 1] = { rect[1], rect[2], rect[3], rect[4], function()
-                    S.remind.items[key] = (not on) or nil
+                    R().items[key] = (not on) or nil
                     dismissZone[key], dismissLoad[key] = nil, nil
                     cache.t = 0
                     Save()
@@ -273,27 +296,35 @@ local function BagRows()
     end
     return rows
 end
+-- The window keeps its bottom edge where you put it (S.bags.b) and grows or shrinks upward.
 local function SavePos()
     if (imgui.IsMouseDown(0)) then return end
     local ok, wx, wy = pcall(imgui.GetWindowPos)
     if (not ok) then return end
     if (type(wx) == 'table') then wx, wy = wx.x or wx[1], wx.y or wx[2] end
-    if (wx ~= nil and (math.abs(wx - (S.bags.x or 0)) > 0.5 or math.abs(wy - (S.bags.y or 0)) > 0.5)) then
-        S.bags.x, S.bags.y = wx, wy
+    local wh = imgui.GetWindowHeight()
+    if (wx == nil or type(wh) ~= 'number') then return end
+    local b = wy + wh
+    if (math.abs(wx - (S.bags.x or 0)) > 0.5 or math.abs(b - (S.bags.b or 0)) > 0.5) then
+        S.bags.x, S.bags.y, S.bags.b = wx, wy, b
         Save()
     end
 end
 local function DrawBags()
     if (not S.bags.on or S.bags.hidden or not C.InGame()) then return end
     if ((S.bags.x or 0) == 0 and (S.bags.y or 0) == 0) then S.bags.x, S.bags.y = 420, 300 end
-    imgui.SetNextWindowPos({ S.bags.x, S.bags.y }, bagsFirst and ImGuiCond_Always or ImGuiCond_FirstUseEver)
+    if (S.bags.b == nil) then
+        -- Older saves have the top edge: place it once, then its bottom edge is remembered.
+        if (bagsFirst) then imgui.SetNextWindowPos({ S.bags.x, S.bags.y }, ImGuiCond_Always) end
+    elseif (bagsFirst or not imgui.IsMouseDown(0)) then
+        imgui.SetNextWindowPos({ S.bags.x, S.bags.b }, ImGuiCond_Always, { 0, 1 })
+    end
     bagsFirst = false
     local th = info.theme.Push()
     local flags = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_NoResize, ImGuiWindowFlags_AlwaysAutoResize,
         ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoFocusOnAppearing)
     if (imgui.Begin('Bags##imbagswin', { true }, flags)) then
         do
-            imgui.TextDisabled('Bags')
             for _, r in ipairs(BagRows()) do
                 local pct = (r.used / r.max) * 100
                 local col = S.bags.c0
@@ -355,7 +386,7 @@ local function DrawSettings()
     imgui.SameLine()
     if (imgui.SmallButton(S.bags.hidden and 'Show it##bagsset' or 'Hide it##bagsset')) then S.bags.hidden = not S.bags.hidden; Save() end
     imgui.SameLine()
-    if (imgui.SmallButton('Reset position##bagspos')) then S.bags.x, S.bags.y = 420, 300; bagsFirst = true; Save() end
+    if (imgui.SmallButton('Reset position##bagspos')) then S.bags.x, S.bags.y, S.bags.b = 420, 300, nil; bagsFirst = true; Save() end
     Check('Show free slots instead of used / max', S.bags, 'free')
     imgui.Text('Bags to show:')
     imgui.SameLine(); imgui.TextDisabled('(a bag you haven\'t unlocked is left out)')
@@ -401,9 +432,10 @@ local function DrawSettings()
     if (next(snoozeUntil) ~= nil or next(dismissZone) ~= nil or next(dismissLoad) ~= nil) then
         if (imgui.SmallButton('Clear snoozes##rclr')) then snoozeUntil, dismissZone, dismissLoad = {}, {}, {}; cache.t = 0 end
     end
+    imgui.TextDisabled('Reminders are saved per character. These are for ' .. (C.PlayerName() or 'the logged in character') .. '.')
     local any = false
     local keys = {}
-    for key, on in pairs(S.remind.items) do if (on) then keys[#keys + 1] = key end end
+    for key, on in pairs(R().items) do if (on) then keys[#keys + 1] = key end end
     table.sort(keys)
     local MODES = { { 'row', 'Same jobs as the panel row' }, { 'any', 'Every job' }, { 'pick', 'Jobs I pick' } }
     for _, key in ipairs(keys) do
@@ -423,7 +455,7 @@ local function DrawSettings()
         end
         C.Tip('Which jobs this reminder is for. "Same jobs as the panel row" follows Item options (main job, and the sub job if that option is on).')
         imgui.SameLine()
-        if (imgui.SmallButton('Turn off##rmo' .. key)) then S.remind.items[key] = nil; Save(); cache.t = 0 end
+        if (imgui.SmallButton('Turn off##rmo' .. key)) then R().items[key] = nil; Save(); cache.t = 0 end
         if (j.mode == 'pick') then
             imgui.Indent(24)
             for id = 1, 15 do
