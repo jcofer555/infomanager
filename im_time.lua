@@ -669,10 +669,10 @@ function M.CheckHighwindFile()
     if (f == nil) then return end
     local txt = f:read('*a')
     f:close()
-    if (txt == nil or txt == '' or txt == S.hwLastFile) then return end
+    if (txt == nil or txt == '' or txt == S.hwLastFile or txt == hwFile.failed) then return end
     local n, err = M.ImportHighwind(txt)
-    -- Remember the file only once it imported, so a file that failed is tried again after an update.
-    S.hwLastFile = (n > 0) and txt or nil
+    -- A file that failed is only remembered until reload, so it is tried again after an update.
+    if (n > 0) then S.hwLastFile = txt else hwFile.failed = txt end
     HW.msg = err or ('Imported ' .. n .. ' airship time' .. (n == 1 and '' or 's') .. ' from the helper.')
     Save()
 end
