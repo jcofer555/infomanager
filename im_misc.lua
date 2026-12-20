@@ -224,7 +224,7 @@ local function DrawCredits()
     local rows = {
         { 'Metrics', 'by Metra of HorizonXI (BSD license). Runs inside the Metrics tab; its license is in metrics\\LICENSE.txt.' },
         { 'XIUI', 'by Team XIUI (github.com/tirem/XIUI). The ready check works with XIUI\'s, and the gil session tracking and bag fullness colors follow how XIUI does them.' },
-        { 'Find', 'the Ashita find addon. The Items tab and /find work the same way and use its storage slip list.' },
+        { 'Find', 'by MalRD, zombie343 and sippius (Ashita v4 port). The Items tab and /find work the same way and use its storage slip list.' },
         { 'TrueFPS', 'by SQLCommit (MIT license, github.com/SQLCommit/TrueFPS). A separate plugin; Settings > TrueFPS has buttons for it.' },
         { 'HorizonXI wiki', 'horizonffxi.wiki (CC BY-SA 4.0): quests, missions, battlefields, HAAP, abilities, airship times, weather forecast.' },
         { 'LandSandBoat', 'the open FFXI server project (GPL): weather patterns and guild hours.' },

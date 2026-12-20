@@ -271,7 +271,7 @@ Metrics settings are stored in Ashita's per-character settings folders under `co
 
 - **Metrics** by Metra of HorizonXI (BSD license) runs inside the Metrics tab. Its license is in `metrics\LICENSE.txt`.
 - **XIUI** by Team XIUI ([github.com/tirem/XIUI](https://github.com/tirem/XIUI)): the ready check works with XIUI's, and the gil session tracking and bag fullness colors follow how XIUI does them.
-- **Find**, the Ashita find addon: the Items tab and `/find` work the same way and use its storage slip list.
+- **Find** by MalRD, zombie343 and sippius (Ashita v4 port): the Items tab and `/find` work the same way and use its storage slip list.
 - **TrueFPS** by SQLCommit (MIT license, [github.com/SQLCommit/TrueFPS](https://github.com/SQLCommit/TrueFPS)): a separate plugin with its own Settings page here.
 - **HorizonXI wiki** ([horizonffxi.wiki](https://horizonffxi.wiki), CC BY-SA 4.0): quests, missions, battlefields, HAAP, abilities, weapon skills, guides, airship times and the weather forecast.
 - **LandSandBoat** (GPL): weather patterns and guild hours.
