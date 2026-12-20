@@ -2214,7 +2214,7 @@ local function DrawResets(d)
         if (imgui.SmallButton('Yell LFP##ecoyell' .. n)) then
             if (os.clock() - (info.ecoYellAt or -10) >= 3) then
                 info.ecoYellAt = os.clock()
-                local msg = info.autotrans.Convert('{Summoner} {Looking for Party} Eco ' .. EcoNames[n] .. ' {/tell}')
+                local msg = info.autotrans.Convert('{Summoner} {Looking for Party} Eco {' .. EcoNames[n] .. '} {/tell}')
                 AshitaCore:GetChatManager():QueueCommand(1, '/yell ' .. msg)
             end
         end
