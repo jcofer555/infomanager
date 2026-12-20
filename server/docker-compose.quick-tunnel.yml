@@ -1,0 +1,8 @@
+# No domain on Cloudflare? Use this instead of the "tunnel" service in docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.quick-tunnel.yml up -d
+# It needs no Cloudflare account. The https address it prints in its log
+# (docker compose logs tunnel, look for trycloudflare.com) CHANGES every time it restarts,
+# so you and your friends would have to update the Server address in the addon each time.
+services:
+  tunnel:
+    command: tunnel --no-autoupdate --url http://relay:80

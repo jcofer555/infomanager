@@ -1,5 +1,5 @@
 -- InfoManager: Timers tab. Your own named countdowns, as many as you like. They only show in this
--- tab (no pop-ups), keep counting while the game or the addon is closed, and are saved for all
+-- tab and in a small on-screen list of running timers, keep counting while the game or the addon is closed, and are saved for all
 -- your characters in timers.lua. Each one can start, pause, resume, restart and repeat.
 return function(info, ctx)
 local imgui = require('imgui')
@@ -11,6 +11,10 @@ S.list = S.list or {} -- { name, dur (seconds), ends (os.time) | nil, left (seco
 local function Save() C.Save('timers.lua', S) end
 -- Flash / sound when a timer ends (Settings in this tab).
 S.alert = C.AlertDefaults(S.alert)
+-- On-screen list of running timers (its own small window).
+S.overlay = S.overlay or {}
+if (S.overlay.on == nil) then S.overlay.on = true end
+if (S.overlay.paused == nil) then S.overlay.paused = false end
 
 local F = { name = { '' }, h = { 0 }, m = { 10 }, s = { 0 }, note = { '' }, rep = { false }, chat = { false }, edit = nil, sort = 1 }
 local PRESETS = { { '5m', 300 }, { '10m', 600 }, { '30m', 1800 }, { '1h', 3600 }, { '2h', 7200 }, { '4h', 14400 }, { '21h', 75600 }, { '24h', 86400 } }
@@ -60,6 +64,51 @@ function M.present()
     end
     if (changed) then Save() end
     pcall(C.AlertPresent)
+    local ok, err = pcall(M.DrawOverlay)
+    if (not ok) then info.modErrors = info.modErrors or {}; info.modErrors['im_timers.lua:overlay'] = tostring(err) end
+end
+
+-- Running timers on screen: every running one (and paused ones if picked), soonest first.
+-- Drag it anywhere; it keeps its spot. Turn it off in the Timers tab.
+local ovFirst = true
+function M.DrawOverlay()
+    if (not S.overlay.on or not C.InGame()) then return end
+    local now = os.time()
+    local rows = {}
+    for _, t in ipairs(S.list) do
+        local st = State(t, now)
+        if (st == 'running' or (st == 'paused' and S.overlay.paused) or (st == 'done' and now - t.ends < 30)) then
+            rows[#rows + 1] = { t = t, st = st, left = Left(t, now) }
+        end
+    end
+    if (#rows == 0) then return end
+    table.sort(rows, function(a, b) return a.left < b.left end)
+    imgui.SetNextWindowPos({ S.overlay.x or 300, S.overlay.y or 140 }, ovFirst and ImGuiCond_Always or ImGuiCond_FirstUseEver)
+    ovFirst = false
+    local th = info.theme.Push()
+    local flags = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_NoResize, ImGuiWindowFlags_AlwaysAutoResize,
+        ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoFocusOnAppearing)
+    if (imgui.Begin('Timers##imtimersov', { true }, flags)) then
+        for _, r in ipairs(rows) do
+            local txt = string.format('%s  %s', Fmt(math.max(0, r.left)), r.t.name)
+            if (r.st == 'done') then C.Green('done  ' .. r.t.name)
+            elseif (r.st == 'paused') then imgui.TextDisabled(txt .. '  (paused)')
+            elseif (r.left <= 60) then C.Orange(txt)
+            else imgui.Text(txt) end
+        end
+        if (not imgui.IsMouseDown(0)) then
+            local okP, wx, wy = pcall(imgui.GetWindowPos)
+            if (okP) then
+                if (type(wx) == 'table') then wx, wy = wx.x or wx[1], wx.y or wx[2] end
+                if (wx ~= nil and (math.abs(wx - (S.overlay.x or 0)) > 0.5 or math.abs(wy - (S.overlay.y or 0)) > 0.5)) then
+                    S.overlay.x, S.overlay.y = wx, wy
+                    Save()
+                end
+            end
+        end
+    end
+    imgui.End()
+    info.theme.Pop(th)
 end
 
 local function FormDuration() return (F.h[1] or 0) * 3600 + (F.m[1] or 0) * 60 + (F.s[1] or 0) end
@@ -131,6 +180,12 @@ local function Draw()
     imgui.TextWrapped('Your own countdowns. They only show here, keep counting while the game is closed, and are shared by all your characters.')
     DrawForm()
     imgui.Separator()
+    local ov = { S.overlay.on == true }
+    if (imgui.Checkbox('Show running timers on screen##tmov', ov)) then S.overlay.on = ov[1]; Save() end
+    C.Tip('A small window listing every running timer, soonest first. Drag it anywhere.')
+    imgui.SameLine()
+    local ovp = { S.overlay.paused == true }
+    if (imgui.Checkbox('Paused ones too##tmovp', ovp)) then S.overlay.paused = ovp[1]; Save() end
     if (imgui.CollapsingHeader('When a timer ends##tmalert')) then
         if (C.AlertSettings(S.alert, 'tm')) then Save() end
     end

@@ -34,7 +34,7 @@ Use the **Character** box at the top to pick which saved character to look at. T
 | Battlefields | Every BCNM and KSNM from the wiki: zone, level cap, members, time, orb and rewards with drop rates. Search by name, zone or **an item it drops**, and show only ones with rewards you own |
 | HAAP | Each HAAP NPC's items, whether your rank, mission or quest progress makes you eligible, and your HAAP points (from chat, or typed in) |
 | Friends | Friends list and blacklist. A **Zone** column shows where each friend is when they're in your party or alliance or near you (green), otherwise the last zone you saw them in and when. The game doesn't tell addons where other players are beyond that. Tell / Invite / Remove buttons, Add to event (if the eventtracker addon is installed). Tells and invites to or from blacklisted players are blocked, and their party invites are declined |
-| Timers | Your own named countdowns, as many as you like: hours / minutes / seconds or a quick preset, a note, Start / Pause / Resume / Restart / Stop / Edit / Delete, repeat when done, and an optional chat line when one ends. **When a timer ends** (in the tab) flashes the screen and/or plays a beep: number of flashes, seconds per flash, color, volume and number of beeps, with a Test button. They only show in this tab, keep counting while the game is closed, and are shared by all your characters |
+| Timers | Your own named countdowns, as many as you like: hours / minutes / seconds or a quick preset, a note, Start / Pause / Resume / Restart / Stop / Edit / Delete, repeat when done, and an optional chat line when one ends. **Show running timers on screen** puts a small window with every running timer (soonest first, paused ones optional) anywhere you drag it. **When a timer ends** (in the tab) flashes the screen and/or plays a beep: number of flashes, seconds per flash, color, volume and number of beeps, with a Test button. They only show in this tab, keep counting while the game is closed, and are shared by all your characters |
 | Vana Time | Vana'diel date and time, moon phase, next full and new moon, the next 16 days, guild hours, and airship / ferry times |
 | Weather | The weather forecast for any zone (normal, common and rare), or search every zone for an element |
 | Guides | Crafting, fishing, clamming and equipment guides from the wiki. Items they name that you own are marked in green |
@@ -121,6 +121,7 @@ The bottom bar shows your job, EXP, EXP/hr and TNL. While an EXP boost buff is o
 | `/imgil reset` | Starts a new gil session on the panel |
 | `/clock` | Shows or hides the Vana'diel clock |
 | `/hwwatch` | Starts or stops the hidden Highwind clipboard helper (imports a copied Highwind TOD Bot reply) |
+| `/friendshare` | Starts or stops the hidden friend location helper (see Sharing locations with friends) |
 | `/lookup <name>` | Opens the Lookup tab and searches items for the name |
 | `/info aggro` | Lists monsters within 25 yalms and why each one does or doesn't trigger the aggro tint |
 | `/info clamming <value>` | Sets your clamming skill by hand (it is also picked up from skill-up messages) |
@@ -287,7 +288,9 @@ Metrics settings are stored in Ashita's per-character settings folders under `co
 
 ## Sharing locations with friends
 
-Friends who also run InfoManager can see each other's zone and map square (like `J-5`) in the Friends tab's Zone column, through in-game tells (no server). Click **Where?** next to a friend: InfoManager sends them a tell, their InfoManager answers with their zone and square, and both sides hide these tells. You only answer friends on your own list, and only with **Share my location with my friends** ticked (Friends tab > Share locations with friends). **Ask again every N minutes** re-asks only friends who have answered before. A friend without InfoManager just sees one "IMLOC? (InfoManager location request)" tell.
+Friends who also run InfoManager can see each other's zone and map square (like `J-5`) in the Friends tab's Zone column, through a small relay server you run. The `server` folder in the addon has everything: a ready Docker setup (PHP page + Cloudflare Tunnel, made for Unraid) and step-by-step instructions in [server/README.md](server/README.md). Then in the Friends tab, open **Share locations with friends**, enter the server address and a group key, and click **Start helper** (or `/friendshare`, or tick **Start it with the addon**). If the server can't be reached, the Friends tab and chat say so.
+
+The same server can also hand out **Highwind times**: an optional Discord bot (it needs a Highwind Discord admin to invite it) reads the TOD Bot's replies, and the addon imports them on the Resets tab every minute.
 
 ## Credits
 

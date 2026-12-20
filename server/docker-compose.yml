@@ -1,0 +1,38 @@
+# InfoManager relay: friend locations (and Highwind times) for the addon.
+# Copy this whole "server" folder to your server (on Unraid: /mnt/user/appdata/infomanager-relay),
+# copy .env.example to .env and fill it in, then: docker compose up -d
+# (Unraid: the "Docker Compose Manager" plugin runs this file as a stack.)
+services:
+  relay:
+    image: php:8.3-apache
+    restart: unless-stopped
+    environment:
+      IM_DATA_DIR: /data
+    volumes:
+      - ./im_friends.php:/var/www/html/im_friends.php:ro
+      - ./data:/data
+    # The data folder must be writable by Apache's user.
+    command: ["sh", "-c", "mkdir -p /data && chown -R www-data:www-data /data && exec apache2-foreground"]
+    ports:
+      - "${RELAY_PORT:-8088}:80"
+
+  # Cloudflare Tunnel: gives the relay an https address on your domain, no router port forwarding.
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token ${TUNNEL_TOKEN}
+    depends_on:
+      - relay
+
+  # Optional: Highwind times from Discord. Needs a Discord bot that a Highwind server admin has
+  # invited to #highwind-todos (see the README). Start it with: docker compose --profile highwind up -d
+  highwind-bot:
+    build: ./highwind-bot
+    restart: unless-stopped
+    profiles: ["highwind"]
+    environment:
+      DISCORD_TOKEN: ${DISCORD_TOKEN}
+      HIGHWIND_CHANNEL_ID: ${HIGHWIND_CHANNEL_ID}
+      DATA_DIR: /data
+    volumes:
+      - ./data:/data

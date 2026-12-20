@@ -16,13 +16,13 @@ S.friends = S.friends or {}   -- list of { name, note }
 S.black = S.black or {}       -- list of { name, note }
 S.checks, S.rc = nil, nil      -- the Ready Check tab was removed
 S.seen = S.seen or {}          -- [lowercase name] = { zone = id, t = os.time(), how = 'party' | 'nearby' }
--- Location sharing over in-game tells (friends who also run InfoManager).
+-- Location sharing through your relay server (server\im_friends.php; see the README).
 S.share = S.share or {}
-S.share.url, S.share.key = nil, nil -- (the server version was replaced by tells)
 if (S.share.on == nil) then S.share.on = false end
+if (S.share.url == nil) then S.share.url = '' end
+if (S.share.key == nil) then S.share.key = '' end
 if (S.share.auto == nil) then S.share.auto = true end
-if (S.share.every == nil) then S.share.every = 300 end
-S.peers = S.peers or {}        -- [lowercase name] = true once they've answered (they run InfoManager)
+S.share.every, S.peers = nil, nil -- (from the tell version)
 local function Save() C.Save('social.lua', S) end
 local function Norm(n) return (n or ''):gsub('[^%a]', ''):lower() end
 local function InList(list, name)
@@ -36,6 +36,10 @@ local function Cap(n) n = (n or ''):gsub('[^%a]', ''); return n:sub(1, 1):upper(
 
 -- ----- blocking -----
 M.command = function(cmd, args, e)
+    if (cmd == 'friendshare') then
+        if (M.ToggleHelper) then M.ToggleHelper() end
+        return true
+    end
     -- /tell name, /t name
     if ((cmd == 'tell' or cmd == 't') and args[2] and Blocked(args[2])) then
         ctx.say('Not sent: ' .. Cap(args[2]) .. ' is on your blacklist.')
@@ -60,14 +64,7 @@ M.packet_in = function(e)
         -- Incoming chat: mode 3 = tell.
         local mode = data:byte(0x04 + 1)
         local from = PacketName(data, 0x08, 15)
-        if (mode == 3 and Blocked(from)) then e.blocked = true; return end
-        if (mode == 3) then
-            local msg = (data:sub(0x17 + 1):gsub('%z.*', ''))
-            if (msg:sub(1, 5) == 'IMLOC') then
-                local ok, hide = pcall(M.OnShareTell, from, msg) -- (defined further down)
-                if (ok and hide) then e.blocked = true end
-            end
-        end
+        if (mode == 3 and Blocked(from)) then e.blocked = true end
     elseif (e.id == 0x0DC) then
         -- Party / alliance invite.
         local from = PacketName(data, 0x0C, 16)
@@ -124,60 +121,77 @@ local function ScanWhere()
     where.now = now
     if (changed) then Save() end
 end
--- ----- shared locations over tells (friends who also run InfoManager) -----
--- Asking sends a tell "IMLOC? ..." to a friend. Their InfoManager hides it and, if they share and
--- you are on their friends list, answers with a tell "IMLOC <zone id> <map square>", which yours
--- hides and shows in the Zone column. Both sides hide these tells and their echoes. A friend
--- without InfoManager just sees one readable request line. Auto-ask only goes to friends who
--- have answered before, and only while sharing is on.
-local share = { list = {}, replied = {}, queue = {}, sentAt = -10, autoAt = os.clock(), errHideUntil = -10 }
-local ASK = 'IMLOC? (InfoManager location request)'
-local function MyGrid()
-    local grid = nil
-    pcall(function()
-        local e, i = C.Mem():GetEntity(), C.Mem():GetParty():GetMemberTargetIndex(0)
-        local x, y, z = e:GetLocalPositionX(i), e:GetLocalPositionY(i), e:GetLocalPositionZ(i)
-        if (info.MapGrid ~= nil and x ~= nil) then grid = info.MapGrid(x, y, z) end
-    end)
-    return grid or '-'
+-- ----- shared locations (friends who also run InfoManager) -----
+-- tools\friend_share.ps1 (started hidden from here) sends your zone and map square to the relay
+-- you set (server\im_friends.php) and saves everyone's from it to share_in.txt.
+local share = { outAt = -100, inAt = -100, list = {}, status = nil, sentOff = true }
+local SHARE_HELPER = 'share_watch'
+local function WriteOut(on)
+    local name, zone, grid = C.PlayerName(), C.ZoneId(), ''
+    if (on) then
+        pcall(function()
+            local e, i = C.Mem():GetEntity(), C.Mem():GetParty():GetMemberTargetIndex(0)
+            local x, y, z = e:GetLocalPositionX(i), e:GetLocalPositionY(i), e:GetLocalPositionZ(i)
+            if (info.MapGrid ~= nil and x ~= nil) then grid = info.MapGrid(x, y, z) or '' end
+        end)
+    end
+    local f = io.open(C.Path('share_out.txt'), 'w')
+    if (f == nil) then return end
+    f:write(string.format('on=%s\nurl=%s\nkey=%s\nname=%s\nzone=%d\ngrid=%s\nt=%d\n', on and '1' or '0',
+        (S.share.url or ''):gsub('%s', ''), (S.share.key or ''):gsub('[\r\n]', ''), name or '', tonumber(zone) or 0, grid, os.time()))
+    f:close()
 end
-local function Ask(name, auto)
-    share.queue[#share.queue + 1] = { to = Cap(name), msg = ASK, auto = auto }
-end
--- Tells go out one every 3 seconds so the game never drops one.
 local function ShareTick()
-    if (#share.queue > 0 and os.clock() - share.sentAt >= 3 and C.InGame()) then
-        local q = table.remove(share.queue, 1)
-        share.sentAt = os.clock()
-        if (q.auto) then share.errHideUntil = os.clock() + 5 end
-        C.Queue('/tell ' .. q.to .. ' ' .. q.msg)
+    if (os.clock() - share.outAt >= 15) then
+        share.outAt = os.clock()
+        local on = S.share.on and C.InGame() and C.PlayerName() ~= nil
+        if (on or not share.sentOff) then pcall(WriteOut, on); share.sentOff = not on end
     end
-    if (S.share.on and S.share.auto and os.clock() - share.autoAt >= (tonumber(S.share.every) or 300) and C.InGame()) then
-        share.autoAt = os.clock()
-        for _, f in ipairs(S.friends) do
-            if (S.peers[Norm(f.name)]) then Ask(f.name, true) end
+    if (os.clock() - share.inAt >= 5) then
+        share.inAt = os.clock()
+        local f = io.open(C.Path('share_in.txt'), 'rb')
+        if (f ~= nil) then
+            local txt = f:read('*a') or ''
+            f:close()
+            txt = txt:gsub('^\239\187\191', '') -- UTF-8 mark
+            local list, first = {}, true
+            for line in txt:gmatch('[^\r\n]+') do
+                if (first) then
+                    first = false
+                    local st, t, err = line:match('^(%a+)\t(%d+)\t?(.*)')
+                    local was = share.status
+                    share.status = (st == 'error') and ((err ~= nil and err ~= '') and err or 'no answer') or nil
+                    -- Say so in chat once when the server goes down and when it's back.
+                    if (share.status ~= nil and was == nil) then
+                        share.downSince = os.time()
+                        if (S.share.on) then ctx.say('Friend location server can\'t be reached: ' .. share.status) end
+                    elseif (share.status == nil and was ~= nil) then
+                        share.downSince = nil
+                        if (S.share.on) then ctx.say('Friend location server is reachable again.') end
+                    end
+                    share.checked = tonumber(t)
+                else
+                    local n, z, g, t = line:match('^(%a+)\t(%d+)\t([%w%-]*)\t(%d+)')
+                    if (n) then list[Norm(n)] = { zone = tonumber(z), grid = g, t = tonumber(t) } end
+                end
+            end
+            share.list = list
         end
     end
 end
--- An incoming tell that starts with IMLOC. Returns true to hide it.
-local function OnShareTell(from, msg)
-    local n = Norm(from)
-    if (msg:find('^IMLOC%?')) then
-        if (S.share.on and InList(S.friends, from) and os.time() - (share.replied[n] or 0) >= 10) then
-            share.replied[n] = os.time()
-            share.queue[#share.queue + 1] = { to = Cap(from), msg = string.format('IMLOC %d %s', tonumber(C.ZoneId()) or 0, MyGrid()) }
-        end
-        return true
+function M.ToggleHelper()
+    if (C.HelperAlive(SHARE_HELPER)) then
+        C.StopHelper(SHARE_HELPER)
+        ctx.say('Friend location helper stopping.')
+    else
+        local ok, err = C.StartHelper('friend_share.ps1', SHARE_HELPER)
+        ctx.say(ok and 'Friend location helper started.' or err)
     end
-    local z, g = msg:match('^IMLOC (%d+) (%S+)')
-    if (z ~= nil) then
-        share.list[n] = { zone = tonumber(z), grid = (g ~= '-') and g or '', t = os.time() }
-        if (not S.peers[n]) then S.peers[n] = true; Save() end
-        return true
-    end
-    return false
 end
-M.OnShareTell = OnShareTell
+-- Start with the addon when sharing is on, or when a server is set (Highwind times come through it too).
+if (S.share.auto and (S.share.on or (S.share.url or '') ~= '')) then
+    pcall(function() if (not C.HelperAlive(SHARE_HELPER)) then C.StartHelper('friend_share.ps1', SHARE_HELPER) end end)
+end
 
 local function Ago(t)
     local d = os.time() - (t or 0)
@@ -238,9 +252,6 @@ local function DrawList(list, isFriends)
                 C.Tip('Sends the message in the box above as a /tell')
                 imgui.SameLine()
                 if (imgui.SmallButton('Invite##' .. id)) then C.Queue('/pcmd add ' .. e.name) end
-                imgui.SameLine()
-                if (imgui.SmallButton('Where?##' .. id)) then Ask(e.name, false) end
-                C.Tip('Asks their InfoManager where they are (a tell). If they run InfoManager with sharing on\nand you are on their friends list, the Zone column shows their zone and map square.')
                 if (et) then
                     imgui.SameLine()
                     if (imgui.SmallButton('Add to event##' .. id)) then C.Queue('/et add ' .. e.name) end
@@ -256,6 +267,14 @@ local function DrawList(list, isFriends)
 end
 local function DrawFriends()
     ScanWhere()
+    -- Location server problems, shown at the top while sharing is on.
+    if (S.share.on) then
+        if (not C.HelperAlive(SHARE_HELPER)) then
+            C.Orange('Location sharing is on but its helper isn\'t running (Share locations with friends > Start helper).')
+        elseif (share.status) then
+            C.Orange('Location server can\'t be reached' .. (share.downSince and (' since ' .. os.date('%H:%M', share.downSince)) or '') .. ': ' .. share.status)
+        end
+    end
     imgui.SetNextItemWidth(140)
     imgui.InputText('Name##fradd', F.add, 32)
     imgui.SameLine()
@@ -291,15 +310,29 @@ local function DrawFriends()
     imgui.InputText('Message for Tell##frmsg', F.msg, 120)
     DrawList(S.friends, true)
     if (imgui.CollapsingHeader('Share locations with friends##frshare')) then
-        imgui.TextWrapped('Friends who also run InfoManager can see each other\'s zone and map square (like J-5) through tells; no server needed. Click Where? next to a friend to ask. You answer only friends on your list, and only while sharing is on. These tells are hidden on both sides.')
+        imgui.TextWrapped('Friends who also run InfoManager can see each other\'s zone and map square (like J-5) here. Everyone uses the same server address and the same group key. The server is the InfoManager relay (server folder in the addon: a ready Docker setup with a Cloudflare Tunnel; see the README). It keeps only character name, zone, map square and time, for 15 minutes.')
         local v = { S.share.on == true }
-        if (imgui.Checkbox('Share my location with my friends##shon', v)) then S.share.on = v[1]; Save() end
+        if (imgui.Checkbox('Share my location and show theirs##shon', v)) then S.share.on = v[1]; share.outAt = -100; Save() end
+        local url, key = { S.share.url or '' }, { S.share.key or '' }
+        imgui.SetNextItemWidth(360)
+        if (imgui.InputText('Server address##shurl', url, 200)) then S.share.url = url[1]; Save() end
+        C.Tip('The full address of im_friends.php, like https://example.com/im_friends.php')
+        imgui.SetNextItemWidth(200)
+        if (imgui.InputText('Group key##shkey', key, 128, ImGuiInputTextFlags_Password or 0)) then S.share.key = key[1]; Save() end
+        C.Tip('Make one up (8+ characters) and give it only to the friends who should see you.')
+        local alive = C.HelperAlive(SHARE_HELPER)
+        if (imgui.SmallButton((alive and 'Stop' or 'Start') .. ' helper##shhelp')) then
+            if (alive) then C.StopHelper(SHARE_HELPER) else local ok, err = C.StartHelper('friend_share.ps1', SHARE_HELPER); if (not ok) then ctx.say(err) end end
+        end
+        C.Tip('Runs tools\\friend_share.ps1 hidden. It talks only to the server address above, every 20 seconds,\nand stops when the game closes. Also: /friendshare')
+        imgui.SameLine()
+        if (alive) then C.Green('helper running') else imgui.TextDisabled('helper off') end
+        imgui.SameLine()
         local au = { S.share.auto == true }
-        if (imgui.Checkbox('Ask again every##shauto', au)) then S.share.auto = au[1]; Save() end
-        imgui.SameLine(); imgui.SetNextItemWidth(120)
-        local m = { math.floor((tonumber(S.share.every) or 300) / 60) }
-        if (imgui.SliderInt('minutes##shevery', m, 2, 30)) then S.share.every = m[1] * 60; Save() end
-        C.Tip('Only friends who have answered before (they run InfoManager) are asked, one tell every few seconds.')
+        if (imgui.Checkbox('Start it with the addon##shauto', au)) then S.share.auto = au[1]; Save() end
+        if (share.status) then C.Orange(share.status) end
+        imgui.TextDisabled('Highwind times from the same server (if its Discord bot is set up) are imported on the Resets tab.')
+        if (S.share.on and (#(S.share.key or '') < 8)) then C.Orange('The group key needs at least 8 characters.') end
     end
     imgui.Spacing()
     imgui.Text('Blacklist')
@@ -309,14 +342,6 @@ end
 
 -- Keep "last seen" current even while the tab is closed.
 M.present = function() pcall(ScanWhere); pcall(ShareTick) end
--- Hide our own tell echoes ("Me>>Pal : IMLOC...") and the "not received" line after an auto-ask.
-M.text_in = function(e)
-    local msg = e.message_modified or e.message
-    if (type(msg) ~= 'string') then return end
-    if (msg:find('IMLOC', 1, true) and msg:find('>>', 1, true)) then e.blocked = true; return end
-    if (os.clock() < share.errHideUntil and msg:lower():find('tell was not received', 1, true)) then e.blocked = true end
-end
-
 M.tabs = { { name = 'Friends', draw = DrawFriends } }
 return M
 end

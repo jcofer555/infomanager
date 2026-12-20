@@ -524,5 +524,46 @@ function C.AlertSettings(cfg, id)
     return changed
 end
 
+-- ----- helper scripts in tools\ (PowerShell, started hidden) -----
+-- A helper writes <name>.alive (unix time) in the config folder while it runs, stops when
+-- <name>.stop appears or when the game (GamePid) closes.
+local helperAt = {}
+function C.HelperAlive(name)
+    local h = helperAt[name]
+    if (h ~= nil and os.clock() - h.at < 1) then return h.alive end
+    local f = io.open(C.Path(name .. '.alive'), 'rb')
+    local t = nil
+    if (f ~= nil) then t = tonumber((f:read('*a') or ''):match('%d+')); f:close() end
+    local alive = t ~= nil and math.abs(os.time() - t) <= 6
+    helperAt[name] = { at = os.clock(), alive = alive }
+    return alive
+end
+function C.StartHelper(script, name)
+    local ps = nil
+    for _, d in ipairs({ (addon ~= nil and type(addon.path) == 'string') and addon.path or nil, AshitaCore:GetInstallPath() .. 'addons\\infomanager\\' }) do
+        if (d ~= nil and ashita.fs.exists(d .. 'tools\\' .. script)) then ps = d .. 'tools\\' .. script; break end
+    end
+    if (ps == nil) then return false, 'tools\\' .. script .. ' is missing from the addon folder.' end
+    local ok, err = pcall(function()
+        local ffi = require('ffi')
+        pcall(ffi.cdef, [[
+            uint32_t GetCurrentProcessId(void);
+            void* ShellExecuteA(void* hwnd, const char* op, const char* file, const char* params, const char* dir, int show);
+        ]])
+        local shell = ffi.load('shell32')
+        local params = string.format('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "%s" -GamePid %d', ps, tonumber(ffi.C.GetCurrentProcessId()))
+        os.remove(C.Path(name .. '.stop'))
+        shell.ShellExecuteA(nil, 'open', 'powershell.exe', params, nil, 0)
+    end)
+    helperAt[name] = nil
+    if (not ok) then return false, 'Could not start it: ' .. tostring(err) end
+    return true
+end
+function C.StopHelper(name)
+    helperAt[name] = nil
+    local f = io.open(C.Path(name .. '.stop'), 'w')
+    if (f) then f:write('stop'); f:close() end
+end
+
 return { }
 end
