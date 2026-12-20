@@ -133,10 +133,9 @@ local function DrawReminder()
     if (not C.InGame() or C.InTown()) then return end
     local miss = Missing()
     if (#miss == 0) then return end
-    local n = info.theme.Push()
     imgui.SetNextWindowSize({ 360, 0 }, ImGuiCond_FirstUseEver or 4)
     local flags = bit.bor(ImGuiWindowFlags_NoCollapse or 32, ImGuiWindowFlags_AlwaysAutoResize or 64)
-    if (imgui.Begin('Item reminder##imremind', nil, flags)) then
+    if (C.Begin('Item reminder##imremind', nil, flags)) then
         for i, m in ipairs(miss) do
             imgui.TextColored({ 1.0, 0.75, 0.3, 1 }, 'You have no ' .. m.label .. '.')
             if (imgui.SmallButton('Until I zone##rz' .. i)) then
@@ -158,8 +157,7 @@ local function DrawReminder()
         end
         imgui.TextDisabled('Shown outside town. Get one before heading out.')
     end
-    imgui.End()
-    info.theme.Pop(n)
+    C.End()
 end
 
 info.tallyIconW = function() return S.remind.icons and 16 or 0 end

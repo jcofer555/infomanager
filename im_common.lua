@@ -248,6 +248,21 @@ function C.CleanText(s)
 end
 
 -- ----- ui -----
+-- Our module windows: selected theme colors, and kept in front when Always on top is on.
+local themeStack = {}
+function C.Begin(name, open, flags)
+    themeStack[#themeStack + 1] = info.theme.Push()
+    pcall(info.KeepOnTop)
+    local r
+    if (flags ~= nil) then r = imgui.Begin(name, open, flags) else r = imgui.Begin(name, open) end
+    pcall(info.NoteFocus)
+    return r
+end
+function C.End()
+    imgui.End()
+    info.theme.Pop(table.remove(themeStack))
+end
+
 function C.Tip(text) if (imgui.IsItemHovered()) then imgui.SetTooltip(text) end end
 function C.Green(text) imgui.TextColored({ 0.45, 1.0, 0.45, 1.0 }, text) end
 function C.Red(text) imgui.TextColored({ 1.0, 0.45, 0.45, 1.0 }, text) end

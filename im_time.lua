@@ -82,6 +82,7 @@ local function DrawClock()
     if (not c.on) then return end
     imgui.SetNextWindowPos({ c.x or 300, c.y or 60 }, M.clockMoved and ImGuiCond_FirstUseEver or ImGuiCond_Always)
     M.clockMoved = true
+    local th = info.theme.Push()
     imgui.SetNextWindowBgAlpha(c.bg or 0.55)
     local flags = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_NoResize, ImGuiWindowFlags_AlwaysAutoResize,
         ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoFocusOnAppearing)
@@ -129,6 +130,7 @@ local function DrawClock()
         end
     end
     imgui.End()
+    info.theme.Pop(th)
 end
 M.present = DrawClock
 

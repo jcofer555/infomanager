@@ -7400,6 +7400,8 @@ ashita.events.register('packet_out', 'infomanager_mods_out_cb', function(e) info
 ashita.events.register('text_in', 'infomanager_mods_text_cb', function(e) info.ModEach('text_in', e) end)
 ashita.events.register('mouse', 'infomanager_mods_mouse_cb', function(e) info.ModEach('mouse', e) end)
 ashita.events.register('unload', 'infomanager_mods_unload_cb', function() info.ModEach('unload') end)
+ashita.events.register('xinput_button', 'infomanager_mods_xbtn_cb', function(e) info.ModEach('xinput_button', e) end)
+ashita.events.register('xinput_state', 'infomanager_mods_xstate_cb', function(e) info.ModEach('xinput_state', e) end)
 -- ===== end Extra modules =====
 
 -- ===== addon events =====

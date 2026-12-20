@@ -137,8 +137,10 @@ local function DrawPopups()
     if (rc.prompt) then
         if (os.clock() > rc.promptDeadline) then rc.prompt = false end
         imgui.SetNextWindowSize({ 300, 0 }, ImGuiCond_Always)
+        -- Bring the prompt to the front once when it appears.
+        if (not rc.promptShown) then rc.promptShown = true; pcall(imgui.SetNextWindowFocus) end
         local flags = bit.bor(ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_AlwaysAutoResize, ImGuiWindowFlags_NoSavedSettings)
-        if (imgui.Begin('Ready Check##imprompt', { true }, flags)) then
+        if (C.Begin('Ready Check##imprompt', { true }, flags)) then
             imgui.Text((rc.promptFrom or 'Party') .. ' asks:')
             imgui.TextWrapped(rc.promptText ~= '' and rc.promptText or 'Are you ready?')
             imgui.TextDisabled(string.format('Closes in %ds', math.max(0, math.ceil(rc.promptDeadline - os.clock()))))
@@ -146,7 +148,9 @@ local function DrawPopups()
             imgui.SameLine()
             if (imgui.Button('Not ready', { 130, 0 })) then C.Queue('/p No'); rc.prompt = false end
         end
-        imgui.End()
+        C.End()
+    else
+        rc.promptShown = false
     end
     if (rc.tracking) then
         local left = rc.deadline - os.clock()
@@ -154,7 +158,7 @@ local function DrawPopups()
         for _, m in ipairs(rc.members) do if (m.status ~= 'ready') then all = false end end
         local flags = bit.bor(ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_AlwaysAutoResize, ImGuiWindowFlags_NoSavedSettings)
         local open = { true }
-        if (imgui.Begin('Ready Check: ' .. (rc.label or '') .. '##imtracker', open, flags)) then
+        if (C.Begin('Ready Check: ' .. (rc.label or '') .. '##imtracker', open, flags)) then
             for _, m in ipairs(rc.members) do
                 if (m.status == 'ready') then C.Green('[Yes] ' .. m.name)
                 elseif (m.status == 'not') then C.Red('[No]  ' .. m.name)
@@ -165,7 +169,7 @@ local function DrawPopups()
             else C.Orange('Time is up.') end
             if (imgui.Button('Close##rcclose')) then rc.tracking = false end
         end
-        imgui.End()
+        C.End()
         if (not open[1]) then rc.tracking = false end
         if (left < -30) then rc.tracking = false end
     end
