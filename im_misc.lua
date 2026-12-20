@@ -361,6 +361,7 @@ local function DrawCredits()
         { 'Find', 'by MalRD, zombie343 and sippius (Ashita v4 port). The Items tab and /find work the same way and use its storage slip list.' },
         { 'TrueFPS', 'by SQLCommit (MIT license, github.com/SQLCommit/TrueFPS). A separate plugin; Settings > TrueFPS has buttons for it.' },
         { 'HorizonXI wiki', 'horizonffxi.wiki (CC BY-SA 4.0): quests, missions, battlefields, HAAP, abilities, airship times, weather forecast.' },
+        { 'boussole', 'map addon by loonsies (github.com/loonsies/boussole). The clock\'s map grid square (J-5) reads the game\'s map table the same way.' },
         { 'LandSandBoat', 'the open FFXI server project (GPL): weather patterns and guild hours.' },
         { 'pyogenes.com', 'Vana\'diel time, moon phase and timer formulas.' },
     }

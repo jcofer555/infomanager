@@ -1,5 +1,7 @@
 # InfoManager
 
+By **jcofer555**.
+
 An Ashita v4 addon for HorizonXI. It keeps a record of every character you log in on and shows it in one **Character Info** window. It also adds a small gil and items panel and an EXP bar at the bottom of the screen.
 
 ## Install
@@ -289,5 +291,6 @@ Metrics settings are stored in Ashita's per-character settings folders under `co
 - **Find** by MalRD, zombie343 and sippius (Ashita v4 port): the Items tab and `/find` work the same way and use its storage slip list.
 - **TrueFPS** by SQLCommit (MIT license, [github.com/SQLCommit/TrueFPS](https://github.com/SQLCommit/TrueFPS)): a separate plugin with its own Settings page here.
 - **HorizonXI wiki** ([horizonffxi.wiki](https://horizonffxi.wiki), CC BY-SA 4.0): quests, missions, battlefields, HAAP, abilities, weapon skills, guides, airship times and the weather forecast.
+- **boussole** by loonsies ([github.com/loonsies/boussole](https://github.com/loonsies/boussole)): the clock's map grid square (like J-5) reads the game's map table the same way it does.
 - **LandSandBoat** (GPL): weather patterns and guild hours.
 - **pyogenes.com**: Vana'diel time and moon phase formulas.
