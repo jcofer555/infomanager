@@ -327,7 +327,7 @@ local function DrawFriends()
         local url, key = { S.share.url or '' }, { S.share.key or '' }
         imgui.SetNextItemWidth(360)
         if (imgui.InputText('Server address##shurl', url, 200)) then S.share.url = url[1]; share.sentOff = false; share.outAt = -100; Save() end
-        C.Tip('The full address of im_friends.php, like https://example.com/im_friends.php')
+        C.Tip('Your server\'s address, like https://im.yourdomain.com (adding /im_friends.php is fine too)')
         imgui.SetNextItemWidth(200)
         if (imgui.InputText('Group key##shkey', key, 128, ImGuiInputTextFlags_Password or 0)) then S.share.key = key[1]; Save() end
         C.Tip('Make one up (8+ characters) and give it only to the friends who should see you.')

@@ -765,7 +765,7 @@ function info.DrawResetsExtra(d)
         local url = { info.share.GetUrl() }
         imgui.SetNextItemWidth(360)
         if (imgui.InputText('Server address (automatic times)##hwurl', url, 200)) then info.share.SetUrl(url[1]) end
-        C.Tip('The address of an InfoManager server whose Highwind bot is set up, like\nhttps://example.com/im_friends.php. No group key needed. Times are fetched every minute.\nSame setting as the server address on the Friends tab.')
+        C.Tip('The address of an InfoManager server whose Highwind bot is set up, like\nhttps://im.yourdomain.com (adding /im_friends.php is fine too). No group key needed. Times are fetched every minute.\nSame setting as the server address on the Friends tab.')
         if (url[1] ~= '') then
             local up = info.share.Alive()
             if (up) then C.Green('fetching automatically')

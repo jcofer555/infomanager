@@ -48,6 +48,11 @@ while ($true) {
         $next = (Get-Date).AddSeconds(20)
         $o = Read-Out
         $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+        # Accept the bare server address too: add /im_friends.php when it's missing.
+        if ($o['url']) {
+            $o['url'] = $o['url'].Trim().TrimEnd('/')
+            if ($o['url'] -notmatch '\.php($|\?)') { $o['url'] += '/im_friends.php' }
+        }
         if ($o['url'] -and $o['url'] -match '^https?://') {
           if ($o['key']) {
             $body = @{ key = $o['key'] }

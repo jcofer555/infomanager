@@ -23,9 +23,9 @@ Everything here runs as plain Unraid Docker containers from templates (no Docker
 3. It shows a `docker run ... --token eyJ...` command. Copy just the token (the `eyJ...` part).
 4. Docker tab > **Add Container** > Template **infomanager-tunnel**, paste the token into **Tunnel token**, **Apply**.
 5. Back in Cloudflare, add a **Public hostname**: subdomain e.g. `im`, your domain, Service type `HTTP`, URL `UNRAID-IP:8088` (your Unraid server's LAN address, like `192.168.1.50:8088`).
-6. Your server address for the addon is `https://im.yourdomain.com/im_friends.php`. Test it the same way as above.
+6. Your server address for the addon is `https://im.yourdomain.com` (with or without `/im_friends.php` on the end; the addon adds it if it's missing). Test it in a browser with `/im_friends.php?key=testtest1` on the end, as above.
 
-**No domain (quick tunnel, for trying it out):** add the **infomanager-tunnel** template, then switch on **Advanced View** and change **Post Arguments** to `tunnel --no-autoupdate --url http://UNRAID-IP:8088` (leave the token empty; untick Required if it complains). Its log shows a `https://....trycloudflare.com` address; add `/im_friends.php` to it. This address changes every time the container restarts.
+**No domain (quick tunnel, for trying it out):** add the **infomanager-tunnel** template, then switch on **Advanced View** and change **Post Arguments** to `tunnel --no-autoupdate --url http://UNRAID-IP:8088` (leave the token empty; untick Required if it complains). Its log shows a `https://....trycloudflare.com` address; that's your server address. This address changes every time the container restarts.
 
 ## 3. In the game
 
@@ -55,7 +55,7 @@ If none of these are possible, the Resets tab's clipboard import and clipboard h
 
 ### Letting other addon users use it
 
-**Highwind public** = `1` in the relay template (the default) lets anyone with your server address get the Highwind times, with no group key. Friend locations still need the group key. To share it, just give people your address (`https://im.yourdomain.com/im_friends.php`). In game they go to **Resets > Highwind**, paste it into **Server address (automatic times)**, and click **Start server helper** (it starts with the addon after that). Times update every minute and the spawn alert works as usual. Set it to `0` to require the group key for Highwind too.
+**Highwind public** = `1` in the relay template (the default) lets anyone with your server address get the Highwind times, with no group key. Friend locations still need the group key. To share it, just give people your address (`https://im.yourdomain.com`). In game they go to **Resets > Highwind**, paste it into **Server address (automatic times)**, and click **Start server helper** (it starts with the addon after that). Times update every minute and the spawn alert works as usual. Set it to `0` to require the group key for Highwind too.
 
 ### Notes
 
