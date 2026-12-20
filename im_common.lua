@@ -65,7 +65,8 @@ C.BAGS = {
     { id = 3, name = 'Temporary' }, { id = 4, name = 'Locker' }, { id = 5, name = 'Satchel' },
     { id = 6, name = 'Sack' }, { id = 7, name = 'Case' }, { id = 8, name = 'Wardrobe' },
     { id = 9, name = 'Safe 2' }, { id = 10, name = 'Wardrobe 2' }, { id = 11, name = 'Wardrobe 3' },
-    { id = 12, name = 'Wardrobe 4' },
+    { id = 12, name = 'Wardrobe 4' }, { id = 13, name = 'Wardrobe 5' }, { id = 14, name = 'Wardrobe 6' },
+    { id = 15, name = 'Wardrobe 7' }, { id = 16, name = 'Wardrobe 8' },
 }
 function C.Item(id)
     local ok, it = pcall(function() return C.Res():GetItemById(id) end)

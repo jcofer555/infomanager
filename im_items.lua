@@ -358,6 +358,7 @@ local function DrawSettings()
     if (imgui.SmallButton('Reset position##bagspos')) then S.bags.x, S.bags.y = 420, 300; bagsFirst = true; Save() end
     Check('Show free slots instead of used / max', S.bags, 'free')
     imgui.Text('Bags to show:')
+    imgui.SameLine(); imgui.TextDisabled('(a bag you don\'t have, like Wardrobe 3-7 on HorizonXI, is left out)')
     for i, b in ipairs(C.BAGS) do
         if (b.id ~= 3) then
             if ((i - 1) % 5 ~= 0) then imgui.SameLine() end
