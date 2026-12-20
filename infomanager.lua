@@ -5278,6 +5278,7 @@ local CHECKS = {
     { 'cpauto', 'Auto /checkparam every 60 seconds', 'While the Character Info window is showing, runs /checkparam <me> every minute (hidden from chat) to keep the details current. Never while zoning.' },
     { 'skillups', 'Skill-ups from chat', 'Reads your skill-up lines in chat for skill decimals (12.3) and crafting skill-ups per hour' },
     { 'eschide', 'Keyboard: Esc x3 hides the window', 'Press Esc three times quickly to hide the Character Info window (Esc still reaches the game)' },
+    { 'padhide', 'Controller: B x3 hides, X x3 shows the window', 'On an Xbox controller, press B three times quickly to hide the Character Info window, or X three times quickly to show it (the presses still reach the game)' },
 }
 
 local function WS() return info.windowSettings or {} end
@@ -6024,7 +6025,7 @@ local function DrawInfoWindow()
         infoFocus = false
         if (imgui.SetNextWindowFocus ~= nil) then imgui.SetNextWindowFocus() end
     end
-    -- No separate Show button any more: /info shows the window.
+    -- No separate Show button any more: /info (or X x3 on a controller) shows the window.
     if (info.windowHidden) then return end
 
     local ws = info.windowSettings or {}
@@ -7705,6 +7706,34 @@ ashita.events.register('unload', 'infomanager_exphist_unload_cb', function() if 
 ashita.events.register('text_in', 'infomanager_gilhist_text_cb', function(e) if (info.settings.Tab('History')) then pcall(info.gilhist.OnText, e) end end)
 ashita.events.register('packet_in', 'infomanager_gilhist_in_cb', function(e) if (info.settings.Tab('History')) then info.gilhist.OnPacketIn(e) end end)
 ashita.events.register('packet_out', 'infomanager_gilhist_out_cb', function(e) if (info.settings.Tab('History')) then info.gilhist.OnPacketOut(e) end end)
+-- Xbox controller: pressing B three times quickly (within 0.8 seconds) hides the Character Info
+-- window and its popups, like the Hide button; pressing X three times quickly shows it again.
+-- Button ids as Ashita v4 reports them (B = 13, X = 14, same as tCrossBar's Xbox layout). The
+-- presses still reach the game. Can be turned off in Settings.
+-- Controllers the game reads through DirectInput send dinput_button instead (B = 49, X = 50,
+-- 128 = pressed), so both are handled.
+info.pad = { [13] = { down = false, presses = {} }, [14] = { down = false, presses = {} } }
+function info.PadHideButton(button, down)
+    local b = info.pad[button]
+    if (b == nil or not info.settings.On('padhide')) then return end
+    if (down and not b.down) then
+        local now, keep = os.clock(), {}
+        for _, t in ipairs(b.presses) do if (now - t <= 0.8) then keep[#keep + 1] = t end end
+        keep[#keep + 1] = now
+        if (#keep >= 3) then
+            keep = {}
+            info.windowHidden = (button == 13)
+        end
+        b.presses = keep
+    end
+    b.down = down
+end
+ashita.events.register('xinput_button', 'infomanager_padb_cb', function(e) info.PadHideButton(e.button, e.state == 1) end)
+ashita.events.register('dinput_button', 'infomanager_padbd_cb', function(e)
+    local map = { [49] = 13, [50] = 14 }
+    if (map[e.button] ~= nil) then info.PadHideButton(map[e.button], e.state == 128) end
+end)
+
 -- Keyboard: pressing Esc three times quickly (within 0.8 seconds) hides the Character Info window,
 -- like triple B on a controller. Held-key repeats don't count, and Esc still reaches the game.
 info.escPresses = {}

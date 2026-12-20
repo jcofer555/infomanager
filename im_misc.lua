@@ -5,7 +5,8 @@
 --    "Shut down?". Nothing is sent until you pick Yes (click it, or press Start; B, Back or No
 --    cancels). A is left alone: xmacro's palette (opened by the same bumper) runs its macro on A.
 --    Works whether the game reads the controller through XInput or DirectInput.
---  (Controller use of the Character Info window was removed at the user's request.)
+--  (The controller mouse for the Character Info window was removed at the user's request; B x3 / X x3
+--  to hide / show it is in infomanager.lua.)
 --  * TrueFPS (a separate plugin by SQLCommit): buttons for it in Settings, and optional load with
 --    InfoManager.
 --  * Credits page.

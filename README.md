@@ -235,7 +235,7 @@ XIUI (and similar overlays) draws on a layer that is always above every window, 
 
 **Auto /checkparam every 60 seconds** (a background check) refreshes the Status details while the window is showing. It never runs while zoning or for 20 seconds after, and its lines are kept out of chat.
 
-**Background checks:** untick to stop one from running: the aggro tint, the gil panel, the bottom bar, EXP boost tracking, currency capture, conquest capture, key item capture, quest and mission log capture (this is also how the addon tells if your subjob is unlocked), fame and clamming from chat, and the keyboard shortcut (press **Esc three times quickly** to hide the window; Esc still reaches the game). Hover a check to see what it does. Choices are saved in `window_settings.lua`.
+**Background checks:** untick to stop one from running: the aggro tint, the gil panel, the bottom bar, EXP boost tracking, currency capture, conquest capture, key item capture, quest and mission log capture (this is also how the addon tells if your subjob is unlocked), fame and clamming from chat, the controller shortcut (on an Xbox controller, press **B three times quickly** to hide the Character Info window and **X three times quickly** to show it; the presses still reach the game), and the keyboard shortcut (press **Esc three times quickly** to hide the window; Esc still reaches the game). Hover a check to see what it does. Choices are saved in `window_settings.lua`.
 
 **Items window panel** is the panel's on/off switch plus its item rows, colors and sizes (see [Items window panel settings](#items-window-panel-settings)).
 
