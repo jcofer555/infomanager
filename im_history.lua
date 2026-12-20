@@ -1,0 +1,220 @@
+-- InfoManager: Item history (shown in the History tab, "Items"). Every time the total count of an
+-- item on this character goes up or down, a row is saved: when, which item, how many came or went,
+-- and the likely source (trade with who, NPC shop, Auction House, delivery box, NPC, monster drop)
+-- taken from the same clues the Gil history uses. Moving an item between your own bags is not a
+-- change (totals over every bag are compared). Saved per character in item_history.lua.
+return function(info, ctx)
+local imgui = require('imgui')
+local C = info.C
+local M = {}
+local MAX_ROWS = 3000
+
+local H = { all = nil, snap = nil, snapChar = nil, pending = nil, nextAt = 0, zoneAt = 0, zoning = false,
+    recent = {}, fChar = nil, fDir = 0, fSrc = nil, fDate = 0, fMonth = nil, search = { '' } }
+
+local function Load() H.all = C.Load('item_history.lua') or {} end
+local function Save() C.Save('item_history.lua', H.all) end
+
+-- Total count of every item over all bags: { [id] = count }, or nil while bags look unloaded.
+local function Snapshot()
+    local t, any = {}, false
+    local ok = pcall(function()
+        local inv = C.Mem():GetInventory()
+        for _, b in ipairs(C.BAGS) do
+            local max = inv:GetContainerCountMax(b.id) or 0
+            for j = 1, max do
+                local e = inv:GetContainerItem(b.id, j)
+                if (e ~= nil and e.Id ~= 0 and e.Id ~= 65535) then
+                    t[e.Id] = (t[e.Id] or 0) + ((e.Count ~= nil and e.Count > 0) and e.Count or 1)
+                    any = true
+                end
+            end
+        end
+    end)
+    if (not ok or not any) then return nil end
+    return t
+end
+
+local function Diff(a, b)
+    local out = {}
+    for id, n in pairs(b) do
+        local d = n - (a[id] or 0)
+        if (d ~= 0) then out[#out + 1] = { id = id, d = d } end
+    end
+    for id, n in pairs(a) do
+        if (b[id] == nil) then out[#out + 1] = { id = id, d = -n } end
+    end
+    return out
+end
+
+local function Same(a, b)
+    for id, n in pairs(a) do if (b[id] ~= n) then return false end end
+    for id, n in pairs(b) do if (a[id] ~= n) then return false end end
+    return true
+end
+
+local function ChangeText(id, d)
+    return string.format('%s%d %s', d > 0 and '+' or '', d, C.ItemName(id))
+end
+
+-- Item changes in the last `secs` seconds that no gil row has claimed yet, as text.
+function M.RecentText(secs)
+    local now, parts = os.time(), {}
+    for _, r in ipairs(H.recent) do
+        if (not r.claimed and now - r.t <= secs) then
+            parts[#parts + 1] = ChangeText(r.id, r.d)
+            r.claimed = true
+        end
+    end
+    return table.concat(parts, ', ')
+end
+
+local function Commit(char, changes)
+    if (H.all == nil) then Load() end
+    local e = H.all[char] or { rows = {} }
+    H.all[char] = e
+    local src, who = 'Other', nil
+    if (info.gilhist and info.gilhist.Explain) then
+        local ok, s, w = pcall(info.gilhist.Explain)
+        if (ok) then src, who = s or 'Other', w end
+    end
+    local now = os.time()
+    local texts = {}
+    for _, c in ipairs(changes) do
+        e.rows[#e.rows + 1] = { t = now, id = c.id, n = C.ItemName(c.id), d = c.d, src = src, who = who }
+        texts[#texts + 1] = ChangeText(c.id, c.d)
+        H.recent[#H.recent + 1] = { t = now, id = c.id, d = c.d }
+    end
+    while (#e.rows > MAX_ROWS) do table.remove(e.rows, 1) end
+    while (#H.recent > 50) do table.remove(H.recent, 1) end
+    -- If a gil change was just recorded, these items belong to it (bought, sold, traded).
+    if (info.gilhist and info.gilhist.Attach and #texts > 0) then
+        local ok, done = pcall(info.gilhist.Attach, char, table.concat(texts, ', '), 15)
+        if (ok and done) then
+            for i = #H.recent - #changes + 1, #H.recent do H.recent[i].claimed = true end
+        end
+    end
+    Save()
+end
+
+function M.present()
+    if (not info.settings.Tab('History')) then H.snapChar = nil; return end
+    local now = os.clock()
+    if (now < H.nextAt) then return end
+    H.nextAt = now + 2
+    if (H.zoning or now - H.zoneAt < 6 or not C.InGame()) then return end
+    local char = C.PlayerName()
+    if (char == nil) then return end
+    local snap = Snapshot()
+    if (snap == nil) then return end
+    if (H.snapChar ~= char or H.snap == nil) then
+        H.snapChar, H.snap, H.pending = char, snap, nil
+        return
+    end
+    if (Same(H.snap, snap)) then H.pending = nil; return end
+    -- A change must hold for two reads in a row (bags can read half loaded for a moment).
+    if (H.pending == nil or not Same(H.pending, snap)) then H.pending = snap; return end
+    local changes = Diff(H.snap, snap)
+    H.snap, H.pending = snap, nil
+    if (#changes > 0 and #changes <= 80) then Commit(char, changes) end
+end
+
+function M.packet_in(e)
+    if (e.id == 0x00B) then H.zoning = true
+    elseif (e.id == 0x00A) then H.zoning = false; H.zoneAt = os.clock(); H.pending = nil end
+end
+
+-- ---------- drawing ----------
+function M.Draw()
+    if (H.all == nil) then Load() end
+    local gh = info.gilhist
+    local rows, chars, srcs, months = {}, {}, {}, {}
+    for char, e in pairs(H.all) do
+        chars[char] = true
+        if (H.fChar == nil or H.fChar == char) then
+            for _, r in ipairs(e.rows or {}) do
+                rows[#rows + 1] = { char = char, r = r }
+                srcs[r.src or 'Other'] = true
+                months[os.date('%Y-%m', r.t or 0)] = true
+            end
+        end
+    end
+    table.sort(rows, function(a, b) return (a.r.t or 0) > (b.r.t or 0) end)
+
+    local LX = 110
+    local p
+    imgui.Text('Character:'); imgui.SameLine(LX)
+    local list = { { 'All characters' } }
+    for _, c in ipairs(gh.SortedSet(chars)) do list[#list + 1] = { c, c } end
+    p = gh.Combo('##ihchar', 'Character', H.fChar or 'All characters', list)
+    if (p) then H.fChar = p[2] end
+    imgui.Text('Direction:'); imgui.SameLine(LX)
+    local DIRS = { 'All', 'Came in', 'Went out' }
+    list = {}
+    for i, v in ipairs(DIRS) do list[i] = { v, i - 1 } end
+    p = gh.Combo('##ihdir', 'Direction', DIRS[H.fDir + 1], list)
+    if (p) then H.fDir = p[2] end
+    imgui.Text('Source:'); imgui.SameLine(LX)
+    list = { { 'All sources' } }
+    for _, s in ipairs(gh.SortedSet(srcs)) do list[#list + 1] = { s, s } end
+    p = gh.Combo('##ihsrc', 'Source', H.fSrc or 'All sources', list)
+    if (p) then H.fSrc = p[2] end
+    imgui.Text('Date:'); imgui.SameLine(LX)
+    gh.DateCombo('##ihdate', H, months)
+    imgui.Text('Item search:'); imgui.SameLine(LX)
+    imgui.SetNextItemWidth(220)
+    imgui.InputText('##ihsearch', H.search, 64)
+    imgui.SameLine(); imgui.TextDisabled('item, name or source')
+    if (imgui.Button('Clear filters##ih')) then H.fChar, H.fDir, H.fSrc, H.fDate, H.fMonth, H.search[1] = nil, 0, nil, 0, nil, '' end
+    imgui.Separator()
+
+    local q = H.search[1]:lower()
+    local shown = {}
+    for _, x in ipairs(rows) do
+        local r = x.r
+        local ok = (H.fDir == 0 or (H.fDir == 1 and r.d > 0) or (H.fDir == 2 and r.d < 0))
+            and (H.fSrc == nil or (r.src or 'Other') == H.fSrc) and gh.DateOk(H, r.t or 0)
+        if (ok and q ~= '') then
+            ok = ((r.n or '') .. ' ' .. (r.who or '') .. ' ' .. (r.src or '')):lower():find(q, 1, true) ~= nil
+        end
+        if (ok) then shown[#shown + 1] = x end
+    end
+    imgui.Text(string.format('%d rows', #shown))
+    if (#rows == 0) then imgui.TextDisabled('No item changes recorded yet. Items that come and go are saved from now on while the addon runs.') end
+
+    local cols = { 'Date', 'Time', 'Character', 'Item', 'Change', 'Source', 'From / to' }
+    local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable)
+    if (imgui.BeginTable('##itemhist', #cols, flags, { 0, -4 })) then
+        imgui.TableSetupScrollFreeze(0, 1)
+        for _, c in ipairs(cols) do imgui.TableSetupColumn(c) end
+        local st = info.SortHeader('itemhist', cols)
+        info.SortRows(shown, st, {
+            function(x) return x.r.t or 0 end,
+            function(x) return tonumber(os.date('%H%M%S', x.r.t or 0)) end,
+            function(x) return x.char end,
+            function(x) return x.r.n end,
+            function(x) return x.r.d end,
+            function(x) return x.r.src or 'Other' end,
+            function(x) return x.r.who end,
+        })
+        local limit = math.min(#shown, 1500)
+        for i = 1, limit do
+            local x = shown[i]
+            local r = x.r
+            imgui.TableNextRow()
+            imgui.TableSetColumnIndex(0); imgui.Text(os.date('%Y-%m-%d', r.t or 0))
+            imgui.TableSetColumnIndex(1); imgui.Text(os.date('%H:%M:%S', r.t or 0))
+            imgui.TableSetColumnIndex(2); imgui.Text(x.char)
+            imgui.TableSetColumnIndex(3); imgui.Text(r.n or ('#' .. tostring(r.id)))
+            imgui.TableSetColumnIndex(4)
+            if (r.d > 0) then imgui.TextColored({ 0.45, 0.9, 0.45, 1 }, '+' .. r.d) else imgui.TextColored({ 1.0, 0.5, 0.45, 1 }, tostring(r.d)) end
+            imgui.TableSetColumnIndex(5); imgui.Text(r.src or 'Other')
+            imgui.TableSetColumnIndex(6); imgui.Text(r.who or '')
+        end
+        imgui.EndTable()
+    end
+end
+
+info.itemhist = M
+return M
+end

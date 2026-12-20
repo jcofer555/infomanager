@@ -4484,6 +4484,11 @@ local function Record(char, old, new)
     local e = H.all[char]
     e.rows = e.rows or {}
     e.rows[#e.rows + 1] = { t = os.time(), d = new - old, b = new, src = src, who = who }
+    -- Items that came or went just before (shop purchase, trade, NPC reward ...), from im_history.lua.
+    if (info.itemhist ~= nil) then
+        local okI, txt = pcall(info.itemhist.RecentText, 15)
+        if (okI and txt ~= nil and txt ~= '') then e.rows[#e.rows].items = txt end
+    end
     while (#e.rows > MAX_ROWS) do table.remove(e.rows, 1) end
     -- A trade or purchase only explains one change.
     for kind, c in pairs(H.ctx) do
@@ -4706,7 +4711,7 @@ local function Draw()
     imgui.Text('Text search:'); imgui.SameLine(LX)
     imgui.SetNextItemWidth(220)
     imgui.InputText('##ghsearch', H.search, 64)
-    imgui.SameLine(); imgui.TextDisabled('name, source or amount')
+    imgui.SameLine(); imgui.TextDisabled('name, source, item or amount')
 
     if (imgui.Button('Clear filters##gh')) then
         H.fChar, H.fDir, H.fSrc, H.fWho, H.fDate, H.fMonth, H.search[1] = nil, 0, nil, nil, 0, nil, ''
@@ -4724,7 +4729,7 @@ local function Draw()
             and (H.fWho == nil or r.who == H.fWho)
             and DateOk(H, r.t or 0)
         if (ok and q ~= '') then
-            local hay = ((r.who or '') .. ' ' .. (r.src or '') .. ' ' .. x.char .. ' ' .. tostring(math.abs(d))):lower()
+            local hay = ((r.who or '') .. ' ' .. (r.src or '') .. ' ' .. x.char .. ' ' .. tostring(math.abs(d)) .. ' ' .. (r.items or '')):lower()
             ok = hay:find(q, 1, true) ~= nil
         end
         if (ok) then
@@ -4740,7 +4745,7 @@ local function Draw()
         imgui.TextDisabled('No gil changes recorded yet. Changes are saved from now on while the addon runs.')
     end
 
-    local cols = { 'Date', 'Time', 'Character', 'Amount', 'Source', 'From / to', 'Balance' }
+    local cols = { 'Date', 'Time', 'Character', 'Amount', 'Source', 'From / to', 'Items', 'Balance' }
     local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable)
     if (imgui.BeginTable('##gilhist', #cols, flags, { 0, -4 })) then
         imgui.TableSetupScrollFreeze(0, 1)
@@ -4753,6 +4758,7 @@ local function Draw()
             function(x) return x.r.d or 0 end,
             function(x) return x.r.src or 'Other' end,
             function(x) return x.r.who end,
+            function(x) return x.r.items end,
             function(x) return x.r.b or 0 end,
         })
         for _, x in ipairs(shown) do
@@ -4770,16 +4776,48 @@ local function Draw()
             end
             imgui.TableSetColumnIndex(4); imgui.Text(r.src or 'Other')
             imgui.TableSetColumnIndex(5); imgui.Text(r.who or '')
-            imgui.TableSetColumnIndex(6); imgui.Text(FormatNumber(r.b or 0))
+            imgui.TableSetColumnIndex(6); imgui.Text(r.items or '')
+            if (r.items and imgui.IsItemHovered()) then imgui.SetTooltip(r.items) end
+            imgui.TableSetColumnIndex(7); imgui.Text(FormatNumber(r.b or 0))
         end
         imgui.EndTable()
     end
 end
 
+-- Adds item text to this character's latest gil row if it was recorded in the last `secs` seconds.
+local function Attach(char, text, secs)
+    if (H.all == nil) then Load() end
+    local e = H.all[char]
+    local r = e and e.rows and e.rows[#e.rows]
+    if (r == nil or os.time() - (r.t or 0) > (secs or 15)) then return false end
+    r.items = (r.items and r.items ~= '') and (r.items .. ', ' .. text) or text
+    Save()
+    return true
+end
+
 return { Tick = Tick, Draw = Draw, OnPacketIn = OnPacketIn, OnPacketOut = OnPacketOut, OnText = OnText, H = H,
-    Combo = Combo, SortedSet = SortedSet, DateCombo = DateCombo, DateOk = DateOk }
+    Combo = Combo, SortedSet = SortedSet, DateCombo = DateCombo, DateOk = DateOk, Explain = Explain, Attach = Attach }
 end)()
 -- ===== end Gil History tab =====
+-- History tab: Gil, EXP and Item history in one tab, picked with a dropdown. Item history is
+-- in im_history.lua (info.itemhist); without it only Gil and EXP are offered.
+info.historyKind = 'Gil'
+function info.DrawHistory()
+    local kinds = { 'Gil', 'EXP' }
+    if (info.itemhist ~= nil) then kinds[#kinds + 1] = 'Items' end
+    imgui.Text('History:'); imgui.SameLine(110)
+    imgui.SetNextItemWidth(220)
+    if (imgui.BeginCombo('##histkind', info.historyKind)) then
+        for _, k in ipairs(kinds) do
+            if (imgui.Selectable(k .. '##hk' .. k, k == info.historyKind)) then info.historyKind = k end
+        end
+        imgui.EndCombo()
+    end
+    imgui.Separator()
+    if (info.historyKind == 'EXP') then info.exphist.Draw()
+    elseif (info.historyKind == 'Items' and info.itemhist ~= nil) then info.itemhist.Draw()
+    else info.gilhist.Draw() end
+end
 -- ===== Exp History tab =====
 -- Every EXP or limit point gain (and EXP lost on death, and level ups) read from chat, saved as a
 -- row: date and time, amount, type, EXP chain number, what it came from (the monster defeated just
@@ -5005,16 +5043,15 @@ end)()
 -- off[key]. A hidden History or Metrics tab also stops that tab's recording.
 info.settings = (function()
 local TABS = { 'Status', 'Jobs', 'Skills', 'Rank', 'Currencies', 'Resets', 'Warps',
-    'Key Items', 'Quests', 'Missions', 'Items', 'LFP', 'Gil History', 'Exp History', 'Abilities', 'Exp Camps', 'Metrics' }
+    'Key Items', 'Quests', 'Missions', 'Items', 'LFP', 'History', 'Lookup', 'Exp Camps', 'Metrics' }
 -- Tabs whose background work stops when the tab is hidden.
 local TAB_WORK = {
     ['Items'] = 'saving bag contents for the Items tab and /find',
-    ['Gil History'] = 'recording gil changes',
-    ['Exp History'] = 'recording EXP gains',
+    ['History'] = 'recording gil, EXP and item changes',
     ['Metrics'] = 'the damage parser running in the background',
 }
 local CHECKS = {
-    { 'tally', 'Gil panel', 'The small Gil / Total gil / items panel on screen. Its item rows are set on the Items window panel page.' },
+    { 'tally', 'Items window panel', 'The small Gil / Total gil / items panel on screen. Its item rows are set on the Items window panel page.' },
     { 'bar', 'Bottom bar', 'The job and level bar at the bottom of the screen' },
     { 'expboost', 'EXP boost tracking', 'Watches for Dedication / EXP boost effects' },
     { 'currency', 'Currencies capture', 'Saves currencies when you open the Currencies menus' },
@@ -5037,6 +5074,22 @@ end
 local function On(key)
     local o = WS().off
     return not (o and o[key])
+end
+
+-- Every tab name in the order chosen on Settings > Tabs and checks (new tabs go at the end).
+local function Order()
+    local all, known = {}, {}
+    for _, n in ipairs(TABS) do all[#all + 1] = n end
+    for _, mt in ipairs(info.ModTabs()) do all[#all + 1] = mt.name end
+    for _, n in ipairs(all) do known[n] = true end
+    local out, used = {}, {}
+    for _, n in ipairs(WS().tabOrder or {}) do
+        if (known[n] and not used[n]) then out[#out + 1] = n; used[n] = true end
+    end
+    for _, n in ipairs(all) do
+        if (not used[n]) then out[#out + 1] = n; used[n] = true end
+    end
+    return out
 end
 
 local function Set(field, key, value)
@@ -5073,20 +5126,38 @@ local function DrawGeneral()
     end
     imgui.Separator()
     imgui.Text('Tabs')
-    imgui.TextDisabled('Untick a tab to hide it. Settings always stays.')
-    if (imgui.BeginTable('##settabs', 3)) then
-        local allTabs = {}
-        for _, n in ipairs(TABS) do allTabs[#allTabs + 1] = n end
-        for _, mt in ipairs(info.ModTabs()) do allTabs[#allTabs + 1] = mt.name end
-        for _, name in ipairs(allTabs) do
+    imgui.TextDisabled('Untick a tab to hide it. Use Up / Down to change the tab order. Settings always stays last.')
+    local order = Order()
+    local moved = nil
+    if (imgui.BeginTable('##settabs', 2, ImGuiTableFlags_RowBg)) then
+        imgui.TableSetupColumn('Tab')
+        imgui.TableSetupColumn('Order', ImGuiTableColumnFlags_WidthFixed, 110)
+        for i, name in ipairs(order) do
+            imgui.TableNextRow()
             imgui.TableNextColumn()
             local v = { Tab(name) }
             if (imgui.Checkbox(name .. '##settab', v)) then Set('hiddenTabs', name, v[1]) end
             if (TAB_WORK[name] and imgui.IsItemHovered()) then
                 imgui.SetTooltip('Hiding this tab also stops ' .. TAB_WORK[name] .. '.')
             end
+            imgui.TableNextColumn()
+            if (i > 1 and imgui.SmallButton('Up##tu' .. i)) then moved = { i, i - 1 } end
+            if (i < #order) then
+                if (i > 1) then imgui.SameLine() end
+                if (imgui.SmallButton('Down##td' .. i)) then moved = { i, i + 1 } end
+            end
         end
         imgui.EndTable()
+    end
+    if (moved ~= nil) then
+        order[moved[1]], order[moved[2]] = order[moved[2]], order[moved[1]]
+        info.windowSettings = info.windowSettings or {}
+        info.windowSettings.tabOrder = order
+        info.SaveWindowSettings()
+    end
+    if (WS().tabOrder ~= nil and imgui.SmallButton('Default tab order')) then
+        info.windowSettings.tabOrder = nil
+        info.SaveWindowSettings()
     end
     imgui.Separator()
     imgui.Text('Background checks')
@@ -5150,7 +5221,7 @@ local function Draw()
     end
 end
 
-return { Tab = Tab, On = On, Draw = Draw }
+return { Tab = Tab, On = On, Draw = Draw, Order = Order }
 end)()
 -- ===== end Settings tab =====
 -- ===== Abilities tab =====
@@ -5215,7 +5286,21 @@ local function DrawDetails()
     imgui.TextColored({ 1.0, 0.85, 0.4, 1.0 }, e.n)
     imgui.SameLine(); imgui.TextDisabled('(' .. e.c .. ')')
     imgui.PushTextWrapPos(0)
-    imgui.Text((e.r and 'Jobs: ' or 'Jobs and levels: ') .. JobsText(e))
+    -- Your current main job (and sub job) are shown in green.
+    imgui.Text(e.r and 'Jobs:' or 'Jobs and levels:')
+    local mj, sj = 0, 0
+    pcall(function()
+        local pl = AshitaCore:GetMemoryManager():GetPlayer()
+        mj, sj = pl:GetMainJob() or 0, pl:GetSubJob() or 0
+    end)
+    for _, j in ipairs(JOB_ORDER) do
+        local lv = e.j[j]
+        if (lv ~= nil) then
+            imgui.SameLine()
+            local t = (lv > 0) and (j .. ' ' .. lv) or j
+            if (JobNames[mj] == j or JobNames[sj] == j) then imgui.TextColored({ 0.45, 1.0, 0.45, 1 }, t) else imgui.Text(t) end
+        end
+    end
     if (e.r) then imgui.Text('Needs: ' .. e.r) end
     for _, kv in ipairs(e.d or {}) do
         imgui.TextDisabled(kv[1] .. ':'); imgui.SameLine(); imgui.Text(kv[2])
@@ -5328,6 +5413,19 @@ end
 return { Draw = Draw }
 end)()
 -- ===== end Abilities tab =====
+-- Lookup tab: abilities / spells (above) and any item (im_lookup.lua, info.itemLookup).
+info.lookupKind = 'Items'
+function info.DrawLookup()
+    if (info.itemLookup == nil) then info.abilities.Draw(); return end
+    imgui.Text('Look up:'); imgui.SameLine(110)
+    for _, k in ipairs({ 'Items', 'Abilities and spells' }) do
+        if (imgui.RadioButton(k .. '##lk', info.lookupKind == k)) then info.lookupKind = k end
+        imgui.SameLine()
+    end
+    imgui.NewLine()
+    imgui.Separator()
+    if (info.lookupKind == 'Items') then info.itemLookup.Draw() else info.abilities.Draw() end
+end
 -- ===== end Exp Camps tab =====
 
 -- ===== Aggro warning tint =====
@@ -5833,110 +5931,88 @@ local function DrawInfoWindow()
             info.DrawJobHeader(d)
             imgui.Separator()
             if (imgui.BeginTabBar('infotabs')) then
-                if (info.settings.Tab('Status') and imgui.BeginTabItem('Status')) then
-                    DrawStatus(d)
-                    imgui.EndTabItem()
-                end
-                if (info.settings.Tab('Jobs') and imgui.BeginTabItem('Jobs')) then
-                    if (imgui.BeginTable('jobs', 2, ImGuiTableFlags_RowBg)) then
-                        imgui.TableSetupColumn('Job')
-                        imgui.TableSetupColumn('Level')
-                        local st = info.SortHeader('jobs', { 'Job', 'Level' })
-                        -- Jobs in alphabetical order (BLM, BLU, BRD, ...) unless a header was clicked.
-                        local jobOrder = SortedKeys(JobNames)
-                        table.sort(jobOrder, function(x, y) return JobNames[x] < JobNames[y] end)
-                        info.SortRows(jobOrder, st, {
-                            function(id) return JobNames[id] end,
-                            function(id) return d.jobs[id] or 0 end,
-                        })
-                        for _, id in ipairs(jobOrder) do
-                            imgui.TableNextRow()
-                            imgui.TableSetColumnIndex(0); imgui.Text(JobNames[id])
-                            imgui.TableSetColumnIndex(1); imgui.Text(tostring(d.jobs[id] or 0))
+                -- Each built-in tab draws itself (BeginTabItem ... EndTabItem); module tabs come from
+                -- info.ModTabs(). They are drawn in the order set on Settings > Tabs and checks.
+                if (info.tabEntries == nil) then
+                    local function Simple(name, fn)
+                        return function(dd)
+                            if (info.selectTab == name) then
+                                info.selectTab = nil
+                                if (imgui.BeginTabItem(name, nil, ImGuiTabItemFlags_SetSelected or 2)) then fn(dd); imgui.EndTabItem() end
+                            elseif (imgui.BeginTabItem(name)) then
+                                fn(dd)
+                                imgui.EndTabItem()
+                            end
                         end
-                        imgui.EndTable()
                     end
-                    imgui.EndTabItem()
+                    local function LogTab(name, kind, areas)
+                        return function(dd)
+                            local fl = info.guides.TabFlags(kind)
+                            local open
+                            if (fl ~= 0) then open = imgui.BeginTabItem(name, nil, fl) else open = imgui.BeginTabItem(name) end
+                            if (open) then
+                                DrawLog(dd, kind, areas)
+                                imgui.EndTabItem()
+                            end
+                        end
+                    end
+                    info.tabEntries = {
+                        ['Status'] = Simple('Status', function(dd) DrawStatus(dd) end),
+                        ['Jobs'] = Simple('Jobs', function(dd)
+                            if (imgui.BeginTable('jobs', 2, ImGuiTableFlags_RowBg)) then
+                                imgui.TableSetupColumn('Job')
+                                imgui.TableSetupColumn('Level')
+                                local st = info.SortHeader('jobs', { 'Job', 'Level' })
+                                -- Jobs in alphabetical order (BLM, BLU, BRD, ...) unless a header was clicked.
+                                local jobOrder = SortedKeys(JobNames)
+                                table.sort(jobOrder, function(x, y) return JobNames[x] < JobNames[y] end)
+                                info.SortRows(jobOrder, st, {
+                                    function(id) return JobNames[id] end,
+                                    function(id) return dd.jobs[id] or 0 end,
+                                })
+                                for _, id in ipairs(jobOrder) do
+                                    imgui.TableNextRow()
+                                    imgui.TableSetColumnIndex(0); imgui.Text(JobNames[id])
+                                    imgui.TableSetColumnIndex(1); imgui.Text(tostring(dd.jobs[id] or 0))
+                                end
+                                imgui.EndTable()
+                            end
+                        end),
+                        ['Skills'] = Simple('Skills', function(dd) info.DrawSkillsTab(dd) end),
+                        ['Rank'] = Simple('Rank', function(dd) DrawRank(dd) end),
+                        ['Currencies'] = Simple('Currencies', function(dd) DrawCurrencies(dd) end),
+                        ['Resets'] = Simple('Resets', function(dd) DrawResets(dd) end),
+                        ['Warps'] = Simple('Warps', function(dd) DrawWarps(dd) end),
+                        ['Key Items'] = Simple('Key Items', function(dd) DrawKeyItems(dd) end),
+                        ['Quests'] = LogTab('Quests', 'quests', QuestAreas),
+                        ['Missions'] = LogTab('Missions', 'missions', MissionAreas),
+                        ['Items'] = function()
+                            -- /find selects this tab on the frame after it is typed.
+                            local itemsFlags = info.selectItemsTab and (ImGuiTabItemFlags_SetSelected or 2) or 0
+                            info.selectItemsTab = false
+                            local itemsOpen
+                            if (itemsFlags ~= 0) then itemsOpen = imgui.BeginTabItem('Items', nil, itemsFlags) else itemsOpen = imgui.BeginTabItem('Items') end
+                            if (itemsOpen) then
+                                Items.Draw()
+                                imgui.EndTabItem()
+                            end
+                        end,
+                        ['LFP'] = Simple('LFP', function() info.lfp.Draw() end),
+                        ['History'] = Simple('History', function() info.DrawHistory() end),
+                        ['Lookup'] = Simple('Lookup', function() info.DrawLookup() end),
+                        ['Exp Camps'] = Simple('Exp Camps', function() info.expcamps.Draw() end),
+                        ['Metrics'] = Simple('Metrics', function() info.metrics.Draw() end),
+                    }
                 end
-                if (info.settings.Tab('Skills') and imgui.BeginTabItem('Skills')) then
-                    info.DrawSkillsTab(d)
-                    imgui.EndTabItem()
-                end
-                if (info.settings.Tab('Rank') and imgui.BeginTabItem('Rank')) then
-                    DrawRank(d)
-                    imgui.EndTabItem()
-                end
-                if (info.settings.Tab('Currencies') and imgui.BeginTabItem('Currencies')) then
-                    DrawCurrencies(d)
-                    imgui.EndTabItem()
-                end
-                if (info.settings.Tab('Resets') and imgui.BeginTabItem('Resets')) then
-                    DrawResets(d)
-                    imgui.EndTabItem()
-                end
-                if (info.settings.Tab('Warps') and imgui.BeginTabItem('Warps')) then
-                    DrawWarps(d)
-                    imgui.EndTabItem()
-                end
-                if (info.settings.Tab('Key Items') and imgui.BeginTabItem('Key Items')) then
-                    DrawKeyItems(d)
-                    imgui.EndTabItem()
-                end
-                local logTabFlags = info.guides.TabFlags('quests')
-                local logTabOpen
-                if (not info.settings.Tab('Quests')) then logTabOpen = false
-                elseif (logTabFlags ~= 0) then logTabOpen = imgui.BeginTabItem('Quests', nil, logTabFlags) else logTabOpen = imgui.BeginTabItem('Quests') end
-                if (logTabOpen) then
-                    DrawLog(d, 'quests', QuestAreas)
-                    imgui.EndTabItem()
-                end
-                local logTabFlags = info.guides.TabFlags('missions')
-                local logTabOpen
-                if (not info.settings.Tab('Missions')) then logTabOpen = false
-                elseif (logTabFlags ~= 0) then logTabOpen = imgui.BeginTabItem('Missions', nil, logTabFlags) else logTabOpen = imgui.BeginTabItem('Missions') end
-                if (logTabOpen) then
-                    DrawLog(d, 'missions', MissionAreas)
-                    imgui.EndTabItem()
-                end
-                -- /find selects this tab on the frame after it is typed.
-                local itemsFlags = info.selectItemsTab and (ImGuiTabItemFlags_SetSelected or 2) or 0
-                info.selectItemsTab = false
-                local itemsOpen
-                if (not info.settings.Tab('Items')) then
-                    itemsOpen = false
-                elseif (itemsFlags ~= 0) then
-                    itemsOpen = imgui.BeginTabItem('Items', nil, itemsFlags)
-                else
-                    itemsOpen = imgui.BeginTabItem('Items')
-                end
-                if (itemsOpen) then
-                    Items.Draw()
-                    imgui.EndTabItem()
-                end
-                if (info.settings.Tab('LFP') and imgui.BeginTabItem('LFP')) then
-                    info.lfp.Draw()
-                    imgui.EndTabItem()
-                end
-                if (info.settings.Tab('Gil History') and imgui.BeginTabItem('Gil History')) then
-                    info.gilhist.Draw()
-                    imgui.EndTabItem()
-                end
-                if (info.settings.Tab('Exp History') and imgui.BeginTabItem('Exp History')) then
-                    info.exphist.Draw()
-                    imgui.EndTabItem()
-                end
-                if (info.settings.Tab('Abilities') and imgui.BeginTabItem('Abilities')) then
-                    info.abilities.Draw()
-                    imgui.EndTabItem()
-                end
-                if (info.settings.Tab('Exp Camps') and imgui.BeginTabItem('Exp Camps')) then
-                    info.expcamps.Draw()
-                    imgui.EndTabItem()
-                end
-                for _, mt in ipairs(info.ModTabs()) do info.DrawModTab(mt, d) end
-                if (info.settings.Tab('Metrics') and imgui.BeginTabItem('Metrics')) then
-                    info.metrics.Draw()
-                    imgui.EndTabItem()
+                local modByName = {}
+                for _, mt in ipairs(info.ModTabs()) do modByName[mt.name] = mt end
+                for _, name in ipairs(info.settings.Order()) do
+                    if (modByName[name] ~= nil) then
+                        info.DrawModTab(modByName[name], d)
+                    elseif (info.tabEntries[name] ~= nil and info.settings.Tab(name)) then
+                        local okT, errT = pcall(info.tabEntries[name], d)
+                        if (not okT) then info.modErrors['tab:' .. name] = tostring(errT) end
+                    end
                 end
                 local setFlags = info.selectSettings and (ImGuiTabItemFlags_SetSelected or 2) or 0
                 local setOpen
@@ -7358,12 +7434,12 @@ ashita.events.register('unload', 'infomanager_unload_cb', Items.OnUnload)
 ashita.events.register('text_in', 'infomanager_checkparam_cb', OnCheckparamText)
 ashita.events.register('text_in', 'infomanager_skills_cb', function(e) if (info.settings.On('skillups')) then pcall(info.skills.OnText, e) end end)
 ashita.events.register('text_in', 'infomanager_fame_cb', function(e) if (info.settings.On('fame')) then return OnFameText(e) end end)
-ashita.events.register('text_in', 'infomanager_exphist_text_cb', function(e) if (info.settings.Tab('Exp History')) then pcall(info.exphist.OnText, e) end end)
+ashita.events.register('text_in', 'infomanager_exphist_text_cb', function(e) if (info.settings.Tab('History')) then pcall(info.exphist.OnText, e) end end)
 ashita.events.register('d3d_present', 'infomanager_exphist_cb', function() pcall(info.exphist.Tick) end)
 ashita.events.register('unload', 'infomanager_exphist_unload_cb', function() if (info.exphist.X.dirty) then pcall(info.exphist.Save) end end)
-ashita.events.register('text_in', 'infomanager_gilhist_text_cb', function(e) if (info.settings.Tab('Gil History')) then pcall(info.gilhist.OnText, e) end end)
-ashita.events.register('packet_in', 'infomanager_gilhist_in_cb', function(e) if (info.settings.Tab('Gil History')) then info.gilhist.OnPacketIn(e) end end)
-ashita.events.register('packet_out', 'infomanager_gilhist_out_cb', function(e) if (info.settings.Tab('Gil History')) then info.gilhist.OnPacketOut(e) end end)
+ashita.events.register('text_in', 'infomanager_gilhist_text_cb', function(e) if (info.settings.Tab('History')) then pcall(info.gilhist.OnText, e) end end)
+ashita.events.register('packet_in', 'infomanager_gilhist_in_cb', function(e) if (info.settings.Tab('History')) then info.gilhist.OnPacketIn(e) end end)
+ashita.events.register('packet_out', 'infomanager_gilhist_out_cb', function(e) if (info.settings.Tab('History')) then info.gilhist.OnPacketOut(e) end end)
 -- Xbox controller: pressing B three times quickly (within 0.8 seconds) hides the Character Info
 -- window and its popups, like the Hide button; pressing X three times quickly shows it again.
 -- Button ids as Ashita v4 reports them (B = 13, X = 14, same as tCrossBar's Xbox layout). The
@@ -7432,5 +7508,5 @@ ashita.events.register('unload', 'infomanager_overlays_unload_cb', function()
     if (info.overlaysHidden) then pcall(info.SetOverlaysHidden, false) end
 end)
 ashita.events.register('d3d_present', 'infomanager_gilhist_cb', function()
-    if (info.settings.Tab('Gil History')) then pcall(info.gilhist.Tick) else info.gilhist.H.seenChar = nil end -- off: start fresh when turned back on
+    if (info.settings.Tab('History')) then pcall(info.gilhist.Tick) else info.gilhist.H.seenChar = nil end -- off: start fresh when turned back on
 end)
