@@ -2208,6 +2208,17 @@ local function DrawResets(d)
             imgui.SameLine(250)
             imgui.Text(EcoSneak[n])
         end
+        -- Yell for a party for this nation: {Summoner} {Looking for Party} Eco <nation> {/tell}
+        -- ({...} are sent as auto-translate phrases).
+        imgui.SameLine(400)
+        if (imgui.SmallButton('Yell LFP##ecoyell' .. n)) then
+            if (os.clock() - (info.ecoYellAt or -10) >= 3) then
+                info.ecoYellAt = os.clock()
+                local msg = info.autotrans.Convert('{Summoner} {Looking for Party} Eco ' .. EcoNames[n] .. ' {/tell}')
+                AshitaCore:GetChatManager():QueueCommand(1, '/yell ' .. msg)
+            end
+        end
+        if (imgui.IsItemHovered()) then imgui.SetTooltip('Yells: {Summoner} {Looking for Party} Eco ' .. EcoNames[n] .. ' {/tell}') end
     end
     if (info.DrawResetsExtra ~= nil) then pcall(info.DrawResetsExtra, d) end
 end
