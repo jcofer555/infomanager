@@ -115,7 +115,7 @@ local function EcoItem(msg)
     if (nation == nil) then return end
     -- Only your own: "You obtain ..." or "<your name> obtains ...".
     local me = (C.PlayerName() or ''):lower()
-    local who = low:match('^%s*(%S+)%s+obtains?')
+    local who = low:match('(%S+)%s+obtains? an? indigested') -- (a timestamp addon can put [12:34] in front)
     if (who ~= 'you' and who ~= me) then return end
     if (os.clock() - ecoSeen < 2) then return end -- the same drop can show twice
     ecoSeen = os.clock()
