@@ -73,7 +73,7 @@ local DIRS = { 'N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW' }
 local DAY_ELEMENT = { 'Fire', 'Earth', 'Water', 'Wind', 'Ice', 'Lightning', 'Light', 'Dark' }
 local CDEF = { layout = 'stacked', vdate = false, dayElement = false, sec = false, h12 = false, coords = false, xyz = false, cfollow = false,
     zone = false, cstyle = 'ring', csize = 22, ctext = true, cneedle = { 1.0, 0.85, 0.25, 1 }, cring = { 1, 1, 1, 0.65 },
-    cnorth = { 1.0, 0.45, 0.45, 1 }, text = { 1, 1, 1, 1 }, hideMenus = true, otherClock = false, lock = false }
+    cnorth = { 1.0, 0.45, 0.45, 1 }, text = { 1, 1, 1, 1 }, hideMenus = true, hideSmall = true, otherClock = false, lock = false }
 for k, v in pairs(CDEF) do if (S.clock[k] == nil) then S.clock[k] = v end end
 
 -- Game menu / cutscene detection (memory signatures by Velyn, as used by XIUI).
@@ -98,7 +98,9 @@ end
 local function GameUiUp()
     local ok, r = pcall(function()
         local m = MenuShort()
-        if (m ~= '' and not IGNORED_MENUS[m]) then return true end
+        -- Every game menu counts (the target menu with Chat / Magic / Abilities too), except the chat
+        -- input line. "Not for small menus" goes back to XIUI's list, which skips the combat menus.
+        if (m ~= '' and m ~= 'inline' and (S.clock.hideSmall ~= false or not IGNORED_MENUS[m])) then return true end
         if (G.event ~= nil and G.event ~= 0) then
             local ptr = ashita.memory.read_uint32(G.event + 1)
             if (ptr ~= 0 and ashita.memory.read_uint8(ptr) == 1) then return true end
@@ -730,6 +732,8 @@ local function DrawSettings()
     imgui.SetNextItemWidth(160)
     if (imgui.SliderFloat('Background##clkbg', bg, 0.0, 1.0, '%.2f')) then c.bg = bg[1]; Save() end
     chk('Hide while a game menu, the map or a cutscene is up##clkhm', 'hideMenus', 'Addon windows are always drawn on top of the game\'s own windows, so the clock steps aside\ninstead. It also never pulls itself in front of other addon windows.')
+    imgui.SameLine()
+    chk('Small menus too##clkhs', 'hideSmall', 'Also hide for the small menus: the target menu (Chat, Magic, Abilities, Trust...), the magic and\nability lists, chat mode and macro palettes. Only typing in chat keeps it showing.')
     chk('Turn off Ashita\'s "clock" addon while this clock is on##clkother', 'otherClock', 'Unloads the clock addon (if you have it) while this clock is on, and loads it back when you turn this clock off.\nThe game\'s own time display in the main menu is part of the game and can\'t be removed by an addon.')
     imgui.Separator()
     imgui.TextDisabled('If the compass points the wrong way in game, fix it here:')
