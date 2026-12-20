@@ -140,6 +140,46 @@ function C.Gil()
     return (ok and g) or 0
 end
 
+-- Saved bag contents of every character (from the Items tab files): { [char] = { [itemId] = count } }.
+local ownCache, ownAt = nil, -999
+function C.OwnedAll()
+    if (ownCache ~= nil and os.clock() - ownAt < 30) then return ownCache end
+    ownCache, ownAt = {}, os.clock()
+    local dir = ctx.dir .. '\\items\\'
+    local f = io.open(dir .. 'characters.txt', 'r')
+    if (f == nil) then return ownCache end
+    local names = {}
+    for line in f:lines() do if (line ~= '') then names[#names + 1] = line end end
+    f:close()
+    for _, n in ipairs(names) do
+        local t = {}
+        local g = io.open(dir .. n .. '.txt', 'r')
+        if (g ~= nil) then
+            for line in g:lines() do
+                local _, id, cnt = line:match('^([^\t]*)\t(%d+)\t(%d+)\t')
+                if (id ~= nil) then t[tonumber(id)] = (t[tonumber(id)] or 0) + tonumber(cnt) end
+            end
+            g:close()
+        end
+        ownCache[n] = t
+    end
+    return ownCache
+end
+-- "You: 3   Alt: 1" style text for an item id (live count for this character), or nil.
+function C.OwnedText(id)
+    if (id == nil) then return nil end
+    local me = C.PlayerName()
+    local parts = {}
+    local mine = C.CountItem(id)
+    if (mine > 0) then parts[#parts + 1] = 'You: ' .. mine end
+    for n, t in pairs(C.OwnedAll()) do
+        if (n ~= me and (t[id] or 0) > 0) then parts[#parts + 1] = n .. ': ' .. t[id] end
+    end
+    if (#parts == 0) then return nil end
+    table.sort(parts)
+    return table.concat(parts, '   ')
+end
+
 -- ----- files -----
 local function ser(v, ind)
     ind = ind or ''
