@@ -39,7 +39,7 @@ $nextHw = Get-Date
 $lastHw = ''
 $lastName = ''
 $lastUrl = ''
-$lastKey = ''
+$posted = @{}   # group keys we've put our name on (to take it off again)
 while ($true) {
     if (Test-Path $stopFile) { Remove-Item -Path $stopFile -Force; break }
     if ($GamePid -gt 0 -and -not (Get-Process -Id $GamePid)) { break }
@@ -54,27 +54,49 @@ while ($true) {
             if ($o['url'] -notmatch '\.php($|\?)') { $o['url'] += '/im_friends.php' }
         }
         if ($o['url'] -and $o['url'] -match '^https?://') {
-          if ($o['key']) {
-            $body = @{ key = $o['key'] }
-            $fresh = ($o['on'] -eq '1') -and ([int64]$o['t'] -gt ($now - 90))
-            if ($fresh -and $o['name']) {
-                $body.name = $o['name']; $body.zone = $o['zone']; $body.grid = $o['grid']
-                $lastName = $o['name']; $lastUrl = $o['url']; $lastKey = $o['key']
-            } elseif ($o['on'] -ne '1' -and $lastName) {
-                $body.name = $lastName; $body.off = '1'; $lastName = ''
+          # Several group keys (one per group of friends): tab-separated on the keys= line.
+          $keys = @()
+          if ($o['keys']) { $keys = @($o['keys'].Split("`t") | Where-Object { $_.Length -ge 8 }) }
+          elseif ($o['key']) { $keys = @($o['key']) }
+          $fresh = ($o['on'] -eq '1') -and ([int64]$o['t'] -gt ($now - 90)) -and $o['name']
+          # Take our name off groups that were removed, or all of them when sharing is off.
+          foreach ($k in @($posted.Keys)) {
+              if ($o['on'] -ne '1' -or -not ($keys -contains $k)) {
+                  try { Invoke-RestMethod -Uri $o['url'] -Method Post -Body @{ key = $k; name = $lastName; off = '1' } -TimeoutSec 10 | Out-Null } catch {}
+                  $posted.Remove($k)
+              }
+          }
+          if ($keys.Count -gt 0) {
+            $seen = @{}; $okCount = 0; $err = ''
+            foreach ($k in $keys) {
+                $body = @{ key = $k }
+                if ($fresh) {
+                    $body.name = $o['name']; $body.zone = $o['zone']; $body.grid = $o['grid']
+                    $lastName = $o['name']; $lastUrl = $o['url']; $posted[$k] = $true
+                }
+                try {
+                    $r = [string](Invoke-RestMethod -Uri $o['url'] -Method Post -Body $body -TimeoutSec 10)
+                    $okCount++
+                    foreach ($line in ($r -split "`r?`n")) {
+                        $f = $line.Split("`t")
+                        if ($f.Count -ge 4) {
+                            $id = $f[0].ToLower()
+                            if (-not $seen.ContainsKey($id) -or [int64]$f[3] -gt [int64]($seen[$id].Split("`t")[3])) { $seen[$id] = $line }
+                        }
+                    }
+                } catch { if (-not $err) { $err = $_.Exception.Message } }
             }
-            try {
-                $r = Invoke-RestMethod -Uri $o['url'] -Method Post -Body $body -TimeoutSec 10
-                Set-Content -Path $inFile -Value ("ok`t$now`n" + [string]$r) -Encoding UTF8
-            } catch {
-                Set-Content -Path $inFile -Value ("error`t$now`t" + $_.Exception.Message) -Encoding UTF8
+            if ($okCount -gt 0) {
+                Set-Content -Path $inFile -Value ("ok`t$now`n" + (($seen.Values) -join "`n")) -Encoding UTF8
+            } else {
+                Set-Content -Path $inFile -Value ("error`t$now`t" + $err) -Encoding UTF8
             }
           }
             # Highwind times only need the server address (key sent if you have one).
             if ((Get-Date) -ge $nextHw) {
                 $nextHw = (Get-Date).AddSeconds(60)
                 $hb = @{ what = 'highwind' }
-                if ($o['key']) { $hb.key = $o['key'] }
+                if ($keys.Count -gt 0) { $hb.key = $keys[0] }
                 try {
                     $hw = [string](Invoke-RestMethod -Uri $o['url'] -Method Post -Body $hb -TimeoutSec 10)
                     if ($hw -match 'Last' -and $hw -ne $lastHw) {
@@ -87,9 +109,11 @@ while ($true) {
     }
     Start-Sleep -Milliseconds 1000
 }
-# Leaving: take yourself off the list so friends don't see an old spot.
-if ($lastName -and $lastUrl -and $lastKey) {
-    try { Invoke-RestMethod -Uri $lastUrl -Method Post -Body @{ key = $lastKey; name = $lastName; off = '1' } -TimeoutSec 5 | Out-Null } catch {}
+# Leaving: take yourself off every group so friends don't see an old spot.
+if ($lastName -and $lastUrl) {
+    foreach ($k in @($posted.Keys)) {
+        try { Invoke-RestMethod -Uri $lastUrl -Method Post -Body @{ key = $k; name = $lastName; off = '1' } -TimeoutSec 5 | Out-Null } catch {}
+    }
 }
 Remove-Item -Path $aliveFile -Force
 $mutex.ReleaseMutex()

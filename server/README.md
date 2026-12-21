@@ -29,7 +29,7 @@ Everything here runs as plain Unraid Docker containers from templates (no Docker
 
 ## 3. In the game
 
-Friends tab > **Share locations with friends**: tick sharing, enter the server address and a group key you make up (8+ characters), and click **Start helper** (or tick **Start it with the addon**, or type `/friendshare`). Give the address and key only to the friends who should see you. If the server can't be reached, the Friends tab and chat say so.
+Friends tab > **Share locations with friends**: tick sharing, enter the server address, add a group key you make up (8+ characters) for each group of friends with **Add group key**, and click **Start helper** (or tick **Start it with the addon**, or type `/friendshare`). Give the address and each key only to the friends who should see you. If the server can't be reached, the Friends tab and chat say so.
 
 ## 4. Optional: Highwind times from Discord
 
@@ -46,6 +46,8 @@ This is a real Discord bot account (not your own account), so it is allowed by D
 ### Getting the times into your channel
 
 Pick whichever works. They can be combined.
+
+- **Paste it yourself:** in Discord, right-click a Highwind TOD Bot `/tod` reply > **Copy Text**, and paste it into your `highwind-todos` channel. The bot reads pasted lists too, so one paste updates everyone using your server.
 
 - **Follow the HorizonXI channel (best, if offered):** in the HorizonXI Highwind Discord, if #highwind-todos shows a **Follow** button, follow it into your `highwind-todos` channel. Every post there is copied to yours and the bot reads it, so everyone's kills come in automatically.
 - **Add the Highwind TOD Bot to your server:** its data is shared across servers, so `/tod` in your channel shows the same community times. Ask the TOD Bot's maker (clanofartisans on GitHub) for an invite link if there isn't a public one. Then anyone (you or the bot's other users) running `/tod` there updates the server.

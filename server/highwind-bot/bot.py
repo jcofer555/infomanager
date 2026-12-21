@@ -126,7 +126,9 @@ def update(found: dict) -> None:
 
 
 async def check(msg: discord.Message) -> None:
-    if not msg.author.bot or msg.author == client.user or not wanted_channel(msg.channel):
+    # TOD Bot posts, and also a /tod reply that a person pasted (Discord's "Copy Text" keeps the
+    # <t:...> times), so anyone in the channel can update everyone by pasting one.
+    if msg.author == client.user or not wanted_channel(msg.channel):
         return
     update(times_from(msg))
 
@@ -135,16 +137,24 @@ async def check(msg: discord.Message) -> None:
 async def on_ready():
     print(f"logged in as {client.user}", flush=True)
     # Pick up the latest list that was posted while the bot was offline.
+    watching = 0
     for guild in client.guilds:
         for ch in guild.text_channels:
             if not wanted_channel(ch):
                 continue
+            watching += 1
+            print(f"watching #{ch.name} in {guild.name}", flush=True)
             try:
                 async for msg in ch.history(limit=100):
-                    if msg.author.bot and msg.author != client.user:
+                    if msg.author != client.user:
                         update(times_from(msg))
             except discord.Forbidden:
                 print(f"no permission to read #{ch.name} history", flush=True)
+    if not watching:
+        print("no channel to watch: check HIGHWIND_CHANNEL_ID (or name a channel highwind-todos) "
+              "and that the bot can see it", flush=True)
+    elif not load_state():
+        print("no Highwind times found yet: run /tod in the channel, or paste a /tod reply there", flush=True)
 
 
 @client.event

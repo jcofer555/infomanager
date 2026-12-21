@@ -20,7 +20,12 @@ S.seen = S.seen or {}          -- [lowercase name] = { zone = id, t = os.time(),
 S.share = S.share or {}
 if (S.share.on == nil) then S.share.on = false end
 if (S.share.url == nil) then S.share.url = '' end
-if (S.share.key == nil) then S.share.key = '' end
+-- Several group keys, one per group of friends: { name = label, key = key, on = true }.
+if (S.share.keys == nil) then
+    S.share.keys = {}
+    if ((S.share.key or '') ~= '') then S.share.keys[1] = { name = 'Friends', key = S.share.key, on = true } end
+end
+S.share.key = nil
 if (S.share.auto == nil) then S.share.auto = true end
 S.share.every, S.peers = nil, nil -- (from the tell version)
 local function Save() C.Save('social.lua', S) end
@@ -137,8 +142,13 @@ local function WriteOut(on)
     end
     local f = io.open(C.Path('share_out.txt'), 'w')
     if (f == nil) then return end
-    f:write(string.format('on=%s\nurl=%s\nkey=%s\nname=%s\nzone=%d\ngrid=%s\nt=%d\n', on and '1' or '0',
-        (S.share.url or ''):gsub('%s', ''), (S.share.key or ''):gsub('[\r\n]', ''), name or '', tonumber(zone) or 0, grid, os.time()))
+    local keys = {}
+    for _, g in ipairs(S.share.keys) do
+        local k = (g.key or ''):gsub('[%c]', '')
+        if (g.on ~= false and #k >= 8) then keys[#keys + 1] = k end
+    end
+    f:write(string.format('on=%s\nurl=%s\nkeys=%s\nname=%s\nzone=%d\ngrid=%s\nt=%d\n', on and '1' or '0',
+        (S.share.url or ''):gsub('%s', ''), table.concat(keys, '\t'), name or '', tonumber(zone) or 0, grid, os.time()))
     f:close()
 end
 local function ShareTick()
@@ -321,16 +331,40 @@ local function DrawFriends()
     imgui.InputText('Message for Tell##frmsg', F.msg, 120)
     DrawList(S.friends, true)
     if (imgui.CollapsingHeader('Share locations with friends##frshare')) then
-        imgui.TextWrapped('Friends who also run InfoManager can see each other\'s zone and map square (like J-5) here. Everyone uses the same server address and the same group key. The server is the InfoManager relay (server folder in the addon: Unraid Docker templates with a Cloudflare Tunnel; see the README). It keeps only character name, zone, map square and time, for 15 minutes.')
+        imgui.TextWrapped('Friends who also run InfoManager can see each other\'s zone and map square (like J-5) here. Everyone uses the same server address; each group of friends has its own group key, and you can have several. The server is the InfoManager relay (server folder in the addon: Unraid Docker templates with a Cloudflare Tunnel; see the README). It keeps only character name, zone, map square and time, for 15 minutes.')
         local v = { S.share.on == true }
         if (imgui.Checkbox('Share my location and show theirs##shon', v)) then S.share.on = v[1]; share.outAt = -100; Save() end
-        local url, key = { S.share.url or '' }, { S.share.key or '' }
+        local url = { S.share.url or '' }
         imgui.SetNextItemWidth(360)
         if (imgui.InputText('Server address##shurl', url, 200)) then S.share.url = url[1]; share.sentOff = false; share.outAt = -100; Save() end
         C.Tip('Your server\'s address, like https://im.yourdomain.com (adding /im_friends.php is fine too)')
-        imgui.SetNextItemWidth(200)
-        if (imgui.InputText('Group key##shkey', key, 128, ImGuiInputTextFlags_Password or 0)) then S.share.key = key[1]; Save() end
-        C.Tip('Make one up (8+ characters) and give it only to the friends who should see you.')
+        -- Group keys: one per group of friends. Friends with any of your keys see you, and you see them.
+        imgui.Text('Group keys')
+        C.Tip('Make one up (8+ characters) per group of friends and give it only to them.\nEach group only sees people who have that same key. You see everyone in all your ticked groups.')
+        local changed, del = false, nil
+        for gi, g in ipairs(S.share.keys) do
+            local on = { g.on ~= false }
+            if (imgui.Checkbox('##shgon' .. gi, on)) then g.on = on[1]; changed = true end
+            C.Tip('Share with this group')
+            imgui.SameLine()
+            local nm, ky = { g.name or '' }, { g.key or '' }
+            imgui.SetNextItemWidth(120)
+            if (imgui.InputText('##shgname' .. gi, nm, 32)) then g.name = nm[1]; changed = true end
+            C.Tip('A name for this group (only you see it)')
+            imgui.SameLine()
+            imgui.SetNextItemWidth(170)
+            if (imgui.InputText('##shgkey' .. gi, ky, 128, ImGuiInputTextFlags_Password or 0)) then g.key = ky[1]; changed = true end
+            C.Tip('The group key')
+            imgui.SameLine()
+            if (imgui.SmallButton('Remove##shgdel' .. gi)) then del = gi end
+            if (#(g.key or '') > 0 and #(g.key or '') < 8) then imgui.SameLine(); C.Orange('8+ characters') end
+        end
+        if (del ~= nil) then table.remove(S.share.keys, del); changed = true end
+        if (imgui.SmallButton('Add group key##shgadd')) then
+            S.share.keys[#S.share.keys + 1] = { name = 'Group ' .. (#S.share.keys + 1), key = '', on = true }
+            changed = true
+        end
+        if (changed) then share.sentOff = false; share.outAt = -100; Save() end
         local alive = C.HelperAlive(SHARE_HELPER)
         if (imgui.SmallButton((alive and 'Stop' or 'Start') .. ' helper##shhelp')) then
             if (alive) then C.StopHelper(SHARE_HELPER) else local ok, err = C.StartHelper('friend_share.ps1', SHARE_HELPER); if (not ok) then ctx.say(err) end end
@@ -343,7 +377,11 @@ local function DrawFriends()
         if (imgui.Checkbox('Start it with the addon##shauto', au)) then S.share.auto = au[1]; Save() end
         if (share.status) then C.Orange(share.status) end
         imgui.TextDisabled('Highwind times from the same server (if its Discord bot is set up) are imported on the Resets tab.')
-        if (S.share.on and (#(S.share.key or '') < 8)) then C.Orange('The group key needs at least 8 characters.') end
+        if (S.share.on) then
+            local any = false
+            for _, g in ipairs(S.share.keys) do if (g.on ~= false and #(g.key or '') >= 8) then any = true end end
+            if (not any) then C.Orange('Add a group key (8+ characters) to share with friends.') end
+        end
     end
     imgui.Spacing()
     imgui.Text('Blacklist')
