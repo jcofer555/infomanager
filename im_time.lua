@@ -637,12 +637,16 @@ local HW_CHANNELS = {
 S.hwShare = S.hwShare or {}
 if (S.hwShare.ch == nil) then S.hwShare.ch = 1 end
 if (S.hwShare.to == nil) then S.hwShare.to = '' end
-local function HwStatus(a, short)
-    local k, now = S.highwind[a], os.time()
-    if (k == nil) then return nil end
-    local due = k + 4 * 3600
-    if (now >= due) then return (short and 'shrug, open ' or 'shrug, can spawn any time (open ') .. C.FmtDuration(now - due) .. (short and '' or ', no newer kill reported)') end
-    return 'in ' .. C.FmtDuration(due - now)
+-- Available = 4 hours since the last reported kill (or no kill known yet is NOT counted).
+local function HwAvailable(a)
+    local k = S.highwind[a]
+    return k ~= nil and os.time() >= k + 4 * 3600
+end
+local function HwDeparture(a)
+    for i, n in ipairs(AIRSHIPS) do
+        if (n == a) then return C.FmtDuration(NextEvent(ROUTES[i].ev[4][2], ROUTES[i].cycle, os.time())) end
+    end
+    return '?'
 end
 local function HwPrefix(ch)
     local c = HW_CHANNELS[ch or S.hwShare.ch] or HW_CHANNELS[1]
@@ -657,19 +661,18 @@ end
 function M.ShareHighwind(a, ch)
     local pre, err = HwPrefix(ch)
     if (pre == nil) then return false, err end
+    -- Short: which airship is available, and when it next leaves Jeuno.
     local msg
     if (a ~= nil) then
-        local st = HwStatus(a, false)
-        if (st == nil) then return false, 'No kill time for ' .. a .. ' yet.' end
-        msg = 'Highwind ' .. a .. ' airship: ' .. st
+        if (not HwAvailable(a)) then return false, 'Highwind isn\'t available on the ' .. a .. ' airship yet.' end
+        msg = 'Highwind ' .. a .. ' airship is available, next Jeuno departure in ' .. HwDeparture(a)
     else
         local parts = {}
         for _, n in ipairs(AIRSHIPS) do
-            local st = HwStatus(n, true)
-            if (st ~= nil) then parts[#parts + 1] = n .. ' ' .. st end
+            if (HwAvailable(n)) then parts[#parts + 1] = n .. ' (Jeuno departure in ' .. HwDeparture(n) .. ')' end
         end
-        if (#parts == 0) then return false, 'No Highwind kill times yet.' end
-        msg = 'Highwind: ' .. table.concat(parts, ', ')
+        if (#parts == 0) then return false, 'No airship\'s Highwind is available right now.' end
+        msg = 'Highwind available: ' .. table.concat(parts, ', ')
     end
     C.Queue(pre .. ' ' .. msg:gsub('%s+', ' '))
     return true
@@ -715,12 +718,12 @@ function info.DrawResetsExtra(d)
             if (imgui.SmallButton('Killed##hw' .. i)) then S.highwind[a] = now; if (S.hwFixed) then S.hwFixed[a] = nil end; Save() end
             imgui.SameLine()
             if (imgui.SmallButton('Clear##hw' .. i)) then S.highwind[a] = nil; Save() end
-            if (k ~= nil) then
+            if (HwAvailable(a)) then
                 imgui.SameLine()
                 if (imgui.SmallButton('Share##hwsh' .. i)) then
                     local ok, err = M.ShareHighwind(a); if (not ok) then HW.msg = err end
                 end
-                C.Tip('Says this airship\'s spawn time in the chat channel picked below.')
+                C.Tip('Says this airship\'s Highwind is available and when it next leaves Jeuno,\nin the chat channel picked below.')
             end
         end
         imgui.EndTable()
@@ -729,7 +732,7 @@ function info.DrawResetsExtra(d)
     if (imgui.Button('Share all in chat##hwshall')) then
         local ok, err = M.ShareHighwind(nil); if (not ok) then HW.msg = err end
     end
-    C.Tip('Sends one line like "Highwind: Bastok in 1h 20m, Kazham open 35m".\nTimes are relative, so they are right for players in any time zone. Also: /hwshare [p|l|l2|s|sh|yell|t name]')
+    C.Tip('Sends one line with every airship whose Highwind is available, like\n"Highwind available: Kazham (Jeuno departure in 12m 05s)". Also: /hwshare [p|l|l2|s|sh|yell|t name]')
     imgui.SameLine()
     imgui.SetNextItemWidth(110)
     local cur = HW_CHANNELS[S.hwShare.ch] or HW_CHANNELS[1]
