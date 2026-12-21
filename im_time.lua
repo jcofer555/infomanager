@@ -382,8 +382,11 @@ local function DrawClock()
             end
         end
         imgui.PopStyleColor(1)
-        -- Remember where it was dragged to.
-        if (not imgui.IsMouseDown(0)) then
+        -- Remember where it was dragged to (only after a mouse press on the clock itself, so
+        -- nothing else can move it between reloads).
+        if (imgui.IsMouseDown(0) and info.HoveredHere ~= nil and info.HoveredHere()) then M.clockDrag = true end
+        if (M.clockDrag and not imgui.IsMouseDown(0)) then
+            M.clockDrag = false
             local okP, wx, wy = pcall(imgui.GetWindowPos)
             if (okP) then
                 if (type(wx) == 'table') then wx, wy = wx.x or wx[1], wx.y or wx[2] end

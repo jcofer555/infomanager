@@ -306,6 +306,7 @@ end
 -- file once the mouse is up.
 local bagsDirty = false
 local bagsMoving = false
+local bagsFrames = 0
 local function SavePos()
     local ok, wx, wy = pcall(imgui.GetWindowPos)
     if (not ok) then return end
@@ -313,11 +314,11 @@ local function SavePos()
     local wh = imgui.GetWindowHeight()
     if (wx == nil or type(wh) ~= 'number') then return end
     local b = wy + wh
-    if (S.bags.b == nil and not bagsMoving) then S.bags.b = b; bagsDirty = true end
-    if (bagsMoving and math.abs(wx - (S.bags.x or 0)) > 0.5 or math.abs(b - (S.bags.b or 0)) > 0.5) then
-        S.bags.x, S.bags.y, S.bags.b = wx, wy, b
-        bagsDirty = true
-    elseif (bagsMoving and math.abs(b - (S.bags.b or 0)) > 0.5) then
+    -- Only a Shift drag changes the saved spot. (Before, a height change on the first frame after
+    -- a reload could be saved as a new spot, so the window crept between reloads.)
+    bagsFrames = bagsFrames + 1
+    if (S.bags.b == nil and not bagsMoving and bagsFrames > 3) then S.bags.b = b; bagsDirty = true end
+    if (bagsMoving and (math.abs(wx - (S.bags.x or 0)) > 0.5 or math.abs(b - (S.bags.b or 0)) > 0.5)) then
         S.bags.x, S.bags.y, S.bags.b = wx, wy, b
         bagsDirty = true
     end
@@ -405,7 +406,7 @@ local function DrawSettings()
     imgui.SameLine()
     if (imgui.SmallButton(S.bags.hidden and 'Show it##bagsset' or 'Hide it##bagsset')) then S.bags.hidden = not S.bags.hidden; Save() end
     imgui.SameLine()
-    if (imgui.SmallButton('Reset position##bagspos')) then S.bags.x, S.bags.y, S.bags.b = 420, 300, nil; bagsFirst = true; Save() end
+    if (imgui.SmallButton('Reset position##bagspos')) then S.bags.x, S.bags.y, S.bags.b = 420, 300, nil; bagsFirst = true; bagsFrames = 0; Save() end
     Check('Show free slots instead of used / max', S.bags, 'free')
     imgui.Text('Bags to show:')
     imgui.SameLine(); imgui.TextDisabled('(a bag you haven\'t unlocked is left out)')

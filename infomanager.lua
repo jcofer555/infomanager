@@ -6095,8 +6095,11 @@ local function DrawInfoWindow()
     info.KeepOnTop()
     if (imgui.Begin('Character Info', infoVisible)) then
         info.NoteFocus()
-        -- Save the window's spot and size once it stops moving (mouse released).
-        if (not imgui.IsMouseDown(0)) then
+        -- Save the window's spot and size once you let go after dragging or resizing it. Only a
+        -- mouse press on this window counts, so nothing else (loading, the game resizing) moves it.
+        if (imgui.IsMouseDown(0) and info.HoveredHere()) then info.mainDrag = true end
+        if (info.mainDrag and not imgui.IsMouseDown(0)) then
+            info.mainDrag = false
             local okP, wx, wy = pcall(imgui.GetWindowPos)
             if (okP and type(wx) == 'table') then wx, wy = wx.x or wx[1], wx.y or wx[2] end
             local ww, wh = imgui.GetWindowWidth(), imgui.GetWindowHeight()
@@ -7090,7 +7093,7 @@ local function DrawTallyWindow()
         w = w + (extraW or 0)
         -- The bottom edge stays put (gb / ib): rows coming and going grow or shrink it upward.
         local posB = (which == 'gil') and 'gb' or 'ib'
-        if (tallyPos[posB] == nil) then tallyPos[posB] = tallyPos[posY] + h end
+        if (tallyPos[posB] == nil) then tallyPos[posB] = tallyPos[posY] + h; SaveTallyPos() end
         local x, y = tallyPos[posX], tallyPos[posB] - h
         tallyPos[posY] = y
         if (tallyDrag ~= nil and tallyDrag.which == which) then
@@ -7145,6 +7148,11 @@ end
 -- Each window shows or hides on its own. Drag the bar by its edge (or Shift + drag) to move it.
 -- Its clicks are handled by the mouse event below, so they don't also click in the game.
 info.barRects = {}
+-- True while the mouse is over the current window (or one of its child windows).
+function info.HoveredHere()
+    local ok, v = pcall(imgui.IsWindowHovered, 1 + 32) -- ChildWindows + AllowWhenBlockedByActiveItem
+    return ok and v == true
+end
 function info.WindowBarStates()
     local bags = info.bags
     return {
@@ -7178,7 +7186,10 @@ local barFirst = true
 local function DrawWindowBar()
     info.barRects = {}
     if (not IsLoggedIn() or info.settings.On('winbar') == false) then return end
-    if (tallyPos.bx == nil) then tallyPos.bx, tallyPos.by = tallyPos.gx or 20, math.max((tallyPos.gy or 200) - 34, 0) end
+    if (tallyPos.bx == nil) then
+        tallyPos.bx, tallyPos.by = tallyPos.gx or 20, math.max((tallyPos.gy or 200) - 34, 0)
+        SaveTallyPos() -- keep this first spot, so it doesn't move on the next reload
+    end
     imgui.SetNextWindowPos({ tallyPos.bx, tallyPos.by }, barFirst and ImGuiCond_Always or ImGuiCond_FirstUseEver)
     barFirst = false
     local th = info.theme.Push()
@@ -7207,8 +7218,10 @@ local function DrawWindowBar()
                 imgui.SetTooltip((b.shown and 'Hide' or 'Show') .. ' the ' .. b.label .. ' window. Drag this bar by its edge to move it.')
             end
         end
-        -- Remember where it was dragged to.
-        if (not imgui.IsMouseDown(0)) then
+        -- Remember where it was dragged to (only after a mouse press on the bar itself).
+        if (imgui.IsMouseDown(0) and info.HoveredHere()) then info.barDrag = true end
+        if (info.barDrag and not imgui.IsMouseDown(0)) then
+            info.barDrag = false
             local okP, wx, wy = pcall(imgui.GetWindowPos)
             if (okP) then
                 if (type(wx) == 'table') then wx, wy = wx.x or wx[1], wx.y or wx[2] end
