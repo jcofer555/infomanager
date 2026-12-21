@@ -199,21 +199,10 @@ function M.ToggleHelper()
         ctx.say(ok and 'Friend location helper started.' or err)
     end
 end
--- Start with the addon when sharing is on, or when a server is set (Highwind times come through it too).
-if (S.share.auto and (S.share.on or (S.share.url or '') ~= '')) then
+-- Start with the addon when sharing is on.
+if (S.share.auto and S.share.on) then
     pcall(function() if (not C.HelperAlive(SHARE_HELPER)) then C.StartHelper('friend_share.ps1', SHARE_HELPER) end end)
 end
-
--- For the Resets tab: Highwind times come from the same server, no group key needed.
-info.share = {
-    GetUrl = function() return S.share.url or '' end,
-    SetUrl = function(u) S.share.url = u; share.sentOff = false; share.outAt = -100; Save() end,
-    Alive = function() return C.HelperAlive(SHARE_HELPER) end,
-    Start = function()
-        if (C.HelperAlive(SHARE_HELPER)) then return true end
-        return C.StartHelper('friend_share.ps1', SHARE_HELPER)
-    end,
-}
 
 local function Ago(t)
     local d = os.time() - (t or 0)
@@ -394,7 +383,6 @@ local function DrawFriends()
         local au = { S.share.auto == true }
         if (imgui.Checkbox('Start it with the addon##shauto', au)) then S.share.auto = au[1]; Save() end
         if (share.status) then C.Orange(share.status) end
-        imgui.TextDisabled('Highwind times from the same server (if its Discord bot is set up) are imported on the Resets tab.')
         if (S.share.on) then
             local any = false
             for _, fr in ipairs(S.friends) do if (#(fr.key or '') >= 8) then any = true end end

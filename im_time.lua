@@ -8,6 +8,7 @@ local M = {}
 local S = C.Load('clock_settings.lua') or {}
 S.clock = S.clock or { on = false, compass = true, earth = true, moon = true, scale = 1.0, x = 300, y = 60, offset = 0, flip = false, bg = 0.55 }
 S.highwind = S.highwind or {} -- [airship] = os.time() of the last kill you recorded
+S.hwFixed = nil -- (from the AM / PM fix, removed)
 local function Save() C.Save('clock_settings.lua', S) end
 
 local WEATHER = { [0] = 'Clear', 'Sunshine', 'Clouds', 'Fog', 'Hot Spell', 'Heat Wave', 'Rain', 'Squall', 'Dust Storm',
@@ -398,10 +399,22 @@ local function HighwindAlerts()
         end
     end
 end
+-- Each airship's "can spawn" countdown also lives in the Timers tab (and its on-screen list).
+local hwSyncAt = -10
+local function SyncHighwindTimers()
+    if (info.timers == nil or os.clock() - hwSyncAt < 2) then return end
+    hwSyncAt = os.clock()
+    for _, a in ipairs(AIRSHIPS) do
+        local k = S.highwind[a]
+        if (k ~= nil) then info.timers.Set('hw:' .. a, 'Highwind ' .. a, k + 4 * 3600, 4 * 3600)
+        else info.timers.Remove('hw:' .. a) end
+    end
+end
 M.present = function()
     DrawClock()
     if (M.CheckHighwindFile) then pcall(M.CheckHighwindFile) end
     pcall(HighwindAlerts)
+    pcall(SyncHighwindTimers)
     pcall(C.AlertPresent)
 end
 
@@ -613,12 +626,9 @@ function M.ImportHighwind(text)
             local ep = last and tonumber(last:match('epoch(%d+)'))
             local ts = ep or (last and ParseWhen(last, now))
             -- A kill reported with AM / PM swapped shows up to 12 hours in the future: take 12 hours off.
-            local fixed = false
-            if (ts ~= nil and ts > now + 60 and ts - 43200 <= now + 60) then ts = ts - 43200; fixed = true end
-            if (ts ~= nil and ts <= now + 60) then
+            -- An exact Discord time is kept as reported, even a future one (the TOD Bot shows it that way too).
+            if (ts ~= nil and (ep ~= nil or ts <= now + 60)) then
                 S.highwind[sk[2]] = ts
-                S.hwFixed = S.hwFixed or {}
-                S.hwFixed[sk[2]] = fixed or nil
                 found = found + 1
             end
         end
@@ -703,19 +713,15 @@ function info.DrawResetsExtra(d)
             elseif (now >= k + 4 * 3600) then
                 -- Same as the TOD Bot's shrug: 4 hours are up and no newer kill was reported, so it
                 -- can pop any time (or already has).
-                C.Green('shrug: any time now (open since ' .. os.date('%H:%M', k + 4 * 3600) .. ')')
-                C.Tip('The TOD Bot shows \194\175\\_(\227\131\132)_/\194\175 here: 4 hours have passed since the last reported kill\nand no newer kill was reported, so nobody knows. It can spawn any time, or may already be up.')
+                C.Green('Unknown')
+                C.Tip('The TOD Bot shows \194\175\\_(\227\131\132)_/\194\175 here: 4 hours have passed since the last reported kill (' .. os.date('%H:%M', k) .. ')\nand no newer kill was reported, so nobody knows. It can spawn any time, or may already be up.')
             else C.Orange('in ' .. C.FmtDuration(k + 4 * 3600 - now) .. ' (' .. os.date('%H:%M', k + 4 * 3600) .. ')') end
-            if (S.hwFixed and S.hwFixed[a]) then
-                imgui.SameLine(); imgui.TextDisabled('(AM/PM fixed)')
-                C.Tip('This kill was reported about 12 hours in the future (AM and PM swapped),\nso it was moved back 12 hours. Click Killed if you know the real time.')
-            end
             imgui.TableNextColumn()
             local r = ROUTES[i]
             local s = NextEvent(r.ev[4][2], r.cycle, now)
             imgui.Text(string.format('in %s (%s)', C.FmtDuration(s), os.date('%H:%M', now + s)))
             imgui.TableNextColumn()
-            if (imgui.SmallButton('Killed##hw' .. i)) then S.highwind[a] = now; if (S.hwFixed) then S.hwFixed[a] = nil end; Save() end
+            if (imgui.SmallButton('Killed##hw' .. i)) then S.highwind[a] = now; Save() end
             imgui.SameLine()
             if (imgui.SmallButton('Clear##hw' .. i)) then S.highwind[a] = nil; Save() end
             if (HwAvailable(a)) then
@@ -776,23 +782,6 @@ function info.DrawResetsExtra(d)
     imgui.SameLine()
     local au = { S.hwWatchAuto == true }
     if (imgui.Checkbox('Start it with the addon##hwwauto', au)) then S.hwWatchAuto = au[1]; Save() end
-    -- Automatic: an InfoManager server with the Highwind bot (same address as friend locations).
-    if (info.share ~= nil) then
-        local url = { info.share.GetUrl() }
-        imgui.SetNextItemWidth(360)
-        if (imgui.InputText('Server address (automatic times)##hwurl', url, 200)) then info.share.SetUrl(url[1]) end
-        C.Tip('The address of an InfoManager server whose Highwind bot is set up, like\nhttps://im.yourdomain.com (adding /im_friends.php is fine too). No group key needed. Times are fetched every minute.\nSame setting as the server address on the Friends tab.')
-        if (url[1] ~= '') then
-            local up = info.share.Alive()
-            if (up) then C.Green('fetching automatically')
-            else
-                if (imgui.SmallButton('Start server helper##hwshelp')) then
-                    local ok, err = info.share.Start(); if (not ok) then HW.msg = err end
-                end
-                imgui.SameLine(); imgui.TextDisabled('helper off')
-            end
-        end
-    end
     if (imgui.CollapsingHeader('Alert when Highwind can spawn##hwalert')) then
         local v = { S.hwAlert.on == true }
         if (imgui.Checkbox('Alert me when an airship\'s Highwind can spawn again##hwaon', v)) then S.hwAlert.on = v[1]; Save() end

@@ -297,8 +297,10 @@ local function BagRows()
     return rows
 end
 -- The window keeps its bottom edge where you put it (S.bags.b) and grows or shrinks upward.
+-- It follows the window while you drag it (so letting go never snaps it back) and writes the
+-- file once the mouse is up.
+local bagsDirty = false
 local function SavePos()
-    if (imgui.IsMouseDown(0)) then return end
     local ok, wx, wy = pcall(imgui.GetWindowPos)
     if (not ok) then return end
     if (type(wx) == 'table') then wx, wy = wx.x or wx[1], wx.y or wx[2] end
@@ -307,8 +309,9 @@ local function SavePos()
     local b = wy + wh
     if (math.abs(wx - (S.bags.x or 0)) > 0.5 or math.abs(b - (S.bags.b or 0)) > 0.5) then
         S.bags.x, S.bags.y, S.bags.b = wx, wy, b
-        Save()
+        bagsDirty = true
     end
+    if (bagsDirty and not imgui.IsMouseDown(0)) then bagsDirty = false; Save() end
 end
 local function DrawBags()
     if (not S.bags.on or S.bags.hidden or not C.InGame()) then return end

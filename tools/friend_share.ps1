@@ -2,8 +2,7 @@
 # Started hidden by InfoManager (Friends tab > Share locations, or /friendshare). Every 20 seconds
 # it sends your zone and map square (written by InfoManager to share_out.txt) to the relay server
 # you set (server\im_friends.php), and saves your friends' spots from it to share_in.txt for the
-# Friends tab. Every minute it also asks the server for the latest Highwind times (if the
-# server's Discord bot is set up) and hands them to the Resets tab's Highwind import.
+# Friends tab.
 # It stops by itself when the game closes or when you stop it in game.
 # It only talks to the server URL you typed in; nothing else.
 param([int]$GamePid = 0)
@@ -15,7 +14,6 @@ $gameDir  = Split-Path -Parent (Split-Path -Parent $addonDir)      # ...\Game
 $cfgDir   = Join-Path $gameDir 'config\addons\infomanager'
 $outFile  = Join-Path $cfgDir 'share_out.txt'
 $inFile   = Join-Path $cfgDir 'share_in.txt'
-$hwFile   = Join-Path $cfgDir 'highwind_paste.txt'
 $aliveFile = Join-Path $cfgDir 'share_watch.alive'
 $stopFile  = Join-Path $cfgDir 'share_watch.stop'
 New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
@@ -35,8 +33,6 @@ function Read-Out {
 }
 
 $next = Get-Date
-$nextHw = Get-Date
-$lastHw = ''
 $lastName = ''
 $lastUrl = ''
 $posted = @{}   # group keys we've put our name on (to take it off again)
@@ -92,19 +88,6 @@ while ($true) {
                 Set-Content -Path $inFile -Value ("error`t$now`t" + $err) -Encoding UTF8
             }
           }
-            # Highwind times only need the server address (key sent if you have one).
-            if ((Get-Date) -ge $nextHw) {
-                $nextHw = (Get-Date).AddSeconds(60)
-                $hb = @{ what = 'highwind' }
-                if ($keys.Count -gt 0) { $hb.key = $keys[0] }
-                try {
-                    $hw = [string](Invoke-RestMethod -Uri $o['url'] -Method Post -Body $hb -TimeoutSec 10)
-                    if ($hw -match 'Last' -and $hw -ne $lastHw) {
-                        $lastHw = $hw
-                        Set-Content -Path $hwFile -Value $hw -Encoding UTF8
-                    }
-                } catch {}
-            }
         }
     }
     Start-Sleep -Milliseconds 1000
