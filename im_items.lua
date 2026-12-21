@@ -108,7 +108,7 @@ end
 -- ----- item reminders -----
 local dismissZone, dismissLoad, snoozeUntil = {}, {}, {}
 local cache = { t = 0, missing = {} }
-local popup = { since = nil } -- os.clock() when the popup appeared (for the "close after" option)
+local popup = { since = nil, holdUntil = nil, zone = nil } -- since: when the popup appeared; holdUntil: wait after zoning/login
 
 local function CanCastWarp()
     local mj, ml, sj, sl = C.Jobs()
@@ -185,7 +185,12 @@ end
 
 local SNOOZE = { { '5 min', 300 }, { '15 min', 900 }, { '30 min', 1800 }, { '1 hour', 3600 }, { '2 hours', 7200 } }
 local function DrawReminder()
-    if (not C.InGame() or C.InTown()) then popup.since = nil; return end
+    if (not C.InGame()) then popup.since = nil; popup.zone = nil; return end
+    -- Wait 3 seconds after zoning (or logging in) so inventory and buffs load before checking.
+    local z = C.ZoneId()
+    if (z ~= popup.zone) then popup.zone = z; popup.holdUntil = os.clock() + 3 end
+    if (popup.holdUntil and os.clock() < popup.holdUntil) then popup.since = nil; return end
+    if (C.InTown()) then popup.since = nil; return end
     local miss = Missing()
     if (#miss == 0) then popup.since = nil; return end
     popup.since = popup.since or os.clock()
@@ -377,6 +382,7 @@ function M.packet_in(e)
         dismissZone = {}
         cache.t = 0
         popup.since = nil
+        popup.holdUntil = os.clock() + 3
     end
 end
 
