@@ -133,6 +133,17 @@ function M.DrawOverlay()
             elseif (r.st == 'paused') then imgui.TextDisabled(txt .. '  (paused)')
             elseif (r.left <= 60) then C.Orange(txt)
             else imgui.Text(txt) end
+            -- Highwind timers (from the Resets tab) get a small Share button: the same text and
+            -- channel as Share there ("Eco {Airship} available in hh:mm").
+            local ship = type(r.t.auto) == 'string' and r.t.auto:match('^hw:(.+)$') or nil
+            if (ship ~= nil and info.shareHighwind ~= nil) then
+                imgui.SameLine()
+                if (imgui.SmallButton('Share##ovhw' .. ship)) then
+                    local ok, err = info.shareHighwind(ship)
+                    if (not ok and err ~= nil) then ctx.say(tostring(err)) end
+                end
+                C.Tip('Share this airship\'s time in chat (channel picked on the Resets tab).')
+            end
         end
         -- Follows the window while a Shift drag moves it; written to the file once the mouse is up.
         if (ovMoving) then

@@ -64,7 +64,7 @@ These are mock-ups drawn to show the layout of the newer parts; colors follow th
 
 ### Show / Hide bar
 
-A small bar on screen with five buttons: **Main**, **Gil**, **Bags**, **Items** and **Timers**. Main shows or hides the Character Info window, the same as typing `/info`. Each one shows or hides its own window, and they work separately. The Timers window (the on-screen list of running timers) only appears while a timer is running; its button is the same switch as "Show running timers on screen" in the Timers tab. A button reads **Hide** while its window is showing and **Show** while it's hidden. Drag the bar by its edge (or Shift + drag) to move it. Its spot is saved. All these windows and the bar use the theme picked on the Status tab. Settings > Tabs and checks can turn the bar off.
+A small bar on screen with five buttons: **Main**, **Gil**, **Bags**, **Items** and **Timers**. Main shows or hides the Character Info window, the same as typing `/info`. Each one shows or hides its own window, and they work separately. The Timers window (the on-screen list of running timers) only appears while a timer is running; its button is the same switch as "Show running timers on screen" in the Timers tab. Highwind rows in it have a small **Share** button (same text and channel as Share on the Resets tab). A button reads **Hide** while its window is showing and **Show** while it's hidden. Drag the bar by its edge (or Shift + drag) to move it. Its spot is saved. All these windows and the bar use the theme picked on the Status tab. Settings > Tabs and checks can turn the bar off.
 
 ## Items window panel
 

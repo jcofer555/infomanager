@@ -993,5 +993,7 @@ M.command = function(cmd, args)
         return true
     end
 end
+-- For the on-screen Timers window: its Share buttons on Highwind rows.
+info.shareHighwind = function(a) return M.ShareHighwind(a) end
 return M
 end
