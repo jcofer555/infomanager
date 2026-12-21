@@ -368,7 +368,7 @@ local function DrawClock()
         if (c.mwater ~= false and v.weekday == 7) then
             C.Green('Movalpolos Water (Lightsday)')
             C.Tip('On Lightsday, Movalpolos Water (30 min) gives Refresh while your MP is below the\ncurrent moon phase (' .. v.moonPct .. '%). HorizonXI wiki: "Refresh will proc when your MP is\nless than the current moon phase on Lightsday."')
-            C.Green(string.format('Refresh while MP < %d (moon %d%%)', v.moonPct, v.moonPct))
+            C.Green(string.format('MP < %d%%', v.moonPct))
             -- A small Use button: only with one in your inventory, MP below the moon phase and no food on.
             if (inGame) then
                 local it = C.ItemByName('Movalpolos Water')
