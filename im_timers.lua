@@ -15,6 +15,11 @@ S.alert = C.AlertDefaults(S.alert)
 S.overlay = S.overlay or {}
 if (S.overlay.on == nil) then S.overlay.on = true end
 if (S.overlay.paused == nil) then S.overlay.paused = false end
+-- Shown / hidden from the Show / Hide bar (infomanager.lua). Same switch as "Show running timers on screen".
+info.timersWin = {
+    IsShown = function() return S.overlay.on == true end,
+    Toggle = function() S.overlay.on = not S.overlay.on; Save() end,
+}
 
 local F = { name = { '' }, h = { 0 }, m = { 10 }, s = { 0 }, note = { '' }, rep = { false }, chat = { false }, edit = nil, sort = 1 }
 local PRESETS = { { '5m', 300 }, { '10m', 600 }, { '30m', 1800 }, { '1h', 3600 }, { '2h', 7200 }, { '4h', 14400 }, { '21h', 75600 }, { '24h', 86400 } }

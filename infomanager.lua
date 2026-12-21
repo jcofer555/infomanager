@@ -7141,7 +7141,7 @@ local function DrawTallyWindow()
     end
 end
 
--- The Show / Hide bar: one small window with a button for each of the Gil, Bags and Items windows.
+-- The Show / Hide bar: one small window with a button for each of the Gil, Bags, Items and Timers windows.
 -- Each window shows or hides on its own. Drag the bar by its edge (or Shift + drag) to move it.
 -- Its clicks are handled by the mouse event below, so they don't also click in the game.
 info.barRects = {}
@@ -7151,11 +7151,16 @@ function info.WindowBarStates()
         { key = 'gil', label = 'Gil', shown = info.settings.On('tally') and not tallyPos.gilHidden },
         { key = 'bags', label = 'Bags', shown = bags ~= nil and bags.IsShown() or false, missing = bags == nil },
         { key = 'items', label = 'Items', shown = info.settings.On('tally') and not tallyPos.itemsHidden },
+        { key = 'timers', label = 'Timers', shown = info.timersWin ~= nil and info.timersWin.IsShown() or false, missing = info.timersWin == nil },
     }
 end
 function info.ToggleWindow(key)
     if (key == 'bags') then
         if (info.bags ~= nil) then info.bags.Toggle() end
+        return
+    end
+    if (key == 'timers') then
+        if (info.timersWin ~= nil) then info.timersWin.Toggle() end
         return
     end
     local f = (key == 'gil') and 'gilHidden' or 'itemsHidden'
