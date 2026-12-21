@@ -335,24 +335,6 @@ local function DrawClock()
         imgui.TextColored(C.DAY_COLORS[v.weekday], C.DAYS[v.weekday] .. (c.dayElement and (' (' .. DAY_ELEMENT[v.weekday] .. ')') or ''))
         if (c.vdate) then Next(); imgui.Text(string.format('%d/%02d/%02d', v.year, v.month, v.day)) end
         if (c.moon) then Next(); imgui.Text(string.format('%s %d%%', v.moonName, v.moonPct)) end
-        -- Lightsday: Movalpolos Water's Refresh works while your MP is below the moon phase (HorizonXI wiki).
-        if (c.mwater ~= false and v.weekday == 7) then
-            Next()
-            C.Green(string.format('Movalpolos Water: Refresh while MP < %d', v.moonPct))
-            C.Tip('On Lightsday, Movalpolos Water (30 min) gives Refresh while your MP is\nbelow the current moon phase (' .. v.moonPct .. '%). Source: HorizonXI wiki.')
-            -- A small Use button: only with one in your inventory, MP below the moon phase and no food on.
-            if (inGame) then
-                local it = C.ItemByName('Movalpolos Water')
-                local _, per = C.CountItem(it and it.Id or -1)
-                local okMp, mp = pcall(function() return C.Mem():GetParty():GetMemberMP(0) end)
-                if ((per['Inventory'] or 0) > 0 and okMp and type(mp) == 'number' and mp < v.moonPct
-                    and not C.Buffs()[C.BUFF_FOOD]) then
-                    imgui.SameLine()
-                    if (imgui.SmallButton('Use##clkmwuse')) then C.Queue('/item "Movalpolos Water" <me>') end
-                    C.Tip('Drink a Movalpolos Water now (you have ' .. per['Inventory'] .. ' in your inventory).')
-                end
-            end
-        end
         if (c.earth) then
             Next()
             local fmt = c.h12 and (c.sec and '%I:%M:%S %p' or '%I:%M %p') or (c.sec and '%H:%M:%S' or '%H:%M')
@@ -378,6 +360,25 @@ local function DrawClock()
                     if (compact) then imgui.SameLine() end
                     local f = (c.cstyle == 'needle' and DrawNeedle) or (c.cstyle == 'tape' and DrawTape) or DrawRing
                     if (not pcall(f, c, deg)) then imgui.Dummy({ 1, 1 }) end
+                end
+            end
+        end
+        -- Lightsday: Movalpolos Water's Refresh works while your MP is below the moon phase (HorizonXI
+        -- wiki). On its own rows under everything else, so the clock never gets wider for it.
+        if (c.mwater ~= false and v.weekday == 7) then
+            C.Green('Movalpolos Water (Lightsday)')
+            C.Tip('On Lightsday, Movalpolos Water (30 min) gives Refresh while your MP is below the\ncurrent moon phase (' .. v.moonPct .. '%). HorizonXI wiki: "Refresh will proc when your MP is\nless than the current moon phase on Lightsday."')
+            C.Green(string.format('Refresh while MP < %d (moon %d%%)', v.moonPct, v.moonPct))
+            -- A small Use button: only with one in your inventory, MP below the moon phase and no food on.
+            if (inGame) then
+                local it = C.ItemByName('Movalpolos Water')
+                local _, per = C.CountItem(it and it.Id or -1)
+                local okMp, mp = pcall(function() return C.Mem():GetParty():GetMemberMP(0) end)
+                if ((per['Inventory'] or 0) > 0 and okMp and type(mp) == 'number' and mp < v.moonPct
+                    and not C.Buffs()[C.BUFF_FOOD]) then
+                    imgui.SameLine()
+                    if (imgui.SmallButton('Use##clkmwuse')) then C.Queue('/item "Movalpolos Water" <me>') end
+                    C.Tip('Drink a Movalpolos Water now (you have ' .. per['Inventory'] .. ' in your inventory).')
                 end
             end
         end
