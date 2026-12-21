@@ -2,7 +2,7 @@
 
 One small web page (`im_friends.php`) that InfoManager talks to:
 
-- **Friend locations:** everyone who uses the same server address and group key sees each other's zone and map square (like J-5) in the Friends tab. It keeps only character name, zone, square and time, and forgets anything older than 15 minutes.
+- **Friend locations:** you and each friend who has the same location key on each other's Friends row see each other's zone and map square (like J-5) in the Friends tab. It keeps only character name, zone, square and time, and forgets anything older than 15 minutes.
 - **Highwind times (optional):** a Discord bot reads the Highwind TOD Bot's replies in #highwind-todos and the addon imports them on the Resets tab.
 
 Everything here runs as plain Unraid Docker containers from templates (no Docker Compose): `php:8.3-apache` for the page, `cloudflare/cloudflared` for the tunnel, and `python:3.12-slim` for the optional Highwind bot. No images need building.
@@ -29,7 +29,7 @@ Everything here runs as plain Unraid Docker containers from templates (no Docker
 
 ## 3. In the game
 
-Friends tab > **Share locations with friends**: tick sharing, enter the server address, add a group key you make up (8+ characters) for each group of friends with **Add group key**, and click **Start helper** (or tick **Start it with the addon**, or type `/friendshare`). Give the address and each key only to the friends who should see you. If the server can't be reached, the Friends tab and chat say so.
+Friends tab > **Share locations with friends**: tick sharing, enter the server address and click **Start helper** (or tick **Start it with the addon**, or type `/friendshare`). Then give each friend their own location key: **Key** on their row > **Make one** > **Save and tell it to them**. Their InfoManager fills it in on your row for them (if you're on their friends list), or they paste it into **Key** on your row. You see each other only when both rows have the same key. If the server can't be reached, the Friends tab and chat say so.
 
 ## 4. Optional: Highwind times from Discord
 
