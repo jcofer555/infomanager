@@ -565,5 +565,94 @@ function C.StopHelper(name)
     if (f) then f:write('stop'); f:close() end
 end
 
+-- ----- Keeping secrets (friend location keys) encrypted on disk -----
+-- Windows DPAPI (CryptProtectData, "current user"): only your own Windows account can read them
+-- back. Saved as "d:<base64>". If DPAPI isn't available it falls back to "p:<text>".
+local B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+local function B64Enc(data)
+    return ((data:gsub('.', function(x)
+        local r, b = '', x:byte()
+        for i = 8, 1, -1 do r = r .. (b % 2 ^ i - b % 2 ^ (i - 1) > 0 and '1' or '0') end
+        return r
+    end) .. '0000'):gsub('%d%d%d?%d?%d?%d?', function(x)
+        if (#x < 6) then return '' end
+        local c = 0
+        for i = 1, 6 do c = c + (x:sub(i, i) == '1' and 2 ^ (6 - i) or 0) end
+        return B64:sub(c + 1, c + 1)
+    end) .. ({ '', '==', '=' })[#data % 3 + 1])
+end
+local function B64Dec(data)
+    data = data:gsub('[^' .. B64 .. '=]', '')
+    return (data:gsub('.', function(x)
+        if (x == '=') then return '' end
+        local r, f = '', (B64:find(x, 1, true) - 1)
+        for i = 6, 1, -1 do r = r .. (f % 2 ^ i - f % 2 ^ (i - 1) > 0 and '1' or '0') end
+        return r
+    end):gsub('%d%d%d?%d?%d?%d?%d?%d?', function(x)
+        if (#x ~= 8) then return '' end
+        local c = 0
+        for i = 1, 8 do c = c + (x:sub(i, i) == '1' and 2 ^ (8 - i) or 0) end
+        return string.char(c)
+    end))
+end
+local dpapi = nil
+local function Dpapi()
+    if (dpapi == nil) then
+        dpapi = false
+        pcall(function()
+            local ffi = require('ffi')
+            pcall(ffi.cdef, [[
+                typedef struct { uint32_t cbData; uint8_t* pbData; } IM_DATA_BLOB;
+                int CryptProtectData(IM_DATA_BLOB* pIn, const uint16_t* desc, IM_DATA_BLOB* ent, void* r, void* prompt, uint32_t flags, IM_DATA_BLOB* pOut);
+                int CryptUnprotectData(IM_DATA_BLOB* pIn, uint16_t** desc, IM_DATA_BLOB* ent, void* r, void* prompt, uint32_t flags, IM_DATA_BLOB* pOut);
+                void* LocalFree(void* p);
+            ]])
+            dpapi = { ffi = ffi, lib = ffi.load('crypt32') }
+        end)
+    end
+    return dpapi or nil
+end
+local function Blob(d, str)
+    local buf = d.ffi.new('uint8_t[?]', #str + 1, str)
+    local b = d.ffi.new('IM_DATA_BLOB')
+    b.cbData, b.pbData = #str, buf
+    return b, buf
+end
+function C.Protect(plain)
+    if (plain == nil or plain == '') then return nil end
+    local d = Dpapi()
+    if (d ~= nil) then
+        local ok, res = pcall(function()
+            local inb, keep = Blob(d, plain)
+            local out = d.ffi.new('IM_DATA_BLOB')
+            if (d.lib.CryptProtectData(inb, nil, nil, nil, nil, 1, out) == 0) then return nil end
+            local bytes = d.ffi.string(out.pbData, out.cbData)
+            d.ffi.C.LocalFree(out.pbData)
+            local _ = keep
+            return 'd:' .. B64Enc(bytes)
+        end)
+        if (ok and res) then return res end
+    end
+    return 'p:' .. plain
+end
+function C.Unprotect(s)
+    if (type(s) ~= 'string') then return nil end
+    if (s:sub(1, 2) == 'p:') then return s:sub(3) end
+    if (s:sub(1, 2) ~= 'd:') then return s end
+    local d = Dpapi()
+    if (d == nil) then return nil end
+    local ok, res = pcall(function()
+        local inb, keep = Blob(d, B64Dec(s:sub(3)))
+        local out = d.ffi.new('IM_DATA_BLOB')
+        if (d.lib.CryptUnprotectData(inb, nil, nil, nil, nil, 1, out) == 0) then return nil end
+        local plain = d.ffi.string(out.pbData, out.cbData)
+        d.ffi.C.LocalFree(out.pbData)
+        local _ = keep
+        return plain
+    end)
+    return ok and res or nil
+end
+C.B64Enc, C.B64Dec = B64Enc, B64Dec
+
 return { }
 end

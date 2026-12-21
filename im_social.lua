@@ -18,14 +18,47 @@ S.checks, S.rc = nil, nil      -- the Ready Check tab was removed
 S.seen = S.seen or {}          -- [lowercase name] = { zone = id, t = os.time(), how = 'party' | 'nearby' }
 -- Location sharing through your relay server (server\im_friends.php; see the README).
 S.share = S.share or {}
-if (S.share.on == nil) then S.share.on = false end
-if (S.share.url == nil) then S.share.url = '' end
+if (S.share.on == nil) then S.share.on = true end
+if (S.share.url == nil or S.share.url == '') then S.share.url = 'https://infomanager.jonshome.us' end
 -- Each friend has their own location key (e.key on their Friends row); both of you enter the same one.
 S.share.key, S.share.keys = nil, nil -- (from the single key and group key versions)
 if (S.share.auto == nil) then S.share.auto = true end
 S.share.every, S.peers = nil, nil -- (from the tell version)
 S.blockLog = S.blockLog or {} -- tells / invites the blacklist stopped: { t = os.time(), from, msg }
-local function Save() C.Save('social.lua', S) end
+-- Friend location keys are saved encrypted (Windows DPAPI, your Windows account only) as e.ekey;
+-- e.key holds the plain key only while the addon runs.
+local ekCache = {} -- plain key -> encrypted form
+local function Protected(k)
+    if (ekCache[k] == nil) then ekCache[k] = C.Protect(k) end
+    return ekCache[k]
+end
+local function Save()
+    local plain = {}
+    for i, fr in ipairs(S.friends) do
+        plain[i] = fr.key
+        fr.ekey = (fr.key ~= nil and fr.key ~= '') and Protected(fr.key) or nil
+        fr.key = nil
+    end
+    C.Save('social.lua', S)
+    for i, fr in ipairs(S.friends) do fr.key = plain[i] end
+end
+do
+    local plainLeft = false
+    for _, fr in ipairs(S.friends) do
+        if (fr.ekey ~= nil) then
+            fr.key = C.Unprotect(fr.ekey)
+            if (fr.key ~= nil) then ekCache[fr.key] = fr.ekey end
+        elseif (fr.key ~= nil) then plainLeft = true end
+    end
+    -- Someone on the blacklist is never also a friend.
+    for i = #S.friends, 1, -1 do
+        local n = (S.friends[i].name or ''):gsub('[^%a]', ''):lower()
+        for _, b in ipairs(S.black) do
+            if ((b.name or ''):gsub('[^%a]', ''):lower() == n) then table.remove(S.friends, i); plainLeft = true; break end
+        end
+    end
+    if (plainLeft) then pcall(Save) end -- encrypt keys saved by older versions
+end
 local function LogBlocked(from, msg)
     table.insert(S.blockLog, 1, { t = os.time(), from = from, msg = msg })
     while (#S.blockLog > 200) do table.remove(S.blockLog) end
@@ -155,7 +188,7 @@ local function WriteOut(on)
     local keys = {}
     for _, fr in ipairs(S.friends) do
         local k = (fr.key or ''):gsub('[%c%s]', '')
-        if (#k >= 8) then keys[#keys + 1] = k end
+        if (#k >= 8) then keys[#keys + 1] = Protected(k) end
     end
     f:write(string.format('on=%s\nurl=%s\nkeys=%s\nname=%s\nzone=%d\ngrid=%s\nt=%d\n', on and '1' or '0',
         (S.share.url or ''):gsub('%s', ''), table.concat(keys, '\t'), name or '', tonumber(zone) or 0, grid, os.time()))
@@ -257,7 +290,7 @@ local function DrawList(list, isFriends)
         if (isFriends) then imgui.TableSetupColumn('Zone') end
         imgui.TableSetupColumn('Note'); imgui.TableSetupColumn('')
         imgui.TableHeadersRow()
-        local remove = nil
+        local remove, blockFriend = nil, nil
         for i, e in ipairs(list) do
             imgui.TableNextRow()
             imgui.TableNextColumn(); imgui.Text(e.name)
@@ -272,6 +305,9 @@ local function DrawList(list, isFriends)
                 C.Tip('Sends the message in the box above as a /tell')
                 imgui.SameLine()
                 if (imgui.SmallButton('Invite##' .. id)) then C.Queue('/pcmd add ' .. e.name) end
+                imgui.SameLine()
+                if (imgui.SmallButton('Blacklist##' .. id)) then blockFriend = i end
+                C.Tip('Moves them to the blacklist (and off your friends list)')
                 imgui.SameLine()
                 local hasKey = #(e.key or '') >= 8
                 if (hasKey) then imgui.PushStyleColor(ImGuiCol_Text, { 0.4, 1.0, 0.4, 1.0 }) end
@@ -291,6 +327,15 @@ local function DrawList(list, isFriends)
         end
         imgui.EndTable()
         if (remove) then table.remove(list, remove); Save() end
+        if (blockFriend) then
+            local fr = table.remove(S.friends, blockFriend)
+            if (fr and not InList(S.black, fr.name)) then
+                S.black[#S.black + 1] = { name = fr.name, note = fr.note }
+                table.sort(S.black, function(a, b) return a.name < b.name end)
+            end
+            if (fr and F.keyFor == fr.name) then F.keyFor = nil end
+            Save()
+        end
     end
     if (isFriends and F.keyFor ~= nil) then
         local fi = InList(S.friends, F.keyFor)

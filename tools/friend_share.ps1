@@ -23,6 +23,25 @@ $created = $false
 $mutex = New-Object System.Threading.Mutex($true, 'InfoManagerFriendShare', [ref]$created)
 if (-not $created) { exit }
 
+# Keys come from InfoManager encrypted with Windows DPAPI ("d:<base64>", your Windows account
+# only). Only a SHA-256 hash of each key is ever sent to the server, never the key itself.
+Add-Type -AssemblyName System.Security
+function Get-PlainKey([string]$tok) {
+    if ($tok.StartsWith('d:')) {
+        try {
+            $b = [Convert]::FromBase64String($tok.Substring(2))
+            $p = [Security.Cryptography.ProtectedData]::Unprotect($b, $null, [Security.Cryptography.DataProtectionScope]::CurrentUser)
+            return [Text.Encoding]::UTF8.GetString($p)
+        } catch { return $null }
+    }
+    if ($tok.StartsWith('p:')) { return $tok.Substring(2) }
+    return $tok
+}
+$sha = [Security.Cryptography.SHA256]::Create()
+function Get-KeyHash([string]$k) {
+    return (($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes('infomanager:' + $k)) | ForEach-Object { $_.ToString('x2') }) -join '')
+}
+
 function Read-Out {
     $h = @{}
     foreach ($line in (Get-Content -Path $outFile)) {
@@ -50,10 +69,14 @@ while ($true) {
             if ($o['url'] -notmatch '\.php($|\?)') { $o['url'] += '/im_friends.php' }
         }
         if ($o['url'] -and $o['url'] -match '^https?://') {
-          # Several group keys (one per group of friends): tab-separated on the keys= line.
+          # One key per friend: tab-separated on the keys= line (encrypted), sent as hashes.
           $keys = @()
-          if ($o['keys']) { $keys = @($o['keys'].Split("`t") | Where-Object { $_.Length -ge 8 }) }
-          elseif ($o['key']) { $keys = @($o['key']) }
+          if ($o['keys']) {
+              foreach ($tok in $o['keys'].Split("`t")) {
+                  $plain = Get-PlainKey $tok
+                  if ($plain -and $plain.Length -ge 8) { $keys += (Get-KeyHash $plain) }
+              }
+          }
           $fresh = ($o['on'] -eq '1') -and ([int64]$o['t'] -gt ($now - 90)) -and $o['name']
           # Take our name off groups that were removed, or all of them when sharing is off.
           foreach ($k in @($posted.Keys)) {

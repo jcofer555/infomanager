@@ -381,6 +381,7 @@ local function DrawClock()
 end
 -- Flash / sound when an airship's Highwind can spawn again (4 hours after the recorded kill).
 S.hwAlert = C.AlertDefaults(S.hwAlert)
+if (S.hwWatchAuto == nil) then S.hwWatchAuto = true end -- clipboard helper starts with the addon
 if (S.hwAlert.on == nil) then S.hwAlert.on = true end
 S.hwAlerted = S.hwAlerted or {}
 local hwCheckAt = 0
@@ -783,7 +784,7 @@ function info.DrawResetsExtra(d)
     if (alive) then C.Green('helper running') else imgui.TextDisabled('helper off') end
     imgui.SameLine()
     local au = { S.hwWatchAuto == true }
-    if (imgui.Checkbox('Start it with the addon##hwwauto', au)) then S.hwWatchAuto = au[1]; Save() end
+    if (imgui.Checkbox('Start it with the addon##hwwauto', au)) then S.hwWatchAuto = au[1] == true; Save() end
     if (imgui.CollapsingHeader('Alert when Highwind can spawn##hwalert')) then
         local v = { S.hwAlert.on == true }
         if (imgui.Checkbox('Alert me when an airship\'s Highwind can spawn again##hwaon', v)) then S.hwAlert.on = v[1]; Save() end
