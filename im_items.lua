@@ -300,6 +300,7 @@ end
 -- It follows the window while you drag it (so letting go never snaps it back) and writes the
 -- file once the mouse is up.
 local bagsDirty = false
+local bagsMoving = false
 local function SavePos()
     local ok, wx, wy = pcall(imgui.GetWindowPos)
     if (not ok) then return end
@@ -326,6 +327,10 @@ local function DrawBags()
     local th = info.theme.Push()
     local flags = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_NoResize, ImGuiWindowFlags_AlwaysAutoResize,
         ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoFocusOnAppearing)
+    -- Shift + drag to move it (like the Gil and Items windows); a drag started with Shift keeps going.
+    local okS, shift = pcall(function() return imgui.GetIO().KeyShift end)
+    bagsMoving = (okS and shift == true) or (bagsMoving and imgui.IsMouseDown(0))
+    if (not bagsMoving) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove) end
     if (imgui.Begin('Bags##imbagswin', { true }, flags)) then
         do
             for _, r in ipairs(BagRows()) do
@@ -385,7 +390,7 @@ end
 
 local function DrawSettings()
     imgui.Text('Bags window')
-    Check('Use the Bags window', S.bags, 'on', 'Its own window: drag it anywhere. Show or hide it with the Show / Hide bar.')
+    Check('Use the Bags window', S.bags, 'on', 'Its own window: Shift + drag it anywhere. Show or hide it with the Show / Hide bar.')
     imgui.SameLine()
     if (imgui.SmallButton(S.bags.hidden and 'Show it##bagsset' or 'Hide it##bagsset')) then S.bags.hidden = not S.bags.hidden; Save() end
     imgui.SameLine()

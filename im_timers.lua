@@ -95,6 +95,7 @@ end
 -- Running timers on screen: every running one (and paused ones if picked), soonest first.
 -- Drag it anywhere; it keeps its spot. Turn it off in the Timers tab.
 local ovFirst = true
+local ovMoving = false
 function M.DrawOverlay()
     if (not S.overlay.on or not C.InGame()) then return end
     local now = os.time()
@@ -112,6 +113,10 @@ function M.DrawOverlay()
     local th = info.theme.Push()
     local flags = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_NoResize, ImGuiWindowFlags_AlwaysAutoResize,
         ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoFocusOnAppearing)
+    -- Shift + drag to move it; a drag started with Shift keeps going.
+    local okS, shift = pcall(function() return imgui.GetIO().KeyShift end)
+    ovMoving = (okS and shift == true) or (ovMoving and imgui.IsMouseDown(0))
+    if (not ovMoving) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove) end
     if (imgui.Begin('Timers##imtimersov', { true }, flags)) then
         if (imgui.SmallButton('Timers##imtmovopen')) then ctx.showWindow('Timers') end
         C.Tip('Open the Timers tab')
@@ -312,7 +317,7 @@ local function Draw()
     if (imgui.CollapsingHeader('Options##tmopts')) then
         local ov = { S.overlay.on == true }
         if (imgui.Checkbox('Show running timers on screen##tmov', ov)) then S.overlay.on = ov[1]; Save() end
-        C.Tip('A small window listing every running timer, soonest first. Drag it anywhere.\nIts Timers button opens this tab.')
+        C.Tip('A small window listing every running timer, soonest first. Shift + drag it anywhere.\nIts Timers button opens this tab.')
         imgui.SameLine()
         local ovp = { S.overlay.paused == true }
         if (imgui.Checkbox('Paused ones too##tmovp', ovp)) then S.overlay.paused = ovp[1]; Save() end
