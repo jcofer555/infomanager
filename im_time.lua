@@ -8,7 +8,9 @@ local M = {}
 local S = C.Load('clock_settings.lua') or {}
 S.clock = S.clock or { on = false, compass = true, earth = true, moon = true, scale = 1.0, x = 300, y = 60, offset = 0, flip = false, bg = 0.55 }
 S.highwind = S.highwind or {} -- [airship] = os.time() of the last kill you recorded
-S.hwFixed = nil -- (from the AM / PM fix, removed)
+-- (The AM / PM fix is removed: re-import the last helper file once so times are as reported.)
+if (S.hwFixed ~= nil) then S.hwLastFile = nil end
+S.hwFixed = nil
 local function Save() C.Save('clock_settings.lua', S) end
 
 local WEATHER = { [0] = 'Clear', 'Sunshine', 'Clouds', 'Fog', 'Hot Spell', 'Heat Wave', 'Rain', 'Squall', 'Dust Storm',
