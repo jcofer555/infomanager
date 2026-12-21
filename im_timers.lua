@@ -127,17 +127,27 @@ function M.DrawOverlay()
     if (imgui.Begin('Timers##imtimersov', { true }, flags)) then
         if (imgui.SmallButton('Timers##imtmovopen')) then ctx.showWindow('Timers') end
         C.Tip('Open the Timers tab')
-        for _, r in ipairs(rows) do
+        -- Each row's text first, so the Share buttons can line up in one column on the right.
+        local texts = {}
+        for i, r in ipairs(rows) do
             local txt = string.format('%s  %s', Fmt(math.max(0, r.left)), r.t.name)
-            if (r.st == 'done') then C.Green('done  ' .. r.t.name)
-            elseif (r.st == 'paused') then imgui.TextDisabled(txt .. '  (paused)')
+            if (r.st == 'done') then txt = 'done  ' .. r.t.name
+            elseif (r.st == 'paused') then txt = txt .. '  (paused)' end
+            texts[i] = txt
+        end
+        local okX, startX = pcall(imgui.GetCursorPosX)
+        local shareX = ((okX and type(startX) == 'number') and startX or 8) + C.FitWidth(texts, 0) + 10
+        for i, r in ipairs(rows) do
+            local txt = texts[i]
+            if (r.st == 'done') then C.Green(txt)
+            elseif (r.st == 'paused') then imgui.TextDisabled(txt)
             elseif (r.left <= 60) then C.Orange(txt)
             else imgui.Text(txt) end
             -- Highwind timers (from the Resets tab) get a small Share button: the same text and
             -- channel as Share there ("Eco {Airship} available in hh:mm").
             local ship = type(r.t.auto) == 'string' and r.t.auto:match('^hw:(.+)$') or nil
             if (ship ~= nil and info.shareHighwind ~= nil) then
-                imgui.SameLine()
+                imgui.SameLine(shareX)
                 if (imgui.SmallButton('Share##ovhw' .. ship)) then
                     local ok, err = info.shareHighwind(ship)
                     if (not ok and err ~= nil) then ctx.say(tostring(err)) end
