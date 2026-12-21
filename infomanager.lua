@@ -5757,18 +5757,28 @@ local function Scan()
         A.zoneName = AshitaCore:GetResourceManager():GetString('zones.names', zoneId)
     end
 
-    -- Only the monster's own aggro type counts: aggressive + sound = blue, aggressive + sight = red.
-    -- Nothing else (linking, level, Sneak / Invisible, claim) changes it.
+    -- Sneak stops normal sound aggro, Invisible stops normal sight aggro.
+    local sneak, invis = false, false
+    for _, b in pairs(player:GetBuffs()) do
+        if (b == BUFF_SNEAK) then sneak = true elseif (b == BUFF_INVISIBLE) then invis = true end
+    end
+    -- Resting (status 33) makes even Too Weak monsters aggro.
+    local myIndex = party:GetMemberTargetIndex(0)
+    local resting = (ent:GetStatus(myIndex) == 33)
+    local minLvl = resting and 0 or (myLvl - TooWeakGap(myLvl) + 1)
+
     for i = 1, MaxIndex(ent) do
         if (ent:GetRawEntity(i) ~= nil and bit.band(ent:GetSpawnFlags(i), 0x10) ~= 0
-            and bit.band(ent:GetRenderFlags0(i), 0x200) ~= 0 and ent:GetHPPercent(i) > 0) then
+            and bit.band(ent:GetRenderFlags0(i), 0x200) ~= 0 and ent:GetHPPercent(i) > 0
+            and ent:GetClaimStatus(i) == 0) then
             local dist = math.sqrt(ent:GetDistance(i))
             if (dist <= SIGHT_RANGE) then
                 local r = Row(ent:GetName(i) or '', A.zoneName)
-                local f = r and r[4] or ''
-                if (f:find('a', 1, true)) then
-                    if (dist <= SOUND_RANGE and f:find('h', 1, true)) then A.sound = true end
-                    if (f:find('s', 1, true)) then A.sight = true end
+                -- Only monsters the wiki marks aggressive ("a") count.
+                if (r ~= nil and r[3] >= minLvl and r[4]:find('a', 1, true)) then
+                    local f = r[4]
+                    if (dist <= SOUND_RANGE and f:find('h', 1, true) and (not sneak or f:find('u', 1, true))) then A.sound = true end
+                    if (f:find('s', 1, true) and (not invis or f:find('t', 1, true))) then A.sight = true end
                 end
             end
         end
@@ -5802,7 +5812,7 @@ local function DrawOption()
         info.SaveWindowSettings()
     end
     if (imgui.IsItemHovered()) then
-        imgui.SetTooltip('Light blue tint: within 13 yalms of an aggressive monster that detects by sound.\nLight red tint: within 20 yalms of an aggressive monster that detects by sight.\nOnly that counts (not linking, level, Sneak / Invisible). Uses the HorizonXI wiki bestiary.')
+        imgui.SetTooltip('Light blue tint: within 13 yalms of an aggressive monster that aggros you by sound.\nLight red tint: within 20 yalms of an aggressive one that aggros you by sight.\nUses the HorizonXI wiki bestiary. Ignores facing and walls.')
     end
     -- Always on top, right under it so every tab can toggle it (same setting as on the Settings tab).
     local top = { info.windowSettings ~= nil and info.windowSettings.onTop == true }
@@ -5829,8 +5839,9 @@ local function Diag()
     for _, b in pairs(player:GetBuffs()) do
         if (b == BUFF_SNEAK) then sneak = true elseif (b == BUFF_INVISIBLE) then invis = true end
     end
-    say(string.format('Aggro tint %s. Monsters in data: %d. Zone %s = "%s". Only aggressive + sound (blue) / sight (red) counts.',
-        Enabled() and 'ON' or 'OFF', n, tostring(zoneId), tostring(zoneName)))
+    local minLvl = myLvl - TooWeakGap(myLvl) + 1
+    say(string.format('Aggro tint %s. Monsters in data: %d. Zone %s = "%s". Level %d (Too Weak below %d). Sneak %s, Invisible %s.',
+        Enabled() and 'ON' or 'OFF', n, tostring(zoneId), tostring(zoneName), myLvl or 0, minLvl, tostring(sneak), tostring(invis)))
     local shown = 0
     for i = 1, MaxIndex(ent) do
         if (ent:GetRawEntity(i) ~= nil and bit.band(ent:GetSpawnFlags(i), 0x10) ~= 0) then
@@ -5842,10 +5853,12 @@ local function Diag()
                 local why = {}
                 if (bit.band(ent:GetRenderFlags0(i), 0x200) == 0) then why[#why + 1] = 'not rendered' end
                 if (ent:GetHPPercent(i) <= 0) then why[#why + 1] = 'dead' end
+                if (ent:GetClaimStatus(i) ~= 0) then why[#why + 1] = 'claimed' end
                 if (r == nil) then why[#why + 1] = 'not in aggro list'
                 else
                     if (r[1] ~= zoneName) then why[#why + 1] = 'zone row not found, using ' .. r[1] end
                     if (not r[4]:find('a', 1, true)) then why[#why + 1] = 'not aggressive' end
+                    if (r[3] < minLvl) then why[#why + 1] = 'too weak (max lvl ' .. r[3] .. ')' end
                 end
                 say(string.format('  %s  %.1f yalms  flags=%s  %s', name, dist, r and r[4] or '-',
                     (#why > 0) and table.concat(why, ', ') or 'counts'))
