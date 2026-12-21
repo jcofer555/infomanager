@@ -24,7 +24,13 @@ if (S.share.url == nil) then S.share.url = '' end
 S.share.key, S.share.keys = nil, nil -- (from the single key and group key versions)
 if (S.share.auto == nil) then S.share.auto = true end
 S.share.every, S.peers = nil, nil -- (from the tell version)
+S.blockLog = S.blockLog or {} -- tells / invites the blacklist stopped: { t = os.time(), from, msg }
 local function Save() C.Save('social.lua', S) end
+local function LogBlocked(from, msg)
+    table.insert(S.blockLog, 1, { t = os.time(), from = from, msg = msg })
+    while (#S.blockLog > 200) do table.remove(S.blockLog) end
+    Save()
+end
 local function Norm(n) return (n or ''):gsub('[^%a]', ''):lower() end
 local function InList(list, name)
     local k = Norm(name)
@@ -65,7 +71,9 @@ M.packet_in = function(e)
         -- Incoming chat: mode 3 = tell.
         local mode = data:byte(0x04 + 1)
         local from = PacketName(data, 0x08, 15)
-        if (mode == 3 and Blocked(from)) then e.blocked = true
+        if (mode == 3 and Blocked(from)) then
+            e.blocked = true
+            pcall(LogBlocked, from, C.CleanText(data:sub(0x17 + 1):match('^[^%z]*') or ''))
         elseif (mode == 3 and M.OnKeyTell ~= nil) then
             -- Only real incoming tells can set a friend's location key (never say / shout / yell).
             local msg = data:sub(0x17 + 1):match('^[^%z]*') or ''
@@ -77,6 +85,7 @@ M.packet_in = function(e)
         if (Blocked(from)) then
             C.Queue('/decline')
             ctx.say('Declined a party invite from ' .. from .. ' (blacklisted).')
+            pcall(LogBlocked, from, '(party invite, declined)')
         end
     end
 end
@@ -393,6 +402,24 @@ local function DrawFriends()
     imgui.Text('Blacklist')
     imgui.TextDisabled('Their tells are hidden, their party invites are declined, and your /tell and invites to them are blocked.')
     DrawList(S.black, false)
+    -- What the blacklist stopped, newest first (kept up to 200).
+    if (imgui.CollapsingHeader('Blocked tells (' .. #S.blockLog .. ')##frblog')) then
+        if (#S.blockLog == 0) then imgui.TextDisabled('Nothing blocked yet.')
+        else
+            if (imgui.SmallButton('Clear##frblclear')) then S.blockLog = {}; Save() end
+            if (imgui.BeginTable('##frbltbl', 3, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders))) then
+                imgui.TableSetupColumn('When'); imgui.TableSetupColumn('From'); imgui.TableSetupColumn('Message')
+                imgui.TableHeadersRow()
+                for _, b in ipairs(S.blockLog) do
+                    imgui.TableNextRow()
+                    imgui.TableNextColumn(); imgui.Text(os.date('%m/%d %H:%M', b.t or 0))
+                    imgui.TableNextColumn(); imgui.Text(b.from or '?')
+                    imgui.TableNextColumn(); imgui.TextWrapped(b.msg or '')
+                end
+                imgui.EndTable()
+            end
+        end
+    end
 end
 
 -- Keep "last seen" current even while the tab is closed.
