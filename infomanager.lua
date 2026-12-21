@@ -2169,17 +2169,8 @@ local function DrawResets(d)
     imgui.Spacing()
     imgui.Text('Mark done now:')
     for _, key in ipairs(ResetOrder) do
-        if (key == 'eco') then
-            for _, n in ipairs(EcoOrder) do
-                imgui.SameLine()
-                if (imgui.SmallButton('Eco ' .. EcoNames[n] .. '##rsbtn' .. n)) then info.RecordReset('eco', false, n) end
-                if (imgui.IsItemHovered()) then imgui.SetTooltip('Same as /eco' .. n .. ' (won\'t overwrite one still on cooldown). Right-click to clear it (/eco' .. n .. ' reset).') end
-                if (imgui.IsItemClicked(1)) then info.ClearReset('eco', n) end
-                imgui.SameLine(0, 2)
-                if (imgui.SmallButton('now##rsnow' .. n)) then info.RecordReset('eco', true, n) end
-                if (imgui.IsItemHovered()) then imgui.SetTooltip('Same as /eco' .. n .. ' now: records it now even if one is still on cooldown') end
-            end
-        else
+        -- Eco has no buttons here: getting the reward key item (or talking to Eeko-Weeko) records it.
+        if (key ~= 'eco') then
             imgui.SameLine()
             if (imgui.SmallButton(ResetEvents[key].label .. '##rsbtn' .. key)) then info.RecordReset(key, true) end
             if (imgui.IsItemHovered()) then imgui.SetTooltip('Same as /' .. key .. ' now. Right-click to clear it.') end
@@ -4061,6 +4052,7 @@ local LFP_FILE = infoDir .. '\\lfp_settings.lua'
 -- Default common messages (you can add, edit and remove your own in the tab; those are saved
 -- under '__templates' in lfp_settings.lua). {jobs} becomes the picked jobs with levels (e.g. WAR75/NIN37), {main} your current main job.
 local TEMPLATES = {
+    'Looking for party {jobs} send me a /tell!', -- the default (your pick)
     '{jobs} LFP',
     '{jobs} looking for party, can join now',
     '{jobs} LFG for exp party, ready to go',
@@ -4123,6 +4115,14 @@ local function Templates()
         local t = {}
         for i, v in ipairs(TEMPLATES) do t[i] = v end
         return t, false
+    end
+    -- A saved list from before the new default: put the default at the top once.
+    if (not S.all.__defAdded) then
+        S.all.__defAdded = true
+        local has = false
+        for _, v in ipairs(S.all.__templates) do if (v == TEMPLATES[1]) then has = true end end
+        if (not has) then table.insert(S.all.__templates, 1, TEMPLATES[1]) end
+        Save()
     end
     return S.all.__templates, true
 end
@@ -5033,7 +5033,7 @@ local function Draw()
             imgui.TableSetColumnIndex(4); imgui.Text(r.src or 'Other')
             imgui.TableSetColumnIndex(5); imgui.Text(r.who or '')
             imgui.TableSetColumnIndex(6); imgui.Text(r.items or '')
-            if (r.items and imgui.IsItemHovered()) then imgui.SetTooltip(r.items) end
+            if (r.items and imgui.IsItemHovered()) then ((info.C and info.C.DataTip) or imgui.SetTooltip)(r.items) end
             imgui.TableSetColumnIndex(7); imgui.Text(FormatNumber(r.b or 0))
         end
         imgui.EndTable()
@@ -5310,7 +5310,7 @@ local TAB_WORK = {
 }
 local CHECKS = {
     { 'tally', 'Gil and Items windows', 'The small Gil window (Gil, Total gil, session) and Items window on screen. Each also has its own Show / Hide on the Show / Hide bar. Item rows are set on the Items window panel page.' },
-    { 'winbar', 'Show / Hide bar', 'A small bar with Show / Hide buttons for the Gil, Bags and Items windows. Drag it by its edge to move it.' },
+    { 'winbar', 'Show / Hide bar', 'A small bar with Show / Hide buttons for the Character Info (Main), Gil, Bags, Items and Timers windows. Drag it by its edge to move it.' },
     { 'bar', 'Bottom bar', 'The job and level bar at the bottom of the screen' },
     { 'expboost', 'EXP boost tracking', 'Watches for Dedication / EXP boost effects' },
     { 'currency', 'Currencies capture', 'Saves currencies when you open the Currencies menus' },
@@ -5321,6 +5321,7 @@ local CHECKS = {
     { 'cpauto', 'Auto /checkparam every 60 seconds', 'While the Character Info window is showing, runs /checkparam <me> every minute (hidden from chat) to keep the details current. Never while zoning.' },
     { 'skillups', 'Skill-ups from chat', 'Reads your skill-up lines in chat for skill decimals (12.3) and crafting skill-ups per hour' },
     { 'eschide', 'Keyboard: Esc x3 hides the window', 'Press Esc three times quickly to hide the Character Info window (Esc still reaches the game)' },
+    { 'tips', 'Help tooltips', 'The help text that pops up when you hover buttons and options. Untick to turn it off everywhere. Item tooltips (hovering an item) still show.' },
     { 'padhide', 'Controller: B x3 hides, X x3 shows the window', 'On an Xbox controller, press B three times quickly to hide the Character Info window, or X three times quickly to show it (the presses still reach the game)' },
 }
 
@@ -6093,7 +6094,8 @@ local function DrawInfoWindow()
     end
     local themeCount = info.theme.Push()
     info.KeepOnTop()
-    if (imgui.Begin('Character Info', infoVisible)) then
+    local mainFlags = (info.C and info.C.Layer) and info.C.Layer('main') or 0
+    if (imgui.Begin('Character Info', infoVisible, mainFlags)) then
         info.NoteFocus()
         -- Save the window's spot and size once you let go after dragging or resizing it. Only a
         -- mouse press on this window counts, so nothing else (loading, the game resizing) moves it.
@@ -6426,6 +6428,7 @@ local function DrawBar()
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, { 8, 4 })
     imgui.PushStyleVar(ImGuiStyleVar_WindowMinSize, { 100, 16 }) -- allow a bar shorter than the default minimum
     imgui.PushStyleVar(ImGuiStyleVar_FramePadding, { 4, 0 })      -- keeps text after a progress bar level
+    if (info.C and info.C.Layer) then flags = bit.bor(flags, info.C.Layer('lvlbar')) end
     if (imgui.Begin('InfoManagerBar', { true }, flags)) then
         local pushed = PushBarFont()
         local ok, err = pcall(DrawBarContents)
@@ -7204,6 +7207,7 @@ local function DrawWindowBar()
     local flags = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_NoResize, ImGuiWindowFlags_AlwaysAutoResize,
         ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_NoSavedSettings,
         ImGuiWindowFlags_NoFocusOnAppearing)
+    if (info.C and info.C.Layer) then flags = bit.bor(flags, info.C.Layer('bar')) end
     if (imgui.Begin('Windows##imwinbar', { true }, flags)) then
         for i, b in ipairs(info.WindowBarStates()) do
             if (i > 1) then imgui.SameLine() end

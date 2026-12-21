@@ -288,6 +288,7 @@ M.settings = {
     { name = 'Mouse & quick logout', draw = DrawPad },
     { name = 'TrueFPS', draw = DrawTrueFPS },
     { name = 'Food reminder', draw = DrawFood },
+    { name = 'Window layers', draw = function() C.LayerSettings() end },
     { name = 'Credits', draw = DrawCredits },
 }
 return M

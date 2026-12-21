@@ -291,9 +291,34 @@ end
 
 -- ----- Bags window (its own window; Show / Hide is on the bar in infomanager.lua) -----
 local bagsFirst = true
+-- Bags in the order you set (Settings > Bags & reminders). S.bags.order = list of bag ids;
+-- bags missing from it keep their normal order after the ones you placed.
+local function BagOrder()
+    local list, seen = {}, {}
+    local byId = {}
+    for _, b in ipairs(C.BAGS) do byId[b.id] = b end
+    for _, id in ipairs(type(S.bags.order) == 'table' and S.bags.order or {}) do
+        if (byId[id] ~= nil and not seen[id]) then list[#list + 1] = byId[id]; seen[id] = true end
+    end
+    for _, b in ipairs(C.BAGS) do if (not seen[b.id]) then list[#list + 1] = b end end
+    return list
+end
+local function MoveBag(id, dir)
+    local ids = {}
+    for _, b in ipairs(BagOrder()) do if (S.bags.show[b.id]) then ids[#ids + 1] = b.id end end
+    for i, v in ipairs(ids) do
+        if (v == id) then
+            local j = i + dir
+            if (j >= 1 and j <= #ids) then ids[i], ids[j] = ids[j], ids[i] end
+            break
+        end
+    end
+    S.bags.order = ids
+    Save()
+end
 local function BagRows()
     local rows = {}
-    for _, b in ipairs(C.BAGS) do
+    for _, b in ipairs(BagOrder()) do
         if (S.bags.show[b.id]) then
             local used, max = C.BagUsage(b.id)
             if (max > 0) then rows[#rows + 1] = { id = b.id, name = b.name, used = used, max = max } end
@@ -342,6 +367,7 @@ local function DrawBags()
     local flags = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_NoResize, ImGuiWindowFlags_AlwaysAutoResize,
         ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoFocusOnAppearing)
     if (not bagsMoving) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove or 4) end
+    flags = bit.bor(flags, C.Layer('bags'))
     if (imgui.Begin('Bags##imbagswin', { true }, flags)) then
         do
             for _, r in ipairs(BagRows()) do
@@ -416,6 +442,24 @@ local function DrawSettings()
             local v = { S.bags.show[b.id] == true }
             if (imgui.Checkbox(b.name .. '##bs' .. b.id, v)) then S.bags.show[b.id] = v[1] or nil; Save() end
         end
+    end
+    -- Order of the rows in the Bags window.
+    if (imgui.TreeNode('Order in the Bags window##bagsorder')) then
+        local shown = {}
+        for _, b in ipairs(BagOrder()) do if (S.bags.show[b.id]) then shown[#shown + 1] = b end end
+        for i, b in ipairs(shown) do
+            if (i > 1) then
+                if (imgui.SmallButton('Up##bgup' .. b.id)) then MoveBag(b.id, -1) end
+            else imgui.TextDisabled('  Up') end
+            imgui.SameLine()
+            if (i < #shown) then
+                if (imgui.SmallButton('Down##bgdn' .. b.id)) then MoveBag(b.id, 1) end
+            else imgui.TextDisabled('Down') end
+            imgui.SameLine()
+            imgui.Text(b.name)
+        end
+        if (imgui.SmallButton('Default order##bgdef')) then S.bags.order = nil; Save() end
+        imgui.TreePop()
     end
     imgui.PushItemWidth(120)
     local t1, t2 = { tonumber(S.bags.t1) or 75 }, { tonumber(S.bags.t2) or 90 }

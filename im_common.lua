@@ -275,7 +275,77 @@ function C.End()
     info.theme.Pop(table.remove(themeStack))
 end
 
+-- Help tooltips can be turned off in Settings (Tabs and checks > Help tooltips). Every
+-- imgui.SetTooltip in the addon goes through this; item tooltips (BeginTooltip) and C.DataTip don't.
+if (C.DataTip == nil) then
+    local rawTip = imgui.SetTooltip
+    C.DataTip = rawTip
+    imgui.SetTooltip = function(...)
+        if (info.settings ~= nil and info.settings.On ~= nil and info.settings.On('tips') == false) then return end
+        return rawTip(...)
+    end
+end
 function C.Tip(text) if (imgui.IsItemHovered()) then imgui.SetTooltip(text) end end
+-- Per-window layer (Settings > Window layers): 'normal', 'top' (kept in front of other windows)
+-- or 'back' (never comes forward, so other windows cover it). Call right before Begin; it returns
+-- the window flags to add. Saved in window_settings.lua as layer[key].
+C.LAYER_WINDOWS = {
+    { 'main', 'Character Info (/info)', 'normal' }, { 'bar', 'Show / Hide bar', 'normal' },
+    { 'bags', 'Bags window', 'normal' }, { 'timers', 'Timers window', 'normal' },
+    { 'clock', 'Clock', 'back' }, { 'lvlbar', 'Bottom bar', 'normal' },
+}
+function C.LayerOf(key)
+    local ws = info.windowSettings or {}
+    local v = type(ws.layer) == 'table' and ws.layer[key] or nil
+    if (key == 'main') then -- "Always on top" under Aggro tint is the same switch
+        if (ws.onTop) then return 'top' end
+        if (v == 'top') then v = 'normal' end
+    end
+    if (v == nil) then
+        for _, w in ipairs(C.LAYER_WINDOWS) do if (w[1] == key) then v = w[3] end end
+    end
+    return v or 'normal'
+end
+function C.Layer(key)
+    local mode = C.LayerOf(key)
+    if (mode == 'back') then return bit.bor(ImGuiWindowFlags_NoBringToFrontOnFocus or 8192, ImGuiWindowFlags_NoFocusOnAppearing or 4096) end
+    if (mode == 'top' and key ~= 'main' and imgui.SetNextWindowFocus ~= nil
+        and not imgui.IsMouseDown(0) and not imgui.IsMouseDown(1)
+        and not (imgui.IsAnyItemActive ~= nil and imgui.IsAnyItemActive())) then
+        -- Focusing closes popups above it, so leave it alone while any popup is open.
+        local any = (ImGuiPopupFlags_AnyPopupId or 128) + (ImGuiPopupFlags_AnyPopupLevel or 256)
+        local ok, open = pcall(imgui.IsPopupOpen, '', any)
+        if (ok and not open) then imgui.SetNextWindowFocus() end
+    end
+    return 0
+end
+function C.SetLayer(key, mode)
+    info.windowSettings = info.windowSettings or {}
+    local ws = info.windowSettings
+    ws.layer = type(ws.layer) == 'table' and ws.layer or {}
+    ws.layer[key] = mode
+    if (key == 'main') then ws.onTop = (mode == 'top') end
+    if (info.SaveWindowSettings ~= nil) then pcall(info.SaveWindowSettings) end
+end
+function C.LayerSettings()
+    imgui.TextDisabled('For each window: Normal, Always on top (kept in front of other windows)')
+    imgui.TextDisabled('or Always behind (never comes forward, so other windows cover it).')
+    imgui.TextDisabled('The Gil and Items windows are drawn on the screen itself, so they are always behind.')
+    local names = { 'Normal', 'Always on top', 'Always behind' }
+    local modes = { 'normal', 'top', 'back' }
+    for _, w in ipairs(C.LAYER_WINDOWS) do
+        local cur = C.LayerOf(w[1])
+        local idx = 1
+        for i, m in ipairs(modes) do if (m == cur) then idx = i end end
+        imgui.SetNextItemWidth(140)
+        if (imgui.BeginCombo(w[2] .. '##layer' .. w[1], names[idx])) then
+            for i, n in ipairs(names) do
+                if (imgui.Selectable(n .. '##layer' .. w[1] .. i, i == idx)) then C.SetLayer(w[1], modes[i]) end
+            end
+            imgui.EndCombo()
+        end
+    end
+end
 function C.Green(text) imgui.TextColored({ 0.45, 1.0, 0.45, 1.0 }, text) end
 function C.Red(text) imgui.TextColored({ 1.0, 0.45, 0.45, 1.0 }, text) end
 function C.Orange(text) imgui.TextColored({ 1.0, 0.75, 0.3, 1.0 }, text) end

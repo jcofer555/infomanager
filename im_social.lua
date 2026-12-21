@@ -78,7 +78,26 @@ local function InList(list, name)
     for i, e in ipairs(list) do if (Norm(e.name) == k) then return i end end
     return nil
 end
-local function Blocked(name) return InList(S.black, name) ~= nil end
+-- Optional reply to a blacklisted person who sends you a tell (off by default). Sent at most once
+-- per person every 30 minutes; the blocker below lets just that one reply through.
+if (S.blackReply == nil) then S.blackReply = false end
+if (S.blackReplyText == nil) then S.blackReplyText = 'You are on my blacklist.' end
+local replyPass, replyAt = {}, {}
+local function ReplyPass(name)
+    local t = replyPass[Norm(name)]
+    return t ~= nil and os.clock() < t
+end
+local function Blocked(name) return InList(S.black, name) ~= nil and not ReplyPass(name) end
+local function MaybeReply(from)
+    if (not S.blackReply or from == nil or from == '') then return end
+    local k = Norm(from)
+    if (replyAt[k] ~= nil and os.time() - replyAt[k] < 1800) then return end
+    replyAt[k] = os.time()
+    local txt = (S.blackReplyText or ''):gsub('[\r\n]', ' ')
+    if (txt:gsub('%s', '') == '') then return end
+    replyPass[k] = os.clock() + 5
+    C.Queue('/t ' .. from .. ' ' .. txt)
+end
 local function Cap(n) n = (n or ''):gsub('[^%a]', ''); return n:sub(1, 1):upper() .. n:sub(2):lower() end
 
 -- ----- blocking -----
@@ -114,6 +133,7 @@ M.packet_in = function(e)
         if (mode == 3 and Blocked(from)) then
             e.blocked = true
             pcall(LogBlocked, from, C.CleanText(data:sub(0x17 + 1):match('^[^%z]*') or ''))
+            pcall(MaybeReply, from)
         elseif (mode == 3 and M.OnKeyTell ~= nil) then
             -- Only real incoming tells can set a friend's location key (never say / shout / yell).
             local msg = data:sub(0x17 + 1):match('^[^%z]*') or ''
@@ -454,6 +474,15 @@ local function DrawFriends()
     imgui.Text('Blacklist')
     imgui.TextDisabled('Their tells are hidden, their party invites are declined, and your /tell and invites to them are blocked.')
     DrawList(S.black, false)
+    local rep = { S.blackReply == true }
+    if (imgui.Checkbox('Tell them they are blacklisted##frblrep', rep)) then S.blackReply = rep[1]; Save() end
+    C.Tip('When someone on your blacklist sends you a tell, send this back once\n(at most once every 30 minutes per person). Off by default.')
+    if (S.blackReply) then
+        imgui.SameLine()
+        local bt = { S.blackReplyText or '' }
+        imgui.SetNextItemWidth(260)
+        if (imgui.InputText('##frblreptxt', bt, 120)) then S.blackReplyText = bt[1]; Save() end
+    end
     -- What the blacklist stopped, newest first (kept up to 200).
     if (imgui.CollapsingHeader('Blocked tells (' .. #S.blockLog .. ')##frblog')) then
         if (#S.blockLog == 0) then imgui.TextDisabled('Nothing blocked yet.')
@@ -483,6 +512,7 @@ M.text_in = function(e)
     if (from ~= nil and Blocked(from)) then
         e.blocked = true
         pcall(LogBlocked, from, msg or '')
+        pcall(MaybeReply, from)
     end
 end
 -- A friend's tell "InfoManager location key: <key>" fills in their row (friends list only).

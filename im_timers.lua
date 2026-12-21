@@ -124,9 +124,8 @@ function M.DrawOverlay()
     local flags = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_NoResize, ImGuiWindowFlags_AlwaysAutoResize,
         ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoFocusOnAppearing)
     if (not ovMoving) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove or 4) end
+    flags = bit.bor(flags, C.Layer('timers'))
     if (imgui.Begin('Timers##imtimersov', { true }, flags)) then
-        if (imgui.SmallButton('Timers##imtmovopen')) then ctx.showWindow('Timers') end
-        C.Tip('Open the Timers tab')
         -- Each row's text first, so the Share buttons can line up in one column on the right.
         local texts = {}
         for i, r in ipairs(rows) do
@@ -146,13 +145,9 @@ function M.DrawOverlay()
             -- Highwind timers (from the Resets tab) get a small Share button: the same text and
             -- channel as Share there ("HW {Airship} available in 1h 05m").
             local ship = type(r.t.auto) == 'string' and r.t.auto:match('^hw:(.+)$') or nil
-            if (ship ~= nil and info.shareHighwind ~= nil) then
+            if (ship ~= nil and info.hwShareButton ~= nil) then
                 imgui.SameLine(shareX)
-                if (imgui.SmallButton('Share##ovhw' .. ship)) then
-                    local ok, err = info.shareHighwind(ship)
-                    if (not ok and err ~= nil) then ctx.say(tostring(err)) end
-                end
-                C.Tip('Share this airship\'s time in chat (channel picked on the Resets tab).')
+                info.hwShareButton(ship, 'ovhw' .. ship, function(err) ctx.say(tostring(err)) end)
             end
         end
         -- Follows the window while a Shift drag moves it; written to the file once the mouse is up.

@@ -322,7 +322,8 @@ local function DrawClock()
     imgui.SetNextWindowBgAlpha(c.bg or 0.55)
     local flags = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_NoResize, ImGuiWindowFlags_AlwaysAutoResize,
         ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoFocusOnAppearing,
-        ImGuiWindowFlags_NoBringToFrontOnFocus or 8192, ImGuiWindowFlags_NoNav or 0)
+        ImGuiWindowFlags_NoNav or 0)
+    flags = bit.bor(flags, C.Layer('clock')) -- behind other windows by default (Settings > Window layers)
     if (c.lock) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove or 4, ImGuiWindowFlags_NoInputs or 0) end
     if (imgui.Begin('Vana Clock##imclock', { true }, flags)) then
         pcall(imgui.SetWindowFontScale, c.scale or 1.0)
@@ -683,18 +684,18 @@ local function HwDeparture(a)
     end
     return '?'
 end
-local function HwPrefix(ch)
+local function HwPrefix(ch, toName)
     local c = HW_CHANNELS[ch or S.hwShare.ch] or HW_CHANNELS[1]
     if (c[2] == '/t') then
-        local to = (S.hwShare.to or ''):gsub('%s', '')
+        local to = (toName or S.hwShare.to or ''):gsub('%s', '')
         if (to == '') then return nil, 'Type a name to send the tell to.' end
         return '/t ' .. to
     end
     return c[2]
 end
 -- a = one airship, or nil for all of them in one line. ch = channel index (nil = the chosen one).
-function M.ShareHighwind(a, ch)
-    local pre, err = HwPrefix(ch)
+function M.ShareHighwind(a, ch, toName)
+    local pre, err = HwPrefix(ch, toName)
     if (pre == nil) then return false, err end
     -- "HW {Bastok} available in 1h 20m" / "in 34m" (the user's wording; the airship as auto-translate),
     -- or "available now" when under a minute is left.
@@ -713,8 +714,14 @@ function M.ShareHighwind(a, ch)
         if (w == nil) then return false, 'No kill time for ' .. a .. ' yet.' end
         msg = 'HW {' .. a .. '} ' .. w
     else
-        local parts = {}
+        -- Soonest first (the one that can spawn next leads the line).
+        local order = {}
         for _, n in ipairs(AIRSHIPS) do
+            if (S.highwind[n] ~= nil) then order[#order + 1] = n end
+        end
+        table.sort(order, function(x, y) return S.highwind[x] < S.highwind[y] end)
+        local parts = {}
+        for _, n in ipairs(order) do
             local w = When(n)
             if (w ~= nil) then parts[#parts + 1] = '{' .. n .. '} ' .. w end
         end
@@ -727,6 +734,37 @@ function M.ShareHighwind(a, ch)
     end
     C.Queue(pre .. ' ' .. msg:gsub('%s+', ' '))
     return true
+end
+-- A Share button for one airship that pops up where to send it (Party, Linkshell, ... or a tell).
+-- Share all keeps using the channel picked on the Resets tab. id keeps each button's popup apart.
+local sharePop = { to = { '' } }
+function M.ShareButton(a, id, onErr)
+    local pid = 'hwshpop##' .. id
+    if (imgui.SmallButton('Share##' .. id)) then
+        sharePop.to[1] = S.hwShare.to or ''
+        imgui.OpenPopup(pid)
+    end
+    C.Tip('Pick where to say "HW {' .. a .. '} available in ..."')
+    if (imgui.BeginPopup(pid)) then
+        imgui.TextDisabled('Share ' .. a .. ' in:')
+        for ci, c in ipairs(HW_CHANNELS) do
+            if (c[2] ~= '/t' and imgui.Selectable(c[1] .. '##' .. id .. 'c' .. ci)) then
+                local ok, err = M.ShareHighwind(a, ci); if (not ok and onErr) then onErr(err) end
+                imgui.CloseCurrentPopup()
+            end
+        end
+        imgui.Separator()
+        imgui.SetNextItemWidth(120)
+        imgui.InputText('##' .. id .. 'to', sharePop.to, 20)
+        imgui.SameLine()
+        if (imgui.SmallButton('Tell##' .. id .. 'tell')) then
+            local ok, err = M.ShareHighwind(a, 7, sharePop.to[1]); if (not ok and onErr) then onErr(err) end
+            if (ok) then S.hwShare.to = sharePop.to[1]; Save() end
+            imgui.CloseCurrentPopup()
+        end
+        C.Tip('Type a name, then Tell sends it to them.')
+        imgui.EndPopup()
+    end
 end
 local function ChannelByName(w)
     w = (w or ''):lower():gsub('^/', '')
@@ -767,10 +805,7 @@ function info.DrawResetsExtra(d)
             if (imgui.SmallButton('Clear##hw' .. i)) then S.highwind[a] = nil; Save() end
             if (k ~= nil) then
                 imgui.SameLine()
-                if (imgui.SmallButton('Share##hwsh' .. i)) then
-                    local ok, err = M.ShareHighwind(a); if (not ok) then HW.msg = err end
-                end
-                C.Tip('Says "HW {' .. a .. '} available in 1h 05m" (or "available now")\nin the chat channel picked below.')
+                M.ShareButton(a, 'hwsh' .. i, function(err) HW.msg = err end)
             end
         end
         imgui.EndTable()
@@ -966,6 +1001,26 @@ function M.StopWatch()
 end
 if (S.hwWatchAuto) then pcall(function() if (not WatchAlive()) then M.StartWatch() end end) end
 
+-- Chat: "<name> defeats the Highwind." (anyone on the airship). Records the weekly Highwind reset
+-- (same as /highwind or its button on the Resets tab) and, when the zone is one of the four
+-- airships, that airship's kill time (same as its Killed button).
+local hwSeen = 0
+M.text_in = function(e)
+    local msg = e.message_modified or e.message
+    if (type(msg) ~= 'string' or not msg:find('defeats the Highwind', 1, true)) then return end
+    local low = msg:gsub('[\30\31].', '')
+    if (not low:find('defeats the Highwind%.')) then return end
+    if (os.time() - hwSeen < 60) then return end -- one kill can print more than once
+    hwSeen = os.time()
+    if (info.RecordReset ~= nil) then pcall(info.RecordReset, 'highwind', true) end
+    local zn = (C.ZoneName(C.ZoneId()) or ''):lower()
+    if (zn:find('airship', 1, true)) then
+        for _, a in ipairs(AIRSHIPS) do
+            local key = a:lower():gsub('\'', '')
+            if (zn:gsub('\'', ''):find(key, 1, true)) then S.highwind[a] = os.time(); Save(); break end
+        end
+    end
+end
 M.command = function(cmd, args)
     if (cmd == 'hwshare') then
         -- /hwshare [channel] [name]: share every airship's Highwind spawn time in chat.
@@ -998,5 +1053,6 @@ M.command = function(cmd, args)
 end
 -- For the on-screen Timers window: its Share buttons on Highwind rows.
 info.shareHighwind = function(a) return M.ShareHighwind(a) end
+info.hwShareButton = function(a, id, onErr) return M.ShareButton(a, id, onErr) end
 return M
 end
