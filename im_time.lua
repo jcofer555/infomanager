@@ -335,6 +335,12 @@ local function DrawClock()
         imgui.TextColored(C.DAY_COLORS[v.weekday], C.DAYS[v.weekday] .. (c.dayElement and (' (' .. DAY_ELEMENT[v.weekday] .. ')') or ''))
         if (c.vdate) then Next(); imgui.Text(string.format('%d/%02d/%02d', v.year, v.month, v.day)) end
         if (c.moon) then Next(); imgui.Text(string.format('%s %d%%', v.moonName, v.moonPct)) end
+        -- Lightsday: Movalpolos Water's Refresh works while your MP is below the moon phase (HorizonXI wiki).
+        if (c.mwater ~= false and v.weekday == 7) then
+            Next()
+            C.Green(string.format('Movalpolos Water: Refresh while MP < %d', v.moonPct))
+            C.Tip('On Lightsday, Movalpolos Water (30 min) gives Refresh while your MP is\nbelow the current moon phase (' .. v.moonPct .. '%). Source: HorizonXI wiki.')
+        end
         if (c.earth) then
             Next()
             local fmt = c.h12 and (c.sec and '%I:%M:%S %p' or '%I:%M %p') or (c.sec and '%H:%M:%S' or '%H:%M')
@@ -845,6 +851,12 @@ local function DrawSettings()
     chk('Vana\'diel date##clkvdate', 'vdate')
     imgui.SameLine(); chk('Day\'s element##clkdel', 'dayElement')
     imgui.SameLine(); chk('Moon phase##clkmoon', 'moon')
+    imgui.SameLine()
+    do
+        local mw = { c.mwater ~= false }
+        if (imgui.Checkbox('Movalpolos Water on Lightsday##clkmw', mw)) then c.mwater = mw[1]; Save() end
+        C.Tip('On Lightsday the clock shows when Movalpolos Water gives Refresh (MP below the moon phase).')
+    end
     chk('Local (earth) time##clkearth', 'earth')
     imgui.SameLine(); chk('12 hour##clk12', 'h12')
     imgui.SameLine(); chk('Seconds##clksec', 'sec')
