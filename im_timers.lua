@@ -96,6 +96,7 @@ end
 -- Drag it anywhere; it keeps its spot. Turn it off in the Timers tab.
 local ovFirst = true
 local ovMoving = false
+local ovDirty = false
 function M.DrawOverlay()
     if (not S.overlay.on or not C.InGame()) then return end
     local now = os.time()
@@ -108,15 +109,16 @@ function M.DrawOverlay()
     end
     if (#rows == 0) then return end
     table.sort(rows, function(a, b) return a.left < b.left end)
-    imgui.SetNextWindowPos({ S.overlay.x or 300, S.overlay.y or 140 }, ovFirst and ImGuiCond_Always or ImGuiCond_FirstUseEver)
+    -- Shift + drag to move it; a drag started with Shift keeps going. Without Shift it is pinned
+    -- to its spot every frame, so a plain drag can't move it.
+    local okS, shift = pcall(function() return imgui.GetIO().KeyShift end)
+    ovMoving = (okS and shift == true) or (ovMoving and imgui.IsMouseDown(0))
+    if (ovFirst or not ovMoving) then imgui.SetNextWindowPos({ S.overlay.x or 300, S.overlay.y or 140 }, ImGuiCond_Always) end
     ovFirst = false
     local th = info.theme.Push()
     local flags = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_NoResize, ImGuiWindowFlags_AlwaysAutoResize,
         ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoFocusOnAppearing)
-    -- Shift + drag to move it; a drag started with Shift keeps going.
-    local okS, shift = pcall(function() return imgui.GetIO().KeyShift end)
-    ovMoving = (okS and shift == true) or (ovMoving and imgui.IsMouseDown(0))
-    if (not ovMoving) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove) end
+    if (not ovMoving) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove or 4) end
     if (imgui.Begin('Timers##imtimersov', { true }, flags)) then
         if (imgui.SmallButton('Timers##imtmovopen')) then ctx.showWindow('Timers') end
         C.Tip('Open the Timers tab')
@@ -127,16 +129,18 @@ function M.DrawOverlay()
             elseif (r.left <= 60) then C.Orange(txt)
             else imgui.Text(txt) end
         end
-        if (not imgui.IsMouseDown(0)) then
+        -- Follows the window while a Shift drag moves it; written to the file once the mouse is up.
+        if (ovMoving) then
             local okP, wx, wy = pcall(imgui.GetWindowPos)
             if (okP) then
                 if (type(wx) == 'table') then wx, wy = wx.x or wx[1], wx.y or wx[2] end
                 if (wx ~= nil and (math.abs(wx - (S.overlay.x or 0)) > 0.5 or math.abs(wy - (S.overlay.y or 0)) > 0.5)) then
                     S.overlay.x, S.overlay.y = wx, wy
-                    Save()
+                    ovDirty = true
                 end
             end
         end
+        if (ovDirty and not imgui.IsMouseDown(0)) then ovDirty = false; Save() end
     end
     imgui.End()
     info.theme.Pop(th)

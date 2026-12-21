@@ -308,7 +308,11 @@ local function SavePos()
     local wh = imgui.GetWindowHeight()
     if (wx == nil or type(wh) ~= 'number') then return end
     local b = wy + wh
-    if (math.abs(wx - (S.bags.x or 0)) > 0.5 or math.abs(b - (S.bags.b or 0)) > 0.5) then
+    if (S.bags.b == nil and not bagsMoving) then S.bags.b = b; bagsDirty = true end
+    if (bagsMoving and math.abs(wx - (S.bags.x or 0)) > 0.5 or math.abs(b - (S.bags.b or 0)) > 0.5) then
+        S.bags.x, S.bags.y, S.bags.b = wx, wy, b
+        bagsDirty = true
+    elseif (bagsMoving and math.abs(b - (S.bags.b or 0)) > 0.5) then
         S.bags.x, S.bags.y, S.bags.b = wx, wy, b
         bagsDirty = true
     end
@@ -317,20 +321,21 @@ end
 local function DrawBags()
     if (not S.bags.on or S.bags.hidden or not C.InGame()) then return end
     if ((S.bags.x or 0) == 0 and (S.bags.y or 0) == 0) then S.bags.x, S.bags.y = 420, 300 end
+    -- Shift + drag to move it (like the Gil and Items windows); a drag started with Shift keeps going.
+    -- Without Shift it is pinned to its spot every frame, so a plain drag can't move it.
+    local okS, shift = pcall(function() return imgui.GetIO().KeyShift end)
+    bagsMoving = (okS and shift == true) or (bagsMoving and imgui.IsMouseDown(0))
     if (S.bags.b == nil) then
         -- Older saves have the top edge: place it once, then its bottom edge is remembered.
-        if (bagsFirst) then imgui.SetNextWindowPos({ S.bags.x, S.bags.y }, ImGuiCond_Always) end
-    elseif (bagsFirst or not imgui.IsMouseDown(0)) then
+        if (bagsFirst or not bagsMoving) then imgui.SetNextWindowPos({ S.bags.x, S.bags.y }, ImGuiCond_Always) end
+    elseif (bagsFirst or not bagsMoving) then
         imgui.SetNextWindowPos({ S.bags.x, S.bags.b }, ImGuiCond_Always, { 0, 1 })
     end
     bagsFirst = false
     local th = info.theme.Push()
     local flags = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_NoResize, ImGuiWindowFlags_AlwaysAutoResize,
         ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoFocusOnAppearing)
-    -- Shift + drag to move it (like the Gil and Items windows); a drag started with Shift keeps going.
-    local okS, shift = pcall(function() return imgui.GetIO().KeyShift end)
-    bagsMoving = (okS and shift == true) or (bagsMoving and imgui.IsMouseDown(0))
-    if (not bagsMoving) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove) end
+    if (not bagsMoving) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove or 4) end
     if (imgui.Begin('Bags##imbagswin', { true }, flags)) then
         do
             for _, r in ipairs(BagRows()) do
