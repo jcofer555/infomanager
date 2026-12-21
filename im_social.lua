@@ -33,21 +33,24 @@ local function Protected(k)
     return ekCache[k]
 end
 local function Save()
-    local plain = {}
+    local plain, locked = {}, {}
     for i, fr in ipairs(S.friends) do
         plain[i] = fr.key
-        fr.ekey = (fr.key ~= nil and fr.key ~= '') and Protected(fr.key) or nil
+        -- A key that couldn't be decrypted here is kept as it was (never thrown away).
+        if (fr.key ~= nil and fr.key ~= '') then fr.ekey = Protected(fr.key)
+        elseif (not fr.locked) then fr.ekey = nil end
         fr.key = nil
+        locked[i], fr.locked = fr.locked, nil
     end
     C.Save('social.lua', S)
-    for i, fr in ipairs(S.friends) do fr.key = plain[i] end
+    for i, fr in ipairs(S.friends) do fr.key, fr.locked = plain[i], locked[i] end
 end
 do
     local plainLeft = false
     for _, fr in ipairs(S.friends) do
         if (fr.ekey ~= nil) then
             fr.key = C.Unprotect(fr.ekey)
-            if (fr.key ~= nil) then ekCache[fr.key] = fr.ekey end
+            if (fr.key ~= nil) then ekCache[fr.key] = fr.ekey else fr.locked = true end
         elseif (fr.key ~= nil) then plainLeft = true end
     end
     -- Someone on the blacklist is never also a friend.
@@ -356,7 +359,7 @@ local function DrawList(list, isFriends)
         if (imgui.SmallButton('Save##frkeysv')) then
             local k = (F.key[1] or ''):gsub('[%c%s]', '')
             if (k ~= '' and #k < 8) then ctx.say('The key needs at least 8 characters.')
-            else fr.key = (k ~= '') and k or nil; F.keyFor = nil; share.sentOff = false; share.outAt = -100; Save() end
+            else fr.key = (k ~= '') and k or nil; fr.locked = nil; F.keyFor = nil; share.sentOff = false; share.outAt = -100; Save() end
         end
         imgui.SameLine()
         if (imgui.SmallButton('Save and tell it to them##frkeytell')) then
