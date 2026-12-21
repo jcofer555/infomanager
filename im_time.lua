@@ -674,7 +674,7 @@ end
 function M.ShareHighwind(a, ch)
     local pre, err = HwPrefix(ch)
     if (pre == nil) then return false, err end
-    -- Basic: "Highwind {Bastok} available in 01:20" (the airship as auto-translate), or "available now".
+    -- Basic: "Eco {Bastok} available in 01:20" (the user's wording) (the airship as auto-translate), or "available now".
     local function When(n)
         local k = S.highwind[n]
         if (k == nil) then return nil end
@@ -686,7 +686,7 @@ function M.ShareHighwind(a, ch)
     if (a ~= nil) then
         local w = When(a)
         if (w == nil) then return false, 'No kill time for ' .. a .. ' yet.' end
-        msg = 'Highwind {' .. a .. '} ' .. w
+        msg = 'Eco {' .. a .. '} ' .. w
     else
         local parts = {}
         for _, n in ipairs(AIRSHIPS) do
@@ -694,7 +694,7 @@ function M.ShareHighwind(a, ch)
             if (w ~= nil) then parts[#parts + 1] = '{' .. n .. '} ' .. w end
         end
         if (#parts == 0) then return false, 'No Highwind kill times yet.' end
-        msg = 'Highwind ' .. table.concat(parts, ', ')
+        msg = 'Eco ' .. table.concat(parts, ', ')
     end
     if (info.autotrans ~= nil) then
         local ok, conv = pcall(info.autotrans.Convert, msg)
@@ -745,7 +745,7 @@ function info.DrawResetsExtra(d)
                 if (imgui.SmallButton('Share##hwsh' .. i)) then
                     local ok, err = M.ShareHighwind(a); if (not ok) then HW.msg = err end
                 end
-                C.Tip('Says "Highwind {' .. a .. '} available in hh:mm" (or "available now")\nin the chat channel picked below.')
+                C.Tip('Says "Eco {' .. a .. '} available in hh:mm" (or "available now")\nin the chat channel picked below.')
             end
         end
         imgui.EndTable()
@@ -754,7 +754,7 @@ function info.DrawResetsExtra(d)
     if (imgui.Button('Share all in chat##hwshall')) then
         local ok, err = M.ShareHighwind(nil); if (not ok) then HW.msg = err end
     end
-    C.Tip('Sends one line with every airship that has a time, like\n"Highwind {Bastok} available in 01:20, {Kazham} available now". Also: /hwshare [p|l|l2|s|sh|yell|t name]')
+    C.Tip('Sends one line with every airship that has a time, like\n"Eco {Bastok} available in 01:20, {Kazham} available now". Also: /hwshare [p|l|l2|s|sh|yell|t name]')
     imgui.SameLine()
     imgui.SetNextItemWidth(110)
     local cur = HW_CHANNELS[S.hwShare.ch] or HW_CHANNELS[1]
