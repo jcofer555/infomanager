@@ -106,6 +106,17 @@ function C.CountItem(id)
     end)
     return total, per
 end
+-- Buffs on you right now, as a set: { [buffId] = true }. 251 = Food.
+function C.Buffs()
+    local set = {}
+    pcall(function()
+        for _, b in pairs(C.Mem():GetPlayer():GetBuffs()) do
+            if (b ~= nil and b >= 0 and b ~= 255) then set[b] = true end
+        end
+    end)
+    return set
+end
+C.BUFF_FOOD = 251
 -- used, max for a bag (max 0 = not available)
 function C.BagUsage(bagId)
     local used, max = 0, 0

@@ -140,10 +140,42 @@ function M.text_in(e)
     if (next(done) ~= nil and info.EcoSync ~= nil) then pcall(info.EcoSync, done) end
 end
 
+-- ----- no food reminder -----
+-- Outside town for 3 minutes in a row (zoning starts the count again) with no food effect on:
+-- say so once (chat + the alert you pick). Eating re-arms it for when the food wears off.
+S.food = S.food or {}
+if (S.food.on == nil) then S.food.on = true end
+S.food.alert = C.AlertDefaults(S.food.alert)
+local food = { zone = nil, since = nil, told = false, checkAt = -10 }
+local function FoodTick()
+    if (not S.food.on or os.clock() - food.checkAt < 1) then return end
+    food.checkAt = os.clock()
+    if (not C.InGame()) then food.zone, food.since = nil, nil; return end
+    local z = C.ZoneId()
+    if (z ~= food.zone) then food.zone, food.since, food.told = z, os.clock(), false end
+    if (C.InTown(z)) then food.since = os.clock(); return end
+    if (C.Buffs()[C.BUFF_FOOD]) then food.told = false; return end
+    if (not food.told and os.clock() - food.since >= 180) then
+        food.told = true
+        ctx.say('No food effect on. Time to eat?')
+        pcall(C.Alert, S.food.alert)
+    end
+end
+local function DrawFood()
+    local v = { S.food.on == true }
+    if (imgui.Checkbox('Remind me when I have no food effect##foodon', v)) then S.food.on = v[1]; Save() end
+    C.Tip('Only outside town, after 3 minutes there in a row. Zoning starts the 3 minutes again.\nIt says so once; after you eat, it reminds you again when the food wears off.')
+    if (S.food.on) then
+        imgui.TextDisabled('Besides the chat line:')
+        if (C.AlertSettings(S.food.alert, 'food')) then Save() end
+    end
+end
+
 -- ----- every frame -----
 local cursorSet = false
 function M.present()
     pcall(DrawQuit)
+    pcall(FoodTick)
     local io = imgui.GetIO()
     local want = false
     if (S.cursor) then
@@ -255,6 +287,7 @@ end
 M.settings = {
     { name = 'Mouse & quick logout', draw = DrawPad },
     { name = 'TrueFPS', draw = DrawTrueFPS },
+    { name = 'Food reminder', draw = DrawFood },
     { name = 'Credits', draw = DrawCredits },
 }
 return M
