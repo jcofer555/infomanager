@@ -6,6 +6,7 @@ addon.desc    = 'Character info window: status, skills, rank, currencies, reset 
 require('common')
 local chat = require('chat')
 local imgui = require('imgui')
+require('winsnap').install('infomanager') -- snap windows to the other addons' windows
 local struct = require('struct')
 
 local info = {}

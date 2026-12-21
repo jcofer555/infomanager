@@ -315,3 +315,6 @@ Friends who also run InfoManager can see each other's zone and map square (like 
 - **boussole** by loonsies ([github.com/loonsies/boussole](https://github.com/loonsies/boussole)): the clock's map grid square (like J-5) reads the game's map table the same way it does.
 - **LandSandBoat** (GPL): weather patterns and guild hours.
 - **pyogenes.com**: Vana'diel time and moon phase formulas.
+
+## Window snapping
+While you drag a window, its edges snap to the edges of other windows within 10 pixels: this addon's own windows, the windows of jcofer555's other addons that have it (eventtracker, mapnotes, xmacro, infomanager), and the edges of the screen. Side by side windows also line up their tops or bottoms, and stacked windows line up their left or right sides. It lives in `winsnap.lua`, which is the same file in each of those addons.
