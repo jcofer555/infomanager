@@ -16,6 +16,7 @@ Settings (environment):
 """
 import json
 import os
+import time
 import re
 import tempfile
 
@@ -116,7 +117,17 @@ def update(found: dict) -> None:
         return
     state = load_state()
     changed = False
+    now = int(time.time())
+    # A time in the future (a stale bad one) never blocks a real report.
+    for name in [n for n, t in state.items() if t > now + 60]:
+        del state[name]
+        changed = True
     for name, t in found.items():
+        # Reported with AM / PM swapped: up to 12 hours in the future. Take 12 hours off.
+        if now + 60 < t <= now + 60 + 43200:
+            t -= 43200
+        if t > now + 60:
+            continue
         if t > state.get(name, 0):
             state[name] = t
             changed = True

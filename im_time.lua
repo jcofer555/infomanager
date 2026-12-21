@@ -612,8 +612,13 @@ function M.ImportHighwind(text)
             local last = seg:match('last%s*:?%s*(.-)%s*next') or seg:match('last%s*:?%s*(.*)')
             local ep = last and tonumber(last:match('epoch(%d+)'))
             local ts = ep or (last and ParseWhen(last, now))
+            -- A kill reported with AM / PM swapped shows up to 12 hours in the future: take 12 hours off.
+            local fixed = false
+            if (ts ~= nil and ts > now + 60 and ts - 43200 <= now + 60) then ts = ts - 43200; fixed = true end
             if (ts ~= nil and ts <= now + 60) then
                 S.highwind[sk[2]] = ts
+                S.hwFixed = S.hwFixed or {}
+                S.hwFixed[sk[2]] = fixed or nil
                 found = found + 1
             end
         end
@@ -636,7 +641,7 @@ local function HwStatus(a, short)
     local k, now = S.highwind[a], os.time()
     if (k == nil) then return nil end
     local due = k + 4 * 3600
-    if (now >= due) then return (short and 'open ' or 'can spawn now (open ') .. C.FmtDuration(now - due) .. (short and '' or ')') end
+    if (now >= due) then return (short and 'shrug, open ' or 'shrug, can spawn any time (open ') .. C.FmtDuration(now - due) .. (short and '' or ', no newer kill reported)') end
     return 'in ' .. C.FmtDuration(due - now)
 end
 local function HwPrefix(ch)
@@ -692,14 +697,22 @@ function info.DrawResetsExtra(d)
             imgui.TableNextColumn()
             local k = S.highwind[a]
             if (k == nil) then imgui.TextDisabled('unknown')
-            elseif (now >= k + 4 * 3600) then C.Green('yes (since ' .. os.date('%H:%M', k + 4 * 3600) .. ')')
+            elseif (now >= k + 4 * 3600) then
+                -- Same as the TOD Bot's shrug: 4 hours are up and no newer kill was reported, so it
+                -- can pop any time (or already has).
+                C.Green('shrug: any time now (open since ' .. os.date('%H:%M', k + 4 * 3600) .. ')')
+                C.Tip('The TOD Bot shows \194\175\\_(\227\131\132)_/\194\175 here: 4 hours have passed since the last reported kill\nand no newer kill was reported, so nobody knows. It can spawn any time, or may already be up.')
             else C.Orange('in ' .. C.FmtDuration(k + 4 * 3600 - now) .. ' (' .. os.date('%H:%M', k + 4 * 3600) .. ')') end
+            if (S.hwFixed and S.hwFixed[a]) then
+                imgui.SameLine(); imgui.TextDisabled('(AM/PM fixed)')
+                C.Tip('This kill was reported about 12 hours in the future (AM and PM swapped),\nso it was moved back 12 hours. Click Killed if you know the real time.')
+            end
             imgui.TableNextColumn()
             local r = ROUTES[i]
             local s = NextEvent(r.ev[4][2], r.cycle, now)
             imgui.Text(string.format('in %s (%s)', C.FmtDuration(s), os.date('%H:%M', now + s)))
             imgui.TableNextColumn()
-            if (imgui.SmallButton('Killed##hw' .. i)) then S.highwind[a] = now; Save() end
+            if (imgui.SmallButton('Killed##hw' .. i)) then S.highwind[a] = now; if (S.hwFixed) then S.hwFixed[a] = nil end; Save() end
             imgui.SameLine()
             if (imgui.SmallButton('Clear##hw' .. i)) then S.highwind[a] = nil; Save() end
             if (k ~= nil) then
