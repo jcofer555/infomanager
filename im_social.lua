@@ -65,7 +65,12 @@ M.packet_in = function(e)
         -- Incoming chat: mode 3 = tell.
         local mode = data:byte(0x04 + 1)
         local from = PacketName(data, 0x08, 15)
-        if (mode == 3 and Blocked(from)) then e.blocked = true end
+        if (mode == 3 and Blocked(from)) then e.blocked = true
+        elseif (mode == 3 and M.OnKeyTell ~= nil) then
+            -- Only real incoming tells can set a friend's location key (never say / shout / yell).
+            local msg = data:sub(0x17 + 1):match('^[^%z]*') or ''
+            pcall(M.OnKeyTell, from, msg)
+        end
     elseif (e.id == 0x0DC) then
         -- Party / alliance invite.
         local from = PacketName(data, 0x0C, 16)
@@ -404,10 +409,10 @@ end
 
 -- Keep "last seen" current even while the tab is closed.
 -- A friend's tell "InfoManager location key: <key>" fills in their row (friends list only).
-M.text_in = function(e)
-    local msg = C.CleanText(e.message_modified or e.message or '')
-    local from, k = msg:match('(%a+)>>%s*InfoManager location key:%s*(%S+)')
-    if (from == nil) then return end
+-- Called from packet_in for incoming tells (chat mode 3), so the sender name is the real one.
+function M.OnKeyTell(from, msg)
+    local k = C.CleanText(msg):match('^%s*InfoManager location key:%s*(%S+)%s*$')
+    if (k == nil) then return end
     local fi = InList(S.friends, from)
     if (fi == nil or #k < 8 or #k > 64) then return end
     if (S.friends[fi].key ~= k) then
