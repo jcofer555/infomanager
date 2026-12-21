@@ -5322,6 +5322,7 @@ local CHECKS = {
     { 'skillups', 'Skill-ups from chat', 'Reads your skill-up lines in chat for skill decimals (12.3) and crafting skill-ups per hour' },
     { 'eschide', 'Keyboard: Esc x3 hides the window', 'Press Esc three times quickly to hide the Character Info window (Esc still reaches the game)' },
     { 'tips', 'Help tooltips', 'The help text that pops up when you hover buttons and options. Untick to turn it off everywhere. Item tooltips (hovering an item) still show.' },
+    { 'padtabs', 'Controller: D-pad picks a tab', 'While the Character Info window is showing, D-pad Left / Right moves a highlight over the tabs (shown at the top of the window) and A opens that tab. Only those presses are kept from the game, and A only while the highlight is up.' },
     { 'padhide', 'Controller: B x3 hides, X x3 shows the window', 'On an Xbox controller, press B three times quickly to hide the Character Info window, or X three times quickly to show it (the presses still reach the game)' },
 }
 
@@ -6145,6 +6146,7 @@ local function DrawInfoWindow()
             info.theme.DrawOption()
             info.aggro.DrawOption()
             info.DrawJobHeader(d)
+            if (info.DrawPadHint ~= nil) then pcall(info.DrawPadHint) end
             imgui.Separator()
             if (imgui.BeginTabBar('infotabs')) then
                 -- Each built-in tab draws itself (BeginTabItem ... EndTabItem); module tabs come from
@@ -6164,6 +6166,7 @@ local function DrawInfoWindow()
                     local function LogTab(name, kind, areas)
                         return function(dd)
                             local fl = info.guides.TabFlags(kind)
+                            if (info.selectTab == name) then info.selectTab = nil; fl = bit.bor(fl, ImGuiTabItemFlags_SetSelected or 2) end
                             local open
                             if (fl ~= 0) then open = imgui.BeginTabItem(name, nil, fl) else open = imgui.BeginTabItem(name) end
                             if (open) then
@@ -7549,7 +7552,7 @@ function info.DrawModTab(t, d)
 end
 function info.LoadMods()
     local files = { 'im_common.lua', 'im_items.lua', 'im_fame.lua', 'im_combat.lua', 'im_history.lua', 'im_social.lua',
-        'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_timers.lua', 'im_misc.lua' }
+        'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_timers.lua', 'im_lists.lua', 'im_misc.lua' }
     local base = (addon ~= nil and type(addon.path) == 'string') and addon.path or (AshitaCore:GetInstallPath() .. 'addons\\infomanager\\')
     for _, f in ipairs(files) do
         local chunk, err = loadfile(base .. f)

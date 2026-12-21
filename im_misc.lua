@@ -83,15 +83,104 @@ function M.key(e)
     Triple(kind)
 end
 
+-- ----- controller: pick a tab in the Character Info window -----
+-- While the window is showing: D-pad Left / Right moves a highlight over the tabs (shown at the top
+-- of the window) and A opens that tab. Only those presses are kept from the game, and A only while
+-- a highlight is up (it goes away 4 seconds after the last press). Like xmacro, a blocked press
+-- also has its release blocked. Settings > Tabs and checks > "Controller: D-pad picks a tab".
+local pad = { idx = nil, at = -10, blocked = {}, rep = nil, dpad = nil }
+local function PadTabs()
+    local out = {}
+    if (info.settings == nil or info.settings.Order == nil) then return out end
+    for _, n in ipairs(info.settings.Order()) do
+        if (info.settings.Tab == nil or info.settings.Tab(n) ~= false) then out[#out + 1] = n end
+    end
+    out[#out + 1] = 'Settings'
+    return out
+end
+local function MainShown()
+    if (info.WindowBarStates == nil) then return false end
+    local ok, st = pcall(info.WindowBarStates)
+    return ok and st[1] ~= nil and st[1].key == 'main' and st[1].shown == true
+end
+local function PadActive() return pad.idx ~= nil and os.clock() - pad.at < 4 end
+local function PadMove(dir)
+    local tabs = PadTabs()
+    if (#tabs == 0) then return end
+    local i = PadActive() and pad.idx or (pad.last or 1)
+    if (PadActive()) then i = ((i - 1 + dir) % #tabs) + 1 end
+    pad.idx, pad.at, pad.tabs = math.min(i, #tabs), os.clock(), tabs
+end
+local function PadOpen()
+    local name = pad.tabs and pad.tabs[pad.idx]
+    if (name == nil) then return end
+    if (name == 'Items') then info.selectItemsTab = true
+    elseif (name == 'Settings') then info.selectSettings = true
+    else info.selectTab = name end
+    pad.last, pad.idx = pad.idx, nil
+end
+-- 0 Up, 1 Down, 2 Left, 3 Right, 12 A (XInput ids).
+local function PadTabButton(b, down)
+    if (not down) then
+        local was = pad.blocked[b]; pad.blocked[b] = nil
+        if (b == 2 or b == 3) then pad.rep = nil end
+        return was == true
+    end
+    if (info.settings == nil or info.settings.On('padtabs') == false or not C.InGame() or not MainShown()) then return false end
+    if (b == 2 or b == 3) then
+        PadMove(b == 2 and -1 or 1)
+        pad.rep = { b = b, next = os.clock() + 0.35 }
+        pad.blocked[b] = true
+        return true
+    end
+    if (b == 12 and PadActive()) then
+        PadOpen()
+        pad.blocked[b] = true
+        return true
+    end
+    return false
+end
+-- Holding Left / Right keeps moving (0.35 s, then every 0.12 s).
+local function PadRepeat()
+    if (pad.rep ~= nil and os.clock() >= pad.rep.next) then
+        PadMove(pad.rep.b == 2 and -1 or 1)
+        pad.rep.next = os.clock() + 0.12
+    end
+end
+-- Drawn at the top of the Character Info window while a highlight is up.
+function info.DrawPadHint()
+    PadRepeat()
+    if (not PadActive() or pad.tabs == nil) then return end
+    local n = #pad.tabs
+    local prev = pad.tabs[((pad.idx - 2) % n) + 1]
+    local nxt = pad.tabs[(pad.idx % n) + 1]
+    imgui.TextDisabled('Controller:  ' .. prev .. '  <')
+    imgui.SameLine()
+    C.Green('[ ' .. pad.tabs[pad.idx] .. ' ]')
+    imgui.SameLine()
+    imgui.TextDisabled('>  ' .. nxt .. '      A opens it')
+end
+
 function M.xinput_button(e)
     local b, down = e.button, (e.state == 1)
+    if (PadTabButton(b, down)) then e.blocked = true; return end
     if (QuitButton(b, down)) then e.blocked = true end
 end
 
 -- DirectInput: buttons start at 48 and read 128 when pressed. Translated to the XInput ids used above.
 local DBTN = { [48] = 12, [49] = 13, [50] = 14, [51] = 15, [52] = 8, [53] = 9, [54] = 5, [55] = 4, [56] = 6, [57] = 7 }
+local DPAD = { [0] = 0, [9000] = 3, [18000] = 1, [27000] = 2 }
 function M.dinput_button(e)
     local b = e.button
+    if (b == 32) then -- D-pad, reported as an angle
+        local dir = DPAD[e.state]
+        local block = false
+        if (pad.dpad ~= nil and pad.dpad ~= dir) then block = PadTabButton(pad.dpad, false) or block end
+        if (dir ~= nil and dir ~= pad.dpad) then block = PadTabButton(dir, true) or block end
+        pad.dpad = dir
+        if (block) then e.blocked = true end
+        return
+    end
     if (DBTN[b] ~= nil) then
         local f = { button = DBTN[b], state = (e.state == 128) and 1 or 0 }
         M.xinput_button(f)

@@ -64,6 +64,13 @@ info.timers = {
             if (t.auto == id) then table.remove(S.list, i); Save(); return end
         end
     end,
+    -- Seconds left on an owned timer (nil = no such timer). Used by the Lists tab.
+    Left = function(id)
+        for _, t in ipairs(S.list) do
+            if (t.auto == id) then return Left(t, os.time()) end
+        end
+        return nil
+    end,
 }
 
 -- Repeating timers roll over; "tell me in chat" timers say so once when they finish.
