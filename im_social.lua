@@ -62,7 +62,11 @@ do
     end
     if (plainLeft) then pcall(Save) end -- encrypt keys saved by older versions
 end
+local lastLogged = { from = nil, msg = nil, at = -10 }
 local function LogBlocked(from, msg)
+    -- The same tell can be seen twice (as a packet and as a chat line): log it once.
+    if (lastLogged.from == from and lastLogged.msg == msg and os.clock() - lastLogged.at < 3) then return end
+    lastLogged.from, lastLogged.msg, lastLogged.at = from, msg, os.clock()
     table.insert(S.blockLog, 1, { t = os.time(), from = from, msg = msg })
     while (#S.blockLog > 200) do table.remove(S.blockLog) end
     Save()
@@ -471,6 +475,16 @@ local function DrawFriends()
 end
 
 -- Keep "last seen" current even while the tab is closed.
+-- Backup for tells that reach the chat log anyway ("Name>> message", timestamps allowed):
+-- hide them and log them when the sender is on the blacklist.
+M.text_in = function(e)
+    local line = C.CleanText(e.message_modified or e.message or '')
+    local from, msg = line:match('(%a+)>>%s*(.*)$')
+    if (from ~= nil and Blocked(from)) then
+        e.blocked = true
+        pcall(LogBlocked, from, msg or '')
+    end
+end
 -- A friend's tell "InfoManager location key: <key>" fills in their row (friends list only).
 -- Called from packet_in for incoming tells (chat mode 3), so the sender name is the real one.
 function M.OnKeyTell(from, msg)
