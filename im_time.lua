@@ -696,19 +696,22 @@ end
 function M.ShareHighwind(a, ch)
     local pre, err = HwPrefix(ch)
     if (pre == nil) then return false, err end
-    -- Basic: "Eco {Bastok} available in 01:20" (the user's wording) (the airship as auto-translate), or "available now".
+    -- "HW {Bastok} available in 1h 20m" / "in 34m" (the user's wording; the airship as auto-translate),
+    -- or "available now" when under a minute is left.
     local function When(n)
         local k = S.highwind[n]
         if (k == nil) then return nil end
         local left = k + 4 * 3600 - os.time()
-        if (left <= 0) then return 'available now' end
-        return string.format('available in %02d:%02d', math.floor(left / 3600), math.floor((left % 3600) / 60))
+        if (left < 60) then return 'available now' end
+        local h, m = math.floor(left / 3600), math.floor((left % 3600) / 60)
+        if (h > 0) then return string.format('available in %dh %02dm', h, m) end
+        return string.format('available in %dm', m)
     end
     local msg
     if (a ~= nil) then
         local w = When(a)
         if (w == nil) then return false, 'No kill time for ' .. a .. ' yet.' end
-        msg = 'Eco {' .. a .. '} ' .. w
+        msg = 'HW {' .. a .. '} ' .. w
     else
         local parts = {}
         for _, n in ipairs(AIRSHIPS) do
@@ -716,7 +719,7 @@ function M.ShareHighwind(a, ch)
             if (w ~= nil) then parts[#parts + 1] = '{' .. n .. '} ' .. w end
         end
         if (#parts == 0) then return false, 'No Highwind kill times yet.' end
-        msg = 'Eco ' .. table.concat(parts, ', ')
+        msg = 'HW ' .. table.concat(parts, ', ')
     end
     if (info.autotrans ~= nil) then
         local ok, conv = pcall(info.autotrans.Convert, msg)
@@ -767,7 +770,7 @@ function info.DrawResetsExtra(d)
                 if (imgui.SmallButton('Share##hwsh' .. i)) then
                     local ok, err = M.ShareHighwind(a); if (not ok) then HW.msg = err end
                 end
-                C.Tip('Says "Eco {' .. a .. '} available in hh:mm" (or "available now")\nin the chat channel picked below.')
+                C.Tip('Says "HW {' .. a .. '} available in 1h 05m" (or "available now")\nin the chat channel picked below.')
             end
         end
         imgui.EndTable()
@@ -776,7 +779,7 @@ function info.DrawResetsExtra(d)
     if (imgui.Button('Share all in chat##hwshall')) then
         local ok, err = M.ShareHighwind(nil); if (not ok) then HW.msg = err end
     end
-    C.Tip('Sends one line with every airship that has a time, like\n"Eco {Bastok} available in 01:20, {Kazham} available now". Also: /hwshare [p|l|l2|s|sh|yell|t name]')
+    C.Tip('Sends one line with every airship that has a time, like\n"HW {Bastok} available in 1h 20m, {Kazham} available now". Also: /hwshare [p|l|l2|s|sh|yell|t name]')
     imgui.SameLine()
     imgui.SetNextItemWidth(110)
     local cur = HW_CHANNELS[S.hwShare.ch] or HW_CHANNELS[1]

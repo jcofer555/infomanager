@@ -144,7 +144,7 @@ function M.DrawOverlay()
             elseif (r.left <= 60) then C.Orange(txt)
             else imgui.Text(txt) end
             -- Highwind timers (from the Resets tab) get a small Share button: the same text and
-            -- channel as Share there ("Eco {Airship} available in hh:mm").
+            -- channel as Share there ("HW {Airship} available in 1h 05m").
             local ship = type(r.t.auto) == 'string' and r.t.auto:match('^hw:(.+)$') or nil
             if (ship ~= nil and info.shareHighwind ~= nil) then
                 imgui.SameLine(shareX)
