@@ -5094,7 +5094,7 @@ local function Draw()
         imgui.TextDisabled('No gil changes recorded yet. Changes are saved from now on while the addon runs.')
     end
 
-    local cols = { 'Date', 'Time', 'Character', 'Amount', 'Source', 'From / to', 'Items', 'Balance' }
+    local cols = { 'Date and time', 'Amount', 'Source', 'From / to', 'Items', 'Balance' }
     local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable)
     if (imgui.BeginTable('##gilhist', #cols, flags, { 0, -4 })) then
         imgui.TableSetupScrollFreeze(0, 1)
@@ -5102,8 +5102,6 @@ local function Draw()
         local st = info.SortHeader('gilhist', cols)
         info.SortRows(shown, st, {
             function(x) return x.r.t or 0 end,
-            function(x) return tonumber(os.date('%H%M%S', x.r.t or 0)) end,
-            function(x) return x.char end,
             function(x) return x.r.d or 0 end,
             function(x) return x.r.src or 'Other' end,
             function(x) return x.r.who end,
@@ -5114,20 +5112,18 @@ local function Draw()
             local r = x.r
             local d = r.d or 0
             imgui.TableNextRow()
-            imgui.TableSetColumnIndex(0); imgui.Text(os.date('%Y-%m-%d', r.t or 0))
-            imgui.TableSetColumnIndex(1); imgui.Text(os.date('%H:%M:%S', r.t or 0))
-            imgui.TableSetColumnIndex(2); imgui.Text(x.char)
-            imgui.TableSetColumnIndex(3)
+            imgui.TableSetColumnIndex(0); imgui.Text(os.date('%Y-%m-%d %H:%M:%S', r.t or 0))
+            imgui.TableSetColumnIndex(1)
             if (d >= 0) then
                 imgui.TextColored({ 0.45, 0.9, 0.45, 1.0 }, '+' .. FormatNumber(d))
             else
                 imgui.TextColored({ 1.0, 0.5, 0.45, 1.0 }, '-' .. FormatNumber(-d))
             end
-            imgui.TableSetColumnIndex(4); imgui.Text(r.src or 'Other')
-            imgui.TableSetColumnIndex(5); imgui.Text(r.who or '')
-            imgui.TableSetColumnIndex(6); imgui.Text(r.items or '')
+            imgui.TableSetColumnIndex(2); imgui.Text(r.src or 'Other')
+            imgui.TableSetColumnIndex(3); imgui.Text(r.who or '')
+            imgui.TableSetColumnIndex(4); imgui.Text(r.items or '')
             if (r.items and imgui.IsItemHovered()) then ((info.C and info.C.DataTip) or imgui.SetTooltip)(r.items) end
-            imgui.TableSetColumnIndex(7); imgui.Text(FormatNumber(r.b or 0))
+            imgui.TableSetColumnIndex(5); imgui.Text(FormatNumber(r.b or 0))
         end
         imgui.EndTable()
     end
@@ -5349,7 +5345,7 @@ local function Draw()
         imgui.TextDisabled('No EXP recorded yet. Gains are saved from now on while the addon runs.')
     end
 
-    local cols = { 'Date', 'Time', 'Character', 'Amount', 'Type', 'Chain', 'From', 'Job' }
+    local cols = { 'Date and time', 'Amount', 'Chain', 'From', 'Job' }
     local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable)
     if (imgui.BeginTable('##exphist', #cols, flags, { 0, -4 })) then
         imgui.TableSetupScrollFreeze(0, 1)
@@ -5357,10 +5353,7 @@ local function Draw()
         local st = info.SortHeader('exphist', cols)
         info.SortRows(shown, st, {
             function(x) return x.r.t or 0 end,
-            function(x) return tonumber(os.date('%H%M%S', x.r.t or 0)) end,
-            function(x) return x.char end,
             function(x) return x.r.a or 0 end,
-            function(x) return x.r.k end,
             function(x) return x.r.c end,
             function(x) return x.r.src or 'Other' end,
             function(x) return x.r.job end,
@@ -5368,10 +5361,8 @@ local function Draw()
         for _, x in ipairs(shown) do
             local r = x.r
             imgui.TableNextRow()
-            imgui.TableSetColumnIndex(0); imgui.Text(os.date('%Y-%m-%d', r.t or 0))
-            imgui.TableSetColumnIndex(1); imgui.Text(os.date('%H:%M:%S', r.t or 0))
-            imgui.TableSetColumnIndex(2); imgui.Text(x.char)
-            imgui.TableSetColumnIndex(3)
+            imgui.TableSetColumnIndex(0); imgui.Text(os.date('%Y-%m-%d %H:%M:%S', r.t or 0))
+            imgui.TableSetColumnIndex(1)
             if (IsLevel(r.k)) then
                 imgui.Text('Lv ' .. tostring(r.a or '?'))
             elseif ((r.a or 0) < 0) then
@@ -5379,10 +5370,9 @@ local function Draw()
             else
                 imgui.TextColored({ 0.45, 0.9, 0.45, 1.0 }, '+' .. FormatNumber(r.a or 0))
             end
-            imgui.TableSetColumnIndex(4); imgui.Text(r.k or '')
-            imgui.TableSetColumnIndex(5); imgui.Text(r.c and ('#' .. r.c) or '')
-            imgui.TableSetColumnIndex(6); imgui.Text(r.src or 'Other')
-            imgui.TableSetColumnIndex(7); imgui.Text(r.job or '')
+            imgui.TableSetColumnIndex(2); imgui.Text(r.c and ('#' .. r.c) or '')
+            imgui.TableSetColumnIndex(3); imgui.Text(r.src or 'Other')
+            imgui.TableSetColumnIndex(4); imgui.Text(r.job or '')
         end
         imgui.EndTable()
     end

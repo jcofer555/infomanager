@@ -184,7 +184,7 @@ function M.Draw()
     imgui.Text(string.format('%d rows', #shown))
     if (#rows == 0) then imgui.TextDisabled('No item changes recorded yet. Items that come and go are saved from now on while the addon runs.') end
 
-    local cols = { 'Date', 'Time', 'Character', 'Item', 'Change', 'Source', 'From / to' }
+    local cols = { 'Date and time', 'Item', 'Change', 'Source', 'From / to' }
     local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable)
     if (imgui.BeginTable('##itemhist', #cols, flags, { 0, -4 })) then
         imgui.TableSetupScrollFreeze(0, 1)
@@ -192,8 +192,6 @@ function M.Draw()
         local st = info.SortHeader('itemhist', cols)
         info.SortRows(shown, st, {
             function(x) return x.r.t or 0 end,
-            function(x) return tonumber(os.date('%H%M%S', x.r.t or 0)) end,
-            function(x) return x.char end,
             function(x) return x.r.n end,
             function(x) return x.r.d end,
             function(x) return x.r.src or 'Other' end,
@@ -204,14 +202,12 @@ function M.Draw()
             local x = shown[i]
             local r = x.r
             imgui.TableNextRow()
-            imgui.TableSetColumnIndex(0); imgui.Text(os.date('%Y-%m-%d', r.t or 0))
-            imgui.TableSetColumnIndex(1); imgui.Text(os.date('%H:%M:%S', r.t or 0))
-            imgui.TableSetColumnIndex(2); imgui.Text(x.char)
-            imgui.TableSetColumnIndex(3); imgui.Text(r.n or ('#' .. tostring(r.id)))
-            imgui.TableSetColumnIndex(4)
+            imgui.TableSetColumnIndex(0); imgui.Text(os.date('%Y-%m-%d %H:%M:%S', r.t or 0))
+            imgui.TableSetColumnIndex(1); imgui.Text(r.n or ('#' .. tostring(r.id)))
+            imgui.TableSetColumnIndex(2)
             if (r.d > 0) then imgui.TextColored({ 0.45, 0.9, 0.45, 1 }, '+' .. r.d) else imgui.TextColored({ 1.0, 0.5, 0.45, 1 }, tostring(r.d)) end
-            imgui.TableSetColumnIndex(5); imgui.Text(r.src or 'Other')
-            imgui.TableSetColumnIndex(6); imgui.Text(r.who or '')
+            imgui.TableSetColumnIndex(3); imgui.Text(r.src or 'Other')
+            imgui.TableSetColumnIndex(4); imgui.Text(r.who or '')
         end
         imgui.EndTable()
     end
