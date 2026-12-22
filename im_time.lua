@@ -677,16 +677,6 @@ S.hwShare = S.hwShare or {}
 if (S.hwShare.ch == nil) then S.hwShare.ch = 1 end
 if (S.hwShare.to == nil) then S.hwShare.to = '' end
 -- Available = 4 hours since the last reported kill (or no kill known yet is NOT counted).
-local function HwAvailable(a)
-    local k = S.highwind[a]
-    return k ~= nil and os.time() >= k + 4 * 3600
-end
-local function HwDeparture(a)
-    for i, n in ipairs(AIRSHIPS) do
-        if (n == a) then return C.FmtDuration(NextEvent(ROUTES[i].ev[4][2], ROUTES[i].cycle, os.time())) end
-    end
-    return '?'
-end
 local function HwPrefix(ch, toName)
     local c = HW_CHANNELS[ch or S.hwShare.ch] or HW_CHANNELS[1]
     if (c[2] == '/t') then

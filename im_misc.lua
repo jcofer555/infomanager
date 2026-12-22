@@ -253,11 +253,8 @@ function M.text_in(e)
     if (next(done) ~= nil and info.EcoSync ~= nil) then pcall(info.EcoSync, done) end
 end
 
--- ----- no food reminder -----
--- With no food effect on, outside town (or anywhere, if picked), after S.food.wait minutes in a row:
--- say so (chat + the alert you pick), then again every S.food.again minutes until you eat
--- (0 = only once). Zoning restarts the count unless turned off. It can also warn S.food.before
--- minutes before your food wears off. Eating re-arms everything.
+-- ----- old food reminder settings -----
+-- Food is now the first entry of the effects list below; these old values only seed that entry once.
 S.food = S.food or {}
 if (S.food.on == nil) then S.food.on = true end
 if (S.food.wait == nil) then S.food.wait = 3 end
@@ -266,47 +263,6 @@ if (S.food.zoneReset == nil) then S.food.zoneReset = true end
 if (S.food.town == nil) then S.food.town = false end
 if (S.food.before == nil) then S.food.before = 0 end
 S.food.alert = C.AlertDefaults(S.food.alert)
-local food = { zone = nil, since = nil, lastTold = nil, checkAt = -10, warnedEnd = false }
-local function FoodTell(msg)
-    ctx.say(msg)
-    pcall(C.Alert, S.food.alert)
-end
-local function FoodTick()
-    if (not S.food.on or os.clock() - food.checkAt < 1) then return end
-    food.checkAt = os.clock()
-    if (not C.InGame()) then food.zone, food.since = nil, nil; return end
-    local z = C.ZoneId()
-    if (z ~= food.zone) then
-        food.zone = z
-        if (S.food.zoneReset or food.since == nil) then food.since, food.lastTold = os.clock(), nil end
-    end
-    if (not S.food.town and C.InTown(z)) then food.since, food.lastTold = os.clock(), nil; return end
-    if (C.Buffs()[C.BUFF_FOOD]) then
-        food.since, food.lastTold = os.clock(), nil
-        -- Wearing off soon?
-        local before = (tonumber(S.food.before) or 0) * 60
-        if (before > 0 and C.BuffSeconds ~= nil) then
-            local left = C.BuffSeconds(C.BUFF_FOOD)
-            if (left ~= nil and left >= 0 and left <= before) then
-                if (not food.warnedEnd) then
-                    food.warnedEnd = true
-                    FoodTell(string.format('Your food wears off in %d min.', math.max(1, math.ceil(left / 60))))
-                end
-            else
-                food.warnedEnd = false
-            end
-        end
-        return
-    end
-    food.warnedEnd = false
-    local wait = (tonumber(S.food.wait) or 3) * 60
-    local again = (tonumber(S.food.again) or 0) * 60
-    if (food.lastTold == nil) then
-        if (os.clock() - food.since >= wait) then food.lastTold = os.clock(); FoodTell('No food effect on. Time to eat?') end
-    elseif (again > 0 and os.clock() - food.lastTold >= again) then
-        food.lastTold = os.clock(); FoodTell('Still no food effect on. Time to eat?')
-    end
-end
 -- ----- other effects to keep up (same rules as food) -----
 -- S.effects = { { name, ids = { buff ids }, on, wait, again, before, zoneReset, town, alert } }
 -- An ability, spell or anything else that puts a status effect on you: pick the effect by name

@@ -2096,16 +2096,6 @@ local function DrawRank(d)
     info.DrawSections('Rank', fns)
 end
 
-local function DrawYesNo(v)
-    if (v == true) then
-        imgui.TextColored({ 0.4, 1.0, 0.4, 1.0 }, 'Yes')
-    elseif (v == false) then
-        imgui.Text('No')
-    else
-        imgui.TextDisabled('?')
-    end
-end
-
 local function DrawWarps(d)
     d.warps = d.warps or {}
     local warps = d.warps
@@ -5654,15 +5644,6 @@ local function MyLevel(abbr)
     return (d and d.jobs and d.jobs[id]) or 0
 end
 
-local function JobsText(e)
-    local t = {}
-    for _, j in ipairs(JOB_ORDER) do
-        local lv = e.j[j]
-        if (lv ~= nil) then t[#t + 1] = (lv > 0) and (j .. ' ' .. lv) or j end
-    end
-    return table.concat(t, ', ')
-end
-
 local function DrawDetails()
     local e = A.sel
     if (e == nil) then
@@ -7207,12 +7188,6 @@ local function DrawTallyWindow()
 
     -- Gil: green at 20,000 or more, red below it (each row on its own).
     local function GilColor(v) return (v ~= nil and v < 20000) and RED or GREEN end
-    -- Silent Oil / Prism Powder: green above 7, orange from 7 down to 3, red at 2, 1 or 0.
-    local function StockColor(n) return (n >= 8) and GREEN or ((n >= 3) and ORANGE or RED) end
-    -- Shihei / Shinobi-Tabi: green above 20, orange from 20 down to 6, red at 5 or fewer.
-    local function ToolColor(n) return (n >= 21) and GREEN or ((n >= 6) and ORANGE or RED) end
-    -- Instant Warp / Reraise: green when you have one, red when you don't.
-    local function ScrollColor(n) return (n >= 1) and GREEN or RED end
 
     local panelScale = info.tallycfg.Settings().size or 1
     local lines = {
@@ -7456,17 +7431,6 @@ function info.ToggleWindow(key)
     end
     if (key == 'clock') then
         if (info.clockWin ~= nil) then info.clockWin.Toggle() end
-        return
-    end
-    if (key == 'metricstab') then
-        -- Opens the Character Info window on the Metrics tab, or hides it if that's what's showing.
-        if (infoVisible[1] and not info.windowHidden and info.curTab == 'Metrics') then
-            info.windowHidden = true
-        else
-            infoVisible[1] = true
-            info.windowHidden = false
-            info.selectTab = 'Metrics'
-        end
         return
     end
     if (key == 'main') then
@@ -8030,11 +7994,8 @@ end
 function info.DrawModTab(t, d)
     if (not info.settings.Tab(t.name)) then return end
     local open
-    -- A tab with subtabs (t.subs) is also opened for one of them; its own tab bar picks the subtab.
-    local sub = false
-    for _, n in ipairs(t.subs or {}) do if (info.selectTab == n) then sub = true end end
-    if (info.selectTab == t.name or sub) then
-        if (not sub) then info.selectTab = nil end
+    if (info.selectTab == t.name) then
+        info.selectTab = nil
         open = imgui.BeginTabItem(t.name, nil, ImGuiTabItemFlags_SetSelected or 2)
     else
         open = imgui.BeginTabItem(t.name)

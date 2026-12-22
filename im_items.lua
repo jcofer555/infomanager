@@ -246,11 +246,6 @@ end
 
 info.tallyIconW = function() return S.remind.icons and 16 or 0 end
 
-local function BagName(id)
-    for _, b in ipairs(C.BAGS) do if (b.id == id) then return b.name end end
-    return 'Bag ' .. id
-end
-
 -- ----- drawing next to the panel -----
 local function U32(c) return imgui.GetColorU32(c) end
 local function In(mx, my, r) return mx ~= nil and mx >= r[1] and mx <= r[3] and my >= r[2] and my <= r[4] end
