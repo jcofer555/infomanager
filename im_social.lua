@@ -587,7 +587,8 @@ local function DrawShareSettings()
         if (not any) then C.Orange('Give a friend a location key (Key on their row) to share with them.') end
     end
 end
-M.tabs = { { name = 'Friends', draw = DrawFriends }, { name = 'Blacklist', draw = DrawBlacklist } }
+-- Friends and Blacklist are subtabs of the Lists tab (im_lists): To-Do, Friends, Blacklist.
+info.DrawFriendsTab, info.DrawBlacklistTab = DrawFriends, DrawBlacklist
 local function DrawShareR()
     imgui.Text('Share Locations')
     imgui.Separator()

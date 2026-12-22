@@ -7989,8 +7989,11 @@ end
 function info.DrawModTab(t, d)
     if (not info.settings.Tab(t.name)) then return end
     local open
-    if (info.selectTab == t.name) then
-        info.selectTab = nil
+    -- A tab with subtabs (t.subs) is also opened for one of them; its own tab bar picks the subtab.
+    local sub = false
+    for _, n in ipairs(t.subs or {}) do if (info.selectTab == n) then sub = true end end
+    if (info.selectTab == t.name or sub) then
+        if (not sub) then info.selectTab = nil end
         open = imgui.BeginTabItem(t.name, nil, ImGuiTabItemFlags_SetSelected or 2)
     else
         open = imgui.BeginTabItem(t.name)
