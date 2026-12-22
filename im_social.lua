@@ -420,7 +420,7 @@ local function DrawFriends()
     -- Location server problems, shown at the top while sharing is on.
     if (S.share.on) then
         if (not C.HelperAlive(SHARE_HELPER)) then
-            C.Orange('Location sharing is on but its helper isn\'t running (Share Locations > Start helper).')
+            C.Orange('Location sharing is on but its helper isn\'t running (Settings > Share Locations & Highwind > Start helper).')
         elseif (share.status) then
             C.Orange('Location server can\'t be reached' .. (share.downSince and (' since ' .. os.date('%H:%M', share.downSince)) or '') .. ': ' .. share.status)
         end
@@ -468,7 +468,7 @@ local function DrawFriends()
     imgui.SetNextItemWidth(300)
     imgui.InputText('Message for Tell##frmsg', F.msg, 120)
     DrawList(S.friends, true)
-    imgui.TextDisabled('Location sharing (server, helper): Settings > Share Locations.')
+    imgui.TextDisabled('Location sharing (server, helper): Settings > Share Locations & Highwind.')
 
 end
 
@@ -589,13 +589,23 @@ local function DrawShareSettings()
 end
 M.tabs = { { name = 'Friends', draw = DrawFriends }, { name = 'Blacklist', draw = DrawBlacklist } }
 local function DrawShareR()
+    imgui.Text('Share Locations')
+    imgui.Separator()
     DrawShareSettings()
+    if (info.DrawHwHelperSettings ~= nil) then
+        imgui.Spacing()
+        imgui.Text('Highwind clipboard helper')
+        imgui.Separator()
+        local ok, err = pcall(info.DrawHwHelperSettings)
+        if (not ok) then imgui.TextDisabled(tostring(err)) end
+    end
     C.ResetButton('share', function()
         S.share.on, S.share.url, S.share.auto = true, 'https://infomanager.jonshome.us', true
         share.sentOff = false; share.outAt = -100
         Save()
-    end, 'location sharing (server address, sharing, helper) - friends\' keys are kept')
+        if (info.ResetHwHelper ~= nil) then info.ResetHwHelper() end
+    end, 'location sharing (server address, sharing, helper) and the Highwind helper - friends\' keys are kept')
 end
-M.settings = { { name = 'Share Locations', draw = DrawShareR } }
+M.settings = { { name = 'Share Locations & Highwind', draw = DrawShareR } }
 return M
 end
