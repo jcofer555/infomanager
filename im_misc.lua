@@ -304,16 +304,19 @@ local function DrawFood()
 end
 
 -- ----- outpost warp helper -----
--- Talking to an outpost teleporter (Jeanvirgaud in Northern San d'Oria, Conrad in Bastok Mines,
--- Rottata in Port Windurst) opens a small window: each region, its zone, level, who controls it,
+-- Talking to an outpost teleporter (Jeanvirgaud in Northern San d'Oria, Conrad in Metalworks,
+-- Rottata in Port Windurst, and on HorizonXI Twinkstix / Burnstix / Sprinkstix in Lower / Port /
+-- Upper Jeuno, which have their own prices and levels) opens a small window: each region, its zone, level, who controls it,
 -- whether you have the warp, and what it costs you in gil and conquest points.
 if (S.outpost == nil) then S.outpost = true end
-local TELEPORTERS = { ['jeanvirgaud'] = true, ['conrad'] = true, ['rottata'] = true }
-local op = { open = false, at = 0 }
+local TELEPORTERS = { ['jeanvirgaud'] = 'home', ['conrad'] = 'home', ['rottata'] = 'home',
+    ['twinkstix'] = 'jeuno', ['burnstix'] = 'jeuno', ['sprinkstix'] = 'jeuno' }
+local op = { open = false, at = 0, jeuno = false }
 local function OutpostNpc(index)
     if (index == nil or index == 0) then return false end
     local ok, n = pcall(function() return C.Mem():GetEntity():GetName(index) end)
-    return ok and type(n) == 'string' and TELEPORTERS[n:lower()] == true
+    if (not ok or type(n) ~= 'string') then return nil end
+    return TELEPORTERS[n:lower()]
 end
 local function DrawOutpost()
     if (not op.open) then return end
@@ -322,11 +325,15 @@ local function DrawOutpost()
     local open = { true }
     imgui.SetNextWindowSize({ 560, 0 }, ImGuiCond_FirstUseEver or 4)
     if (C.Begin('Outpost warps##imoutpost', open, 0)) then
-        imgui.TextDisabled('Price for your nation: the base fee where your nation is in control, 3x elsewhere. CP = conquest points.')
+        if (imgui.RadioButton('From my nation##opfrom', not op.jeuno)) then op.jeuno = false end
+        imgui.SameLine()
+        if (imgui.RadioButton('From Jeuno##opfrom', op.jeuno)) then op.jeuno = true end
+        imgui.TextDisabled(op.jeuno and 'Jeuno teleporters (Twinkstix, Burnstix, Sprinkstix): lower levels, need rank 3.' or 'Your nation\'s teleporter.')
+        imgui.TextDisabled('Price: the lower one where your nation is in control. Prices from the HorizonXI wiki. CP = conquest points.')
         if (imgui.BeginTable('##optbl', 6, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders))) then
             for _, h in ipairs({ 'Region', 'Zone', 'Level', 'Control', 'Gil', 'CP' }) do imgui.TableSetupColumn(h) end
             imgui.TableHeadersRow()
-            for _, r in ipairs(info.OutpostRows()) do
+            for _, r in ipairs(info.OutpostRows(op.jeuno)) do
                 imgui.TableNextRow()
                 imgui.TableNextColumn()
                 if (r.have) then C.Green(r.region) else imgui.TextDisabled(r.region .. ' (no warp)') end
@@ -334,7 +341,7 @@ local function DrawOutpost()
                 imgui.TableNextColumn(); imgui.Text(r.level)
                 imgui.TableNextColumn()
                 if (r.mine) then C.Green(r.owner) else imgui.Text(r.owner) end
-                imgui.TableNextColumn(); imgui.Text(r.known and tostring(r.gil) or ('?'))
+                imgui.TableNextColumn(); imgui.Text(r.known and tostring(r.gil) or (r.own .. ' / ' .. r.other))
                 imgui.TableNextColumn(); imgui.Text(r.known and tostring(r.cp) or '?')
             end
             imgui.EndTable()
@@ -352,7 +359,8 @@ function M.packet_in(e)
         local lo, hi
         if (e.id == 0x034) then lo, hi = data:byte(0x28 + 1), data:byte(0x28 + 2) else lo, hi = data:byte(0x08 + 1), data:byte(0x08 + 2) end
         idx = (lo or 0) + (hi or 0) * 256
-        if (OutpostNpc(idx)) then op.open, op.at = true, os.clock() end
+        local kind = OutpostNpc(idx)
+        if (kind ~= nil) then op.open, op.at, op.jeuno = true, os.clock(), (kind == 'jeuno') end
     elseif (e.id == 0x052 or e.id == 0x00A) then
         op.open = false -- the event ended or you zoned
     end
@@ -548,6 +556,80 @@ local function DrawCredits()
     end
 end
 
+-- Show / Hide bar: which buttons it has (ws.barHide[key] = true removes one) and their order
+-- (ws.barOrder = list of keys; buttons not in it keep their default place at the end).
+function info.BarSorted(list)
+    local ws = info.windowSettings or {}
+    local order = type(ws.barOrder) == 'table' and ws.barOrder or {}
+    local pos = {}
+    for i, k in ipairs(order) do pos[k] = i end
+    local def = {}
+    for i, b in ipairs(list) do def[b.key] = i end
+    local out = {}
+    for _, b in ipairs(list) do out[#out + 1] = b end
+    table.sort(out, function(x, y)
+        local px, py = pos[x.key] or (1000 + def[x.key]), pos[y.key] or (1000 + def[y.key])
+        return px < py
+    end)
+    return out
+end
+local function DrawBarSettings()
+    imgui.TextDisabled('Add, remove and reorder the Show / Hide bar\'s buttons. (Settings > Tabs and checks turns the whole bar off.)')
+    local ws = info.windowSettings or {}
+    info.windowSettings = ws
+    local function SaveWs()
+        if (ws.barHide ~= nil and next(ws.barHide) == nil) then ws.barHide = nil end
+        if (info.SaveWindowSettings) then pcall(info.SaveWindowSettings) end
+    end
+    local ok, list = pcall(info.WindowBarStates)
+    list = info.BarSorted(ok and list or {})
+    local hide = type(ws.barHide) == 'table' and ws.barHide or {}
+    local move = nil
+    imgui.Text('On the bar:')
+    local shownN = 0
+    for i, b in ipairs(list) do
+        if (not hide[b.key]) then
+            shownN = shownN + 1
+            imgui.Bullet(); imgui.SameLine(); imgui.Text(b.label)
+            imgui.SameLine(150)
+            if (imgui.SmallButton('Up##barup' .. b.key)) then move = { i, -1 } end
+            imgui.SameLine()
+            if (imgui.SmallButton('Down##bardn' .. b.key)) then move = { i, 1 } end
+            imgui.SameLine()
+            if (imgui.SmallButton('Remove##barrm' .. b.key)) then
+                ws.barHide = ws.barHide or {}; ws.barHide[b.key] = true; SaveWs()
+            end
+        end
+    end
+    if (shownN == 0) then imgui.TextDisabled('  (no buttons)') end
+    imgui.Spacing()
+    imgui.Text('Not on the bar:')
+    local hiddenN = 0
+    for _, b in ipairs(list) do
+        if (hide[b.key]) then
+            hiddenN = hiddenN + 1
+            imgui.Bullet(); imgui.SameLine(); imgui.TextDisabled(b.label)
+            imgui.SameLine(150)
+            if (imgui.SmallButton('Add##baradd' .. b.key)) then ws.barHide[b.key] = nil; SaveWs() end
+        end
+    end
+    if (hiddenN == 0) then imgui.TextDisabled('  (none: every button is on the bar)') end
+    if (move ~= nil) then
+        -- Swap with the nearest button that is on the bar, in the move's direction.
+        local i, dir = move[1], move[2]
+        local j = i + dir
+        while (list[j] ~= nil and hide[list[j].key]) do j = j + dir end
+        if (list[j] ~= nil) then
+            list[i], list[j] = list[j], list[i]
+            ws.barOrder = {}
+            for _, b in ipairs(list) do ws.barOrder[#ws.barOrder + 1] = b.key end
+            SaveWs()
+        end
+    end
+    imgui.Spacing()
+    if (imgui.SmallButton('Default buttons and order##bardef')) then ws.barOrder, ws.barHide = nil, nil; SaveWs() end
+end
+
 M.settings = {
     { name = 'Mouse & quick logout', draw = DrawPad },
     { name = 'TrueFont', draw = DrawTrueFont },
@@ -557,25 +639,11 @@ M.settings = {
     { name = 'Outpost warps', draw = function()
         local v = { S.outpost == true }
         if (imgui.Checkbox('Show regions, zones and prices when I talk to an outpost teleporter##opon', v)) then S.outpost = v[1]; Save() end
-        imgui.TextDisabled('Jeanvirgaud (Northern San d\'Oria), Conrad (Bastok Mines), Rottata (Port Windurst).')
+        imgui.TextDisabled('Jeanvirgaud (Northern San d\'Oria), Conrad (Metalworks), Rottata (Port Windurst),')
+        imgui.TextDisabled('and the Jeuno ones: Twinkstix (Lower Jeuno), Burnstix (Port Jeuno), Sprinkstix (Upper Jeuno).')
         if (imgui.SmallButton('Show it now##opnow')) then op.open, op.at = true, os.clock() end
     end },
-    { name = 'Show / Hide bar', draw = function()
-        imgui.TextDisabled('Pick which buttons the Show / Hide bar has. (Settings > Tabs and checks turns the whole bar off.)')
-        local ws = info.windowSettings or {}
-        local hide = type(ws.barHide) == 'table' and ws.barHide or {}
-        local ok, list = pcall(info.WindowBarStates)
-        for _, b in ipairs(ok and list or {}) do
-            local v = { not hide[b.key] }
-            if (imgui.Checkbox(b.label .. '##barbtn' .. b.key, v)) then
-                hide[b.key] = (not v[1]) or nil
-                if (next(hide) == nil) then hide = nil end
-                info.windowSettings = ws; ws.barHide = hide
-                if (info.SaveWindowSettings) then pcall(info.SaveWindowSettings) end
-                hide = ws.barHide or {}
-            end
-        end
-    end },
+    { name = 'Show / Hide bar', draw = DrawBarSettings },
     { name = 'Credits', draw = DrawCredits },
 }
 return M

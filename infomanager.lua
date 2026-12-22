@@ -810,12 +810,28 @@ local function OnConquestPacket(e)
     end
 end
 -- For the outpost warp helper (im_misc): every region with its zone, level, who controls it, whether
--- this character has the warp, and the price for this character's nation. Price from LandSandBoat's
--- conquest.lua: the base fee if your nation controls the region, 3x otherwise; conquest points = fee / 10.
-function info.OutpostRows()
-    local FEE = { ronfaure = 100, zulkheim = 100, norvallen = 150, gustaberg = 100, derfland = 150, sarutabaruta = 100,
-        kolshushu = 100, aragoneu = 150, fauregandi = 350, valdeaunia = 400, qufim = 150, litelor = 250, kuzotz = 300,
-        vollbow = 500, elshimolow = 250, elshimoup = 350, tavnazian = 300 }
+-- this character has the warp, and the price for this character's nation. Prices and levels are the
+-- HorizonXI wiki's Outpost Teleportation tables (rebase prices), one set for warping from your home
+-- nation and one for the Jeuno teleporters: { level, own nation controls it, anyone else controls it }.
+-- Conquest points = gil / 10 (not on the wiki; LandSandBoat's rule).
+local OUTPOST_PRICE = {
+    home = {
+        gustaberg = { 20, 200, 800 }, ronfaure = { 20, 200, 800 }, sarutabaruta = { 20, 200, 800 }, zulkheim = { 20, 200, 800 },
+        kolshushu = { 20, 200, 800 }, aragoneu = { 25, 250, 1000 }, derfland = { 25, 250, 1000 }, norvallen = { 25, 250, 1000 },
+        qufim = { 25, 250, 1000 }, tavnazian = { 30, 300, 1200 }, elshimolow = { 35, 350, 1400 }, fauregandi = { 35, 350, 1400 },
+        litelor = { 35, 350, 1400 }, kuzotz = { 40, 400, 1600 }, valdeaunia = { 40, 400, 1600 }, elshimoup = { 45, 450, 1800 },
+        vollbow = { 65, 650, 2600 },
+    },
+    jeuno = {
+        gustaberg = { 10, 250, 1000 }, ronfaure = { 10, 250, 1000 }, sarutabaruta = { 10, 250, 1000 }, zulkheim = { 10, 250, 1000 },
+        kolshushu = { 10, 250, 1000 }, aragoneu = { 15, 300, 1200 }, derfland = { 15, 300, 1200 }, norvallen = { 15, 300, 1200 },
+        qufim = { 15, 300, 1200 }, elshimolow = { 25, 400, 1600 }, litelor = { 25, 400, 1600 }, kuzotz = { 30, 450, 1800 },
+        tavnazian = { 30, 350, 1750 }, fauregandi = { 35, 400, 1600 }, elshimoup = { 35, 500, 2000 }, valdeaunia = { 40, 450, 1800 },
+        vollbow = { 50, 500, 3500 },
+    },
+}
+function info.OutpostRows(fromJeuno)
+    local P = fromJeuno and OUTPOST_PRICE.jeuno or OUTPOST_PRICE.home
     local okN, nation = pcall(function() return AshitaCore:GetMemoryManager():GetPlayer():GetNation() end)
     nation = okN and tonumber(nation) or nil
     local name = AshitaCore:GetMemoryManager():GetParty():GetMemberName(0)
@@ -824,11 +840,11 @@ function info.OutpostRows()
     for _, o in ipairs(OutpostRegions) do
         local owner = conquest.owners and conquest.owners[o.key]
         local mine = (nation ~= nil and owner ~= nil and owner == nation + 1)
-        local fee = FEE[o.key] or 0
-        if (owner ~= nil and not mine) then fee = fee * 3 end
-        rows[#rows + 1] = { region = o.region, zone = o.zone, level = o.level, owner = owner and (ControlNames[owner] or '?') or '?',
+        local p = P[o.key] or { 0, 0, 0 }
+        local fee = mine and p[2] or p[3]
+        rows[#rows + 1] = { region = o.region, zone = o.zone, level = tostring(p[1]), owner = owner and (ControlNames[owner] or '?') or '?',
             mine = mine, known = (owner ~= nil and nation ~= nil), have = (d and d.outposts and d.outposts[o.key]) == true,
-            gil = fee, cp = math.floor(fee / 10) }
+            gil = fee, cp = math.floor(fee / 10), own = p[2], other = p[3] }
     end
     table.sort(rows, function(a, b) return a.region < b.region end)
     return rows
@@ -7324,7 +7340,9 @@ local function DrawWindowBar()
         info.snap.After('infomanager:winbar')
         local hideBtn = (info.windowSettings and info.windowSettings.barHide) or {}
         local first = true
-        for _, b in ipairs(info.WindowBarStates()) do
+        local barList = info.WindowBarStates()
+        if (info.BarSorted ~= nil) then barList = info.BarSorted(barList) end
+        for _, b in ipairs(barList) do
           if (not hideBtn[b.key]) then
             if (not first) then imgui.SameLine() end
             first = false
