@@ -2243,6 +2243,7 @@ local function DrawResets(d)
         end
         if (imgui.IsItemHovered()) then imgui.SetTooltip('Yells: {Summoner} {Looking for Party} Eco {' .. EcoNames[n] .. '} {/tell}') end
     end
+    if (info.DrawEnmStatus ~= nil) then pcall(info.DrawEnmStatus) end
     if (info.DrawResetsExtra ~= nil) then pcall(info.DrawResetsExtra, d) end
 end
 
@@ -7666,7 +7667,7 @@ function info.DrawModTab(t, d)
 end
 function info.LoadMods()
     local files = { 'im_common.lua', 'im_items.lua', 'im_fame.lua', 'im_combat.lua', 'im_history.lua', 'im_social.lua',
-        'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_timers.lua', 'im_lists.lua', 'im_misc.lua' }
+        'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_timers.lua', 'im_lists.lua', 'im_enm.lua', 'im_misc.lua' }
     local base = (addon ~= nil and type(addon.path) == 'string') and addon.path or (AshitaCore:GetInstallPath() .. 'addons\\infomanager\\')
     for _, f in ipairs(files) do
         local chunk, err = loadfile(base .. f)

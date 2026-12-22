@@ -165,6 +165,18 @@ Metrics commands such as `/met reset` and `/met nano` still work. If the tab sho
 - There is one Walkthrough window and one Key item window; opening another quest or key item shows it in the same window. Both can be resized by dragging an edge or the bottom-right corner.
 - In the **Key Items** tab, double-click a key item to see every quest and mission that names it, with Completed / Current / Not started. Click one to jump to it in the Quests or Missions tab (it's highlighted and its walkthrough opens).
 
+## Resets from key items
+
+**Test Your Mite**, **Pulling the Strings** and **Pulling the Plug** read your key items (from the list the server sends when you zone): the Resets tab shows each as **ready** when you hold its entry key item (Astral Covenant, Shaft Gate Operating Dial, Censer of Acrimony). If you hold a **Florid Stone** but not the Astral Covenant, it reminds you in chat and on the Resets tab to trade it to Ghebi Damomohe in Lower Jeuno (I-7). The fight is recorded as done (same as `/testyourmite` etc.) when chat says its boss was defeated (Pasuk, Fantoccini, Memory Receptacle) or when the key item gets used up.
+
+## Lists tab
+
+Make lists of things to do. Lines that name an item show how many you have (and `/N` for how many you want) with a **Find** button; lines that name a key item show have / missing; `Highwind <airship>` lines show its countdown.
+
+## Guides updates
+
+The Guides tab's **Get the newest guides** button downloads the latest `guides_data.lua` from this repository. That file is rebuilt every Monday from the HorizonXI wiki (Category:Guides plus every `.../Guide` page, events like Starlight Celebration included) by `tools/update_guides.php` in a GitHub Action.
+
 ## Color themes
 
 The **Theme** dropdown above the tabs recolors the Character Info window, the Show / Hide bar
@@ -173,7 +185,7 @@ Light. Your pick is saved in `window_settings.lua`.
 
 ## Food reminder
 
-Settings > **Food reminder** (on by default): when you've been outside town for 3 minutes in a row (zoning starts the count again) and no food effect is on, it says so in chat once, plus an optional screen flash and/or beep. After you eat, it reminds you again when the food wears off.
+Settings > **Food reminder** (on by default): when you've been outside town for 3 minutes in a row (zoning starts the count again) and no food effect is on, it says so in chat once, plus an optional screen flash and/or beep. After you eat, it reminds you again when the food wears off. Options: how many minutes outside town before it reminds you, remind again every N minutes (0 = once), warn N minutes before food wears off, whether zoning restarts the count, and whether to remind in town too.
 
 ## Aggro warning tint
 
@@ -183,6 +195,8 @@ Turn it on with the **Aggro warning tint** checkbox above the tabs (it's off by 
 - a **light red** tint when you're within 20 yalms of an **aggressive** one that can aggro you by **sight** (both at once shows both).
 
 It only counts monsters that would aggro you: ones the wiki marks aggressive (A) that aren't Too Weak for your level (everything counts while you're resting) and aren't already claimed. Sneak cancels the blue tint and Invisible the red one, except for true-hearing / true-sight monsters. The monster data (`aggro_mobs.lua`) is built from the HorizonXI wiki bestiary and only lists monsters marked aggressive there (a spot check of 49 zone entries against the wiki all matched). It doesn't check which way a monster is facing or whether a wall is in the way, so treat it as a heads-up.
+
+It turns off while you're on a chocobo and comes back when the chocobo has 1 minute left, and it ignores monsters more than 8 yalms above or below you (other floors) and other players. The **...** button next to the checkbox changes both.
 
 **Always on top** sits right under it on every tab (same setting as Settings > Always on top).
 
@@ -194,7 +208,7 @@ The LFP (looking for party) tab helps you advertise for a party:
 2. Pick a message from the template list, or type your own. You can manage the list too: **Add as template** adds the text in the box, **Save changes to template** overwrites the picked template with it, **Remove template** deletes the picked one, and **Reset templates** brings back the defaults. `{jobs}` becomes the jobs you ticked with their levels (for example `WAR75/NIN37`; pick a slash, space, dash, comma or spaced slash between them; the comma choice reads `NIN28 or THF16` for two jobs and `NIN28, THF16, or WAR75` for three or more with **Job separator**), and `{main}` becomes your current main job.
    **Auto-translate:** pick a category or search under the message box and click a phrase to add it as `{Phrase}` (for example `{Looking for Party}`). It's sent as the game's auto-translate phrase, the same way xmacro does it, using `atlist.lua` (every English phrase, from Windower's public resource data). Unknown `{tags}` are sent as typed.
 3. Tick where to send it: Say, Party, Linkshell, Linkshell2, Shout, Yell or Tell. For Tell, type the player's name.
-4. Click **Send**. Each click sends the message once to each ticked channel. When several channels are ticked, the messages go out 2 seconds apart so the game doesn't drop any. Nothing repeats or sends on a timer, so it stays within HorizonXI's rules against automation.
+4. Click **Send**. It also sets your search comment (`/seacom`) to the message, unless you untick **Also set my search comment**. Each click sends the message once to each ticked channel. When several channels are ticked, the messages go out 2 seconds apart so the game doesn't drop any. Nothing repeats or sends on a timer, so it stays within HorizonXI's rules against automation.
 
 To keep a setup, type a name and click **Save set**. Saved sets are kept per character, and each one in the list has **Send** (sends that set's message once, to its channels), **Load** and **Delete** buttons.
 
@@ -234,7 +248,7 @@ Each EXP or limit point gain in chat ("You gain 120 experience points", includin
 
 ## Settings tab
 
-The Settings tab has these pages: Tabs and checks, Items window panel, Bags & reminders, Clock, Mouse & quick logout, TrueFPS, Food reminder, Window layers and Credits.
+The Settings tab has these pages: Tabs and checks, Items window panel, Bags & reminders, Clock, Mouse & quick logout, TrueFont, TrueFPS, Food reminder, Window layers, Outpost warps, Gil goal, Show / Hide bar and Credits.
 
 **Controller tabs** (Tabs and checks, on by default): while the Character Info window is showing, D-pad Left / Right moves a highlight over the tabs (shown at the top of the window) and A opens that tab. Only those presses are kept from the game, and A only while the highlight is up (4 seconds after your last press). B x3 / X x3 still hide / show the window.
 
@@ -263,7 +277,15 @@ XIUI (and similar overlays) draws on a layer that is always above every window, 
 
 **Quick logout / shutdown** (off by default): press **LB** or **Ctrl three times quickly** for a "Log out?" prompt, or **RB** or **Alt three times quickly** for "Shut down?". Nothing is sent until you pick **Yes** (click it or press **Start**); **No**, B or Back cancels. A isn't used, because with xmacro the bumper presses leave its macro palette open and A would also run the highlighted macro. It works whether the game's gamepad setting uses XInput or DirectInput.
 
-**TrueFPS:** [TrueFPS](https://github.com/SQLCommit/TrueFPS) by SQLCommit is its own Ashita plugin for high frame rates, faster cutscenes and cutscene freeze recovery. This page shows whether it is installed, loads or unloads it, opens its settings, sets its frame limit, cutscene speed, smooth mode and FPS counter, and can load it whenever InfoManager loads.
+**TrueFont:** [TrueFont](https://github.com/SQLCommit/TrueFont) by SQLCommit draws the game's own text with TrueType fonts you pick. A copy ships in InfoManager's `plugins` folder (see `plugins\README.md`). Tick **Use TrueFont** and InfoManager copies `truefont.dll` into Ashita's plugins folder if it isn't there, loads it, and loads it again every time InfoManager loads; untick it to unload. Buttons open its settings and turn it on or off, show original text, rebuild and rescan fonts. TrueFont starts with every font group off, so open its settings and tick the groups you want.
+
+**Outpost warps** (on by default): when you talk to an outpost teleporter (Jeanvirgaud, Conrad or Rottata) a window lists each region with its zone, minimum level, which nation holds it, whether you have that outpost, and the price in gil and conquest points for your nation (3x when your nation doesn't hold it). It closes when the menu does.
+
+**Gil goal:** when your gil reaches the amount you set, say a message in a chat channel (`{gil}` becomes the amount), flash the screen and/or beep. Once per goal until you drop under it again.
+
+**Show / Hide bar:** pick which buttons the bar shows (Main, Gil, Bags, Items, Timers, Metrics).
+
+**TrueFPS:** [TrueFPS](https://github.com/SQLCommit/TrueFPS) by SQLCommit is its own Ashita plugin for high frame rates, faster cutscenes and cutscene freeze recovery. A copy ships in InfoManager's `plugins` folder and can be installed from this page. It shows whether it is installed, loads or unloads it, opens its settings, sets its frame limit, cutscene speed, smooth mode and FPS counter, and can load it whenever InfoManager loads.
 
 **Credits:** see [Credits](#credits).
 
@@ -310,7 +332,7 @@ Friends who also run InfoManager can see each other's zone and map square (like 
 - **Metrics** by Metra of HorizonXI (BSD license) runs inside the Metrics tab. Its license is in `metrics\LICENSE.txt`.
 - **XIUI** by Team XIUI ([github.com/tirem/XIUI](https://github.com/tirem/XIUI)): the gil session tracking and bag fullness colors follow how XIUI does them, and the clock uses the game menu and cutscene memory signatures (by Velyn) that XIUI uses.
 - **Find** by MalRD, zombie343 and sippius (Ashita v4 port): the Items tab and `/find` work the same way and use its storage slip list.
-- **TrueFPS** by SQLCommit (MIT license, [github.com/SQLCommit/TrueFPS](https://github.com/SQLCommit/TrueFPS)): a separate plugin with its own Settings page here.
+- **TrueFont** and **TrueFPS** by SQLCommit (MIT license, [github.com/SQLCommit/TrueFont](https://github.com/SQLCommit/TrueFont), [github.com/SQLCommit/TrueFPS](https://github.com/SQLCommit/TrueFPS)): separate Ashita plugins. Copies of both ship in `plugins\` with their licenses and third-party notices (TrueFont includes FreeType, © The FreeType Project, FreeType License); each has its own Settings page here.
 - **HorizonXI wiki** ([horizonffxi.wiki](https://horizonffxi.wiki), CC BY-SA 4.0): quests, missions, battlefields, HAAP, abilities, weapon skills, guides, airship times and the weather forecast.
 - **boussole** by loonsies ([github.com/loonsies/boussole](https://github.com/loonsies/boussole)): the clock's map grid square (like J-5) reads the game's map table the same way it does.
 - **LandSandBoat** (GPL): weather patterns and guild hours.

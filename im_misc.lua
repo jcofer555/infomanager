@@ -396,16 +396,92 @@ local function TfpsLoaded()
 end
 if (S.tfps.autoload and TfpsInstalled() and TfpsLoaded() ~= true) then C.Queue('/load truefps') end
 
+-- Bundled copies: InfoManager ships both plugin DLLs in its own plugins\ folder (MIT, by SQLCommit,
+-- see plugins\README.md) and copies one into Ashita's plugins folder when asked, so they don't
+-- have to be downloaded separately.
+local function BundledPath(dll)
+    if (addon == nil or type(addon.path) ~= 'string') then return nil end
+    local p = addon.path .. 'plugins\\' .. dll
+    if (ashita.fs.exists(p)) then return p end
+    return nil
+end
+local function InstallBundled(dll)
+    local src = BundledPath(dll)
+    if (src == nil) then return false, 'bundled copy not found' end
+    local dst = AshitaCore:GetInstallPath() .. 'plugins\\' .. dll
+    local fi = io.open(src, 'rb'); if (fi == nil) then return false, 'cannot read ' .. src end
+    local data = fi:read('*a'); fi:close()
+    local fo = io.open(dst, 'wb'); if (fo == nil) then return false, 'cannot write ' .. dst .. ' (is it loaded?)' end
+    fo:write(data); fo:close()
+    return true
+end
+local function DrawInstall(dll, label)
+    if (BundledPath(dll) == nil) then
+        C.Orange('Not installed: put ' .. dll .. ' in Ashita\'s plugins folder.')
+        return
+    end
+    C.Orange(label .. ' is not in Ashita\'s plugins folder yet.')
+    if (imgui.Button('Install the copy that comes with InfoManager##inst' .. dll)) then
+        local ok, err = InstallBundled(dll)
+        if (ok) then ctx.say(label .. ' installed. Use Load to start it.') else ctx.say('Could not install ' .. label .. ': ' .. tostring(err)) end
+    end
+end
+
+-- ----- TrueFont -----
+local TFONT_URL = 'https://github.com/SQLCommit/TrueFont'
+S.tfont = S.tfont or {}
+local function TfontInstalled() return ashita.fs.exists(AshitaCore:GetInstallPath() .. 'plugins\\truefont.dll') end
+local function TfontLoaded()
+    local ok, v = pcall(function()
+        local pm = AshitaCore:GetPluginManager()
+        if (pm.IsLoaded ~= nil) then return pm:IsLoaded('truefont') end
+        return pm:Get('truefont') ~= nil
+    end)
+    if (ok) then return v == true end
+    return nil
+end
+if (S.tfont.enabled) then
+    if (not TfontInstalled()) then InstallBundled('truefont.dll') end
+    if (TfontInstalled() and TfontLoaded() ~= true) then C.Queue('/load truefont') end
+end
+
+local function DrawTrueFont()
+    imgui.TextWrapped('TrueFont by SQLCommit draws FFXI\'s own text with TrueType fonts you choose (chat, menus, nameplates, damage numbers and more), without DAT swaps. It is its own Ashita plugin (MIT license); InfoManager ships a copy and these buttons send its commands.')
+    imgui.TextDisabled(TFONT_URL)
+    if (imgui.SmallButton('Copy link##tfontlink')) then pcall(imgui.SetClipboardText, TFONT_URL) end
+    imgui.Separator()
+    local v = { S.tfont.enabled == true }
+    if (imgui.Checkbox('Use TrueFont (load it when InfoManager loads)##tfonton', v)) then
+        S.tfont.enabled = v[1] or nil; Save()
+        if (v[1]) then
+            if (not TfontInstalled()) then InstallBundled('truefont.dll') end
+            if (TfontInstalled()) then C.Queue('/load truefont') end
+        elseif (TfontLoaded() == true) then C.Queue('/unload truefont') end
+    end
+    C.Tip('On: installs the bundled truefont.dll if needed and loads it. Off: unloads it.\nTrueFont starts with every font group off: open its settings and tick TrueFont on the tabs you want.')
+    if (not TfontInstalled()) then DrawInstall('truefont.dll', 'TrueFont'); return end
+    local loaded = TfontLoaded()
+    if (loaded == true) then C.Green('Installed and loaded.') elseif (loaded == false) then imgui.Text('Installed, not loaded.') else imgui.Text('Installed.') end
+    if (imgui.Button('Load##tfont')) then C.Queue('/load truefont') end
+    imgui.SameLine(); if (imgui.Button('Unload##tfont')) then C.Queue('/unload truefont') end
+    imgui.SameLine(); if (imgui.Button('Open TrueFont settings##tfont')) then C.Queue('/truefont') end
+    imgui.SameLine(); if (imgui.Button('Status##tfont')) then C.Queue('/tfont status') end
+    imgui.Text('TrueFont:')
+    imgui.SameLine(); if (imgui.SmallButton('On##tfonton2')) then C.Queue('/tfont on') end
+    imgui.SameLine(); if (imgui.SmallButton('Off##tfontoff2')) then C.Queue('/tfont off') end
+    imgui.SameLine(); if (imgui.SmallButton('Show original text##tfontorig')) then C.Queue('/tfont original') end
+    imgui.SameLine(); if (imgui.SmallButton('Rebuild##tfontreb')) then C.Queue('/tfont rebuild') end
+    imgui.SameLine(); if (imgui.SmallButton('Rescan fonts##tfontscan')) then C.Queue('/tfont fonts rescan') end
+    imgui.TextDisabled('Extra fonts can go in Ashita\\config\\truefont\\fonts\\ (.ttf/.otf) without installing them in Windows.')
+end
+
 local function DrawTrueFPS()
-    imgui.TextWrapped('TrueFPS by SQLCommit plays FFXI at high frame rates with normal game speed, faster cutscenes and automatic recovery from cutscene freezes. It is its own Ashita plugin (MIT license); these buttons just send its commands.')
+    imgui.TextWrapped('TrueFPS by SQLCommit plays FFXI at high frame rates with normal game speed, faster cutscenes and automatic recovery from cutscene freezes. It is its own Ashita plugin (MIT license); InfoManager ships a copy and these buttons send its commands.')
     imgui.TextDisabled(TFPS_URL)
     if (imgui.SmallButton('Copy link##tfpslink')) then pcall(imgui.SetClipboardText, TFPS_URL) end
     imgui.Separator()
     local inst, loaded = TfpsInstalled(), TfpsLoaded()
-    if (not inst) then
-        C.Orange('Not installed: put truefps.dll in Ashita\'s plugins folder (download the release that matches your Ashita plugin interface).')
-        return
-    end
+    if (not inst) then DrawInstall('truefps.dll', 'TrueFPS'); return end
     if (loaded == true) then C.Green('Installed and loaded.') elseif (loaded == false) then imgui.Text('Installed, not loaded.') else imgui.Text('Installed.') end
     if (imgui.Button('Load##tfps')) then C.Queue('/load truefps') end
     imgui.SameLine()
@@ -474,6 +550,7 @@ end
 
 M.settings = {
     { name = 'Mouse & quick logout', draw = DrawPad },
+    { name = 'TrueFont', draw = DrawTrueFont },
     { name = 'TrueFPS', draw = DrawTrueFPS },
     { name = 'Food reminder', draw = DrawFood },
     { name = 'Window layers', draw = function() C.LayerSettings() end },
