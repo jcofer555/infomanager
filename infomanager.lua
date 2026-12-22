@@ -7273,17 +7273,48 @@ function info.HoveredHere()
 end
 function info.WindowBarStates()
     local bags = info.bags
-    return {
+    local list = {
         { key = 'main', label = 'Main', shown = infoVisible[1] and not info.windowHidden },
-        { key = 'metrics', label = 'Metrics', shown = infoVisible[1] and not info.windowHidden and info.curTab == 'Metrics' },
+        { key = 'metrics', label = 'Metrics', shown = info.metrics ~= nil and info.metrics.MiniShown ~= nil and info.metrics.MiniShown() or false },
         { key = 'gil', label = 'Gil', shown = info.settings.On('tally') and not tallyPos.gilHidden },
         { key = 'bags', label = 'Bags', shown = bags ~= nil and bags.IsShown() or false, missing = bags == nil },
         { key = 'items', label = 'Items', shown = info.settings.On('tally') and not tallyPos.itemsHidden },
         { key = 'timers', label = 'Timers', shown = info.timersWin ~= nil and info.timersWin.IsShown() or false, missing = info.timersWin == nil },
+        { key = 'clock', label = 'Clock', shown = info.clockWin ~= nil and info.clockWin.IsShown() or false, missing = info.clockWin == nil, extra = true },
+        { key = 'metricstab', label = 'Metrics tab', shown = infoVisible[1] and not info.windowHidden and info.curTab == 'Metrics', extra = true },
     }
+    -- Buttons the user added (Settings > Show / Hide bar): a label and a command, e.g. another addon's toggle.
+    local ws = info.windowSettings
+    if (ws ~= nil and type(ws.barCustom) == 'table') then
+        for i, c in ipairs(ws.barCustom) do
+            if (type(c) == 'table' and (c.label or '') ~= '' and (c.cmd or '') ~= '') then
+                list[#list + 1] = { key = 'c:' .. i, label = c.label, cmd = c.cmd, plain = true }
+            end
+        end
+    end
+    return list
 end
 function info.ToggleWindow(key)
+    if (type(key) == 'string' and key:sub(1, 2) == 'c:') then
+        local ws = info.windowSettings or {}
+        local c = type(ws.barCustom) == 'table' and ws.barCustom[tonumber(key:sub(3))] or nil
+        if (c ~= nil and (c.cmd or '') ~= '') then
+            local cmd = c.cmd
+            if (cmd:sub(1, 1) ~= '/') then cmd = '/' .. cmd end
+            if (info.C ~= nil and info.C.Queue ~= nil) then info.C.Queue(cmd) else AshitaCore:GetChatManager():QueueCommand(1, cmd) end
+        end
+        return
+    end
     if (key == 'metrics') then
+        -- Metrics' own small window, like the separate Metrics addon had.
+        if (info.metrics ~= nil and info.metrics.MiniToggle ~= nil) then info.metrics.MiniToggle() end
+        return
+    end
+    if (key == 'clock') then
+        if (info.clockWin ~= nil) then info.clockWin.Toggle() end
+        return
+    end
+    if (key == 'metricstab') then
         -- Opens the Character Info window on the Metrics tab, or hides it if that's what's showing.
         if (infoVisible[1] and not info.windowHidden and info.curTab == 'Metrics') then
             info.windowHidden = true
@@ -7343,10 +7374,14 @@ local function DrawWindowBar()
         local barList = info.WindowBarStates()
         if (info.BarSorted ~= nil) then barList = info.BarSorted(barList) end
         for _, b in ipairs(barList) do
-          if (not hideBtn[b.key]) then
+          local hidden = hideBtn[b.key]
+          if (info.BarHidden ~= nil) then hidden = info.BarHidden(b) end
+          if (not hidden) then
             if (not first) then imgui.SameLine() end
             first = false
-            if (b.shown) then
+            if (b.plain) then
+                imgui.Button(b.label .. '##wb' .. b.key)
+            elseif (b.shown) then
                 imgui.Button('Hide ' .. b.label .. '##wb' .. b.key)
             else
                 imgui.PushStyleColor(ImGuiCol_Text, { 0.75, 0.75, 0.75, 1 })
@@ -7361,7 +7396,8 @@ local function DrawWindowBar()
                 info.barRects[#info.barRects + 1] = { a, c, d, e, b.key }
             end)
             if (imgui.IsItemHovered()) then
-                imgui.SetTooltip((b.shown and 'Hide' or 'Show') .. ' the ' .. b.label .. ' window. Drag this bar by its edge to move it.')
+                if (b.plain) then imgui.SetTooltip('Sends ' .. tostring(b.cmd) .. '. Drag this bar by its edge to move it.')
+                else imgui.SetTooltip((b.shown and 'Hide' or 'Show') .. ' the ' .. b.label .. ' window. Drag this bar by its edge to move it.') end
             end
           end
         end
@@ -7519,6 +7555,7 @@ info.metrics = (function()
             Timers.Cycle(Timers.Types.DPS)
             M.DotTick()
         end)
+        M.DrawMini()
         if (not tickOk) then M.lastError = tostring(tickErr) end
 
         -- Metrics' pop-up windows stay their own windows: the settings window (opened by the
@@ -7553,6 +7590,45 @@ info.metrics = (function()
             [ H.Packet.ITEM_OBTAINED   ] = function() Loot.Obtained(packet.data) end,
         }
         if (handlers[packet.id]) then pcall(handlers[packet.id]) end
+    end
+
+    -- Metrics' own small window (the Show / Hide bar's Metrics button): drawn the way the separate
+    -- Metrics addon drew it, with its own position, size, theme and Hide/Show button, and in multi
+    -- window mode its separate Parse / Focus / ... windows. Shown only while windowSettings.metricsMini.
+    local function MiniOn() return info.windowSettings ~= nil and info.windowSettings.metricsMini == true end
+    function M.MiniShown()
+        return M.ok and MiniOn() and Hub ~= nil and Hub.Window ~= nil and Hub.Window.IsVisible() == true
+    end
+    function M.MiniToggle()
+        if (not M.ok or Hub == nil or Hub.Window == nil) then return end
+        info.windowSettings = info.windowSettings or {}
+        if (M.MiniShown()) then
+            info.windowSettings.metricsMini = nil
+            pcall(Hub.Window.Hide)
+        else
+            info.windowSettings.metricsMini = true
+            pcall(Hub.Window.Show)
+            pcall(function() if (WindowManager.IsMasked()) then WindowManager.ToggleMask() end end)
+        end
+        info.SaveWindowSettings()
+    end
+    function M.DrawMini()
+        if (not MiniOn() or M.miniError ~= nil) then return end
+        if (WindowManager.ShouldHideFromMenu() or WindowManager.IsMasked()) then return end
+        local okM, errM = pcall(function()
+            Hub.Window.Populate(Hub.Content)
+            if (WindowManager.IsMultiWindow()) then
+                for _, mod in ipairs({ Parse, Focus, Blog, XP, Loot, Report }) do
+                    if (mod ~= nil and mod.Window ~= nil) then mod.Window.Populate(mod.Content) end
+                end
+            end
+            -- Closed with its own X: remember that.
+            if (not Hub.Window.IsVisible()) then
+                info.windowSettings.metricsMini = nil
+                info.SaveWindowSettings()
+            end
+        end)
+        if (not okM) then M.miniError = tostring(errM) end
     end
 
     -- Draws Metrics' single-window view (Parse, Focus, Battle Log, XP, Loot, Report, Settings tabs).

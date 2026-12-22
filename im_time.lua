@@ -1055,6 +1055,9 @@ M.command = function(cmd, args)
 end
 -- For the on-screen Timers window: its Share buttons on Highwind rows.
 info.shareHighwind = function(a) return M.ShareHighwind(a) end
+-- For the Show / Hide bar's Clock button.
+info.clockWin = { IsShown = function() return S.clock.on == true end,
+    Toggle = function() S.clock.on = not S.clock.on; Save() end }
 info.hwShareButton = function(a, id, onErr) return M.ShareButton(a, id, onErr) end
 return M
 end

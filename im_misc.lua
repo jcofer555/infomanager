@@ -659,32 +659,46 @@ function info.BarSorted(list)
     end)
     return out
 end
+-- A button is off the bar when removed (ws.barHide[key]); the extra ones (Clock, Metrics tab) start
+-- off the bar until added (ws.barAdd[key]).
+function info.BarHidden(b)
+    local ws = info.windowSettings or {}
+    if (b.extra) then return not (type(ws.barAdd) == 'table' and ws.barAdd[b.key]) end
+    return type(ws.barHide) == 'table' and ws.barHide[b.key] == true
+end
+local barNew = { label = { '' }, cmd = { '' } }
 local function DrawBarSettings()
     imgui.TextDisabled('Add, remove and reorder the Show / Hide bar\'s buttons. (Settings > Tabs and checks turns the whole bar off.)')
     local ws = info.windowSettings or {}
     info.windowSettings = ws
     local function SaveWs()
         if (ws.barHide ~= nil and next(ws.barHide) == nil) then ws.barHide = nil end
+        if (ws.barAdd ~= nil and next(ws.barAdd) == nil) then ws.barAdd = nil end
         if (info.SaveWindowSettings) then pcall(info.SaveWindowSettings) end
+    end
+    local function SetOn(b, on)
+        if (b.extra) then ws.barAdd = ws.barAdd or {}; ws.barAdd[b.key] = on or nil
+        else ws.barHide = ws.barHide or {}; ws.barHide[b.key] = (not on) or nil end
+        SaveWs()
     end
     local ok, list = pcall(info.WindowBarStates)
     list = info.BarSorted(ok and list or {})
-    local hide = type(ws.barHide) == 'table' and ws.barHide or {}
-    local move = nil
+    local move, del = nil, nil
     imgui.Text('On the bar:')
     local shownN = 0
     for i, b in ipairs(list) do
-        if (not hide[b.key]) then
+        if (not info.BarHidden(b)) then
             shownN = shownN + 1
             imgui.Bullet(); imgui.SameLine(); imgui.Text(b.label)
-            imgui.SameLine(150)
+            imgui.SameLine(170)
             if (imgui.SmallButton('Up##barup' .. b.key)) then move = { i, -1 } end
             imgui.SameLine()
             if (imgui.SmallButton('Down##bardn' .. b.key)) then move = { i, 1 } end
             imgui.SameLine()
             if (imgui.SmallButton('Remove##barrm' .. b.key)) then
-                ws.barHide = ws.barHide or {}; ws.barHide[b.key] = true; SaveWs()
+                if (b.cmd ~= nil) then del = tonumber(b.key:sub(3)) else SetOn(b, false) end
             end
+            if (b.cmd ~= nil and imgui.IsItemHovered()) then imgui.SetTooltip('Deletes this button you made (' .. b.cmd .. ').') end
         end
     end
     if (shownN == 0) then imgui.TextDisabled('  (no buttons)') end
@@ -692,11 +706,11 @@ local function DrawBarSettings()
     imgui.Text('Not on the bar:')
     local hiddenN = 0
     for _, b in ipairs(list) do
-        if (hide[b.key]) then
+        if (info.BarHidden(b)) then
             hiddenN = hiddenN + 1
             imgui.Bullet(); imgui.SameLine(); imgui.TextDisabled(b.label)
-            imgui.SameLine(150)
-            if (imgui.SmallButton('Add##baradd' .. b.key)) then ws.barHide[b.key] = nil; SaveWs() end
+            imgui.SameLine(170)
+            if (imgui.SmallButton('Add##baradd' .. b.key)) then SetOn(b, true) end
         end
     end
     if (hiddenN == 0) then imgui.TextDisabled('  (none: every button is on the bar)') end
@@ -704,7 +718,7 @@ local function DrawBarSettings()
         -- Swap with the nearest button that is on the bar, in the move's direction.
         local i, dir = move[1], move[2]
         local j = i + dir
-        while (list[j] ~= nil and hide[list[j].key]) do j = j + dir end
+        while (list[j] ~= nil and info.BarHidden(list[j])) do j = j + dir end
         if (list[j] ~= nil) then
             list[i], list[j] = list[j], list[i]
             ws.barOrder = {}
@@ -712,8 +726,31 @@ local function DrawBarSettings()
             SaveWs()
         end
     end
+    if (del ~= nil and type(ws.barCustom) == 'table' and ws.barCustom[del] ~= nil) then
+        table.remove(ws.barCustom, del)
+        if (#ws.barCustom == 0) then ws.barCustom = nil end
+        ws.barOrder = nil -- custom keys are numbered, so the saved order no longer fits
+        SaveWs()
+    end
+    imgui.Separator()
+    imgui.Text('Make your own button')
+    imgui.TextDisabled('It sends a command when clicked, e.g. another addon\'s show/hide: /xmacro, /eventtracker, /mapnotes.')
+    imgui.PushItemWidth(120); imgui.InputText('Label##barnewl', barNew.label, 24); imgui.PopItemWidth()
+    imgui.SameLine()
+    imgui.PushItemWidth(200); imgui.InputText('Command##barnewc', barNew.cmd, 120); imgui.PopItemWidth()
+    imgui.SameLine()
+    if (imgui.Button('Add button##barnew')) then
+        local l, c = (barNew.label[1] or ''):gsub('^%s+', ''):gsub('%s+$', ''), (barNew.cmd[1] or ''):gsub('^%s+', ''):gsub('%s+$', '')
+        if (l ~= '' and c ~= '') then
+            ws.barCustom = type(ws.barCustom) == 'table' and ws.barCustom or {}
+            ws.barCustom[#ws.barCustom + 1] = { label = l, cmd = c }
+            barNew.label[1], barNew.cmd[1] = '', ''
+            SaveWs()
+        end
+    end
     imgui.Spacing()
-    if (imgui.SmallButton('Default buttons and order##bardef')) then ws.barOrder, ws.barHide = nil, nil; SaveWs() end
+    if (imgui.SmallButton('Default buttons and order##bardef')) then ws.barOrder, ws.barHide, ws.barAdd = nil, nil, nil; SaveWs() end
+    C.Tip('Puts back the built-in buttons and their order. Buttons you made stay (Remove deletes them).')
 end
 
 M.settings = {

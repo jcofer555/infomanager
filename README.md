@@ -283,7 +283,9 @@ XIUI (and similar overlays) draws on a layer that is always above every window, 
 
 **Gil goal:** when your gil reaches the amount you set, say a message in a chat channel (`{gil}` becomes the amount), flash the screen and/or beep. Once per goal until you drop under it again.
 
-**Show / Hide bar:** add or remove the bar's buttons (Main, Gil, Bags, Items, Timers, Metrics) and move them **Up** / **Down** to change their order. **Default buttons and order** puts it back.
+**Show / Hide bar:** add or remove the bar's buttons and move them **Up** / **Down** to change their order. Besides Main, Metrics, Gil, Bags, Items and Timers you can add **Clock** and **Metrics tab** (opens the Metrics tab in the Character Info window), and **make your own buttons**: a label and a command it sends when clicked, such as another addon's toggle (`/xmacro`). **Default buttons and order** puts the built-in ones back; buttons you made stay until you remove them.
+
+The bar's **Metrics** button opens Metrics' own small window, the same window the separate Metrics addon had (its own position, theme, Hide / Show button, and its separate windows in multi window mode). Closing it with its X or the bar button hides it.
 
 **TrueFPS:** [TrueFPS](https://github.com/SQLCommit/TrueFPS) by SQLCommit is its own Ashita plugin for high frame rates, faster cutscenes and cutscene freeze recovery. A copy ships in InfoManager's `plugins` folder and can be installed from this page. It shows whether it is installed, loads or unloads it, opens its settings, sets its frame limit, cutscene speed, smooth mode and FPS counter, and can load it whenever InfoManager loads.
 
