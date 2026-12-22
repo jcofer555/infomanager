@@ -106,6 +106,36 @@ function M.unload()
 end
 
 -- ---------- drawing ----------
+local AT_COLOR = { 1.0, 0.55, 0.55, 1.0 } -- auto-translate phrases: light red
+-- A line with its {auto-translate} phrases in light red, wrapped by hand to the column width.
+local function DrawLine(m)
+    local words = {}
+    local pos = 1
+    while (pos <= #m) do
+        local a, b = m:find('%b{}', pos)
+        local plain = m:sub(pos, (a or (#m + 1)) - 1)
+        for w in plain:gmatch('%S+') do words[#words + 1] = { w, false } end
+        if (a == nil) then break end
+        for w in m:sub(a, b):gmatch('%S+') do words[#words + 1] = { w, true } end
+        pos = b + 1
+    end
+    local maxW = imgui.GetContentRegionAvail()
+    if (type(maxW) ~= 'number' or maxW < 50) then maxW = 50 end
+    local space = imgui.CalcTextSize(' ')
+    local used = 0
+    for _, w in ipairs(words) do
+        local width = imgui.CalcTextSize(w[1])
+        if (used > 0 and used + space + width <= maxW) then
+            imgui.SameLine(0, space)
+            used = used + space + width
+        else
+            used = width
+        end
+        if (w[2]) then imgui.TextColored(AT_COLOR, w[1]) else imgui.TextUnformatted(w[1]) end
+    end
+    if (#words == 0) then imgui.Text('') end
+end
+
 function M.Draw()
     if (H.all == nil) then Load() end
     local gh = info.gilhist
@@ -185,7 +215,7 @@ function M.Draw()
             end
             imgui.TableSetColumnIndex(1); imgui.Text(os.date('%Y-%m-%d %H:%M:%S', r.t or 0))
             imgui.TableSetColumnIndex(2); imgui.TextColored(COLORS[r.c] or { 1, 1, 1, 1 }, r.c or '?')
-            imgui.TableSetColumnIndex(3); imgui.TextWrapped(r.m or '')
+            imgui.TableSetColumnIndex(3); DrawLine(r.m or '')
         end
         imgui.EndTable()
     end
