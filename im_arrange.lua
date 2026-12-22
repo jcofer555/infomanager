@@ -6,7 +6,8 @@
       own too unless you untick it in the Tabs list.
     - Order inside tabs: the parts of a tab (for example Teleports and Outpost Warps on Warps) can be
       put in another order. Lists come from info.SECTIONS in infomanager.lua.
-    Saved in window_settings.lua: hiddenTabs, tabOrder, tabGroups, sectionOrder.
+    - Rename any tab, pick the tab the window opens on, show every tab again.
+    Saved in window_settings.lua: hiddenTabs, tabOrder, tabGroups, sectionOrder, tabLabels, startTab.
 ]]--
 
 local imgui = require('imgui')
@@ -15,7 +16,7 @@ return function(info, ctx)
 local C = info.C
 local M = {}
 
-local F = { newName = { '' }, newStyle = 'subtabs', rename = {}, msg = nil }
+local F = { newName = { '' }, newStyle = 'subtabs', rename = {}, msg = nil, tabName = { '' }, tabMsg = nil }
 
 local function WS()
     info.windowSettings = info.windowSettings or {}
@@ -39,10 +40,10 @@ local function AllTabs()
     return out
 end
 
-local function NameTaken(name, except)
+local function NameTaken(name, except, exceptTab)
     local low = name:lower()
     if (low == 'settings') then return true end
-    for _, n in ipairs(AllTabs()) do if (L(n):lower() == low) then return true end end
+    for _, n in ipairs(AllTabs()) do if (n ~= exceptTab and L(n):lower() == low) then return true end end
     for _, g in ipairs(Groups()) do if (g ~= except and g.name:lower() == low) then return true end end
     return false
 end
@@ -102,16 +103,87 @@ local function DeleteGroup(gi)
     Save()
 end
 
+-- Your own name for a tab (shown in the tab bar, inside combined tabs and on the controller highlight).
+local function SetTabLabel(name, label)
+    local ws = WS()
+    ws.tabLabels = (type(ws.tabLabels) == 'table') and ws.tabLabels or {}
+    ws.tabLabels[name] = (label ~= nil and label ~= '' and label ~= name) and label or nil
+    if (next(ws.tabLabels) == nil) then ws.tabLabels = nil end
+    Save()
+end
+
+-- Rename popup for one row of the Tabs list (a tab, or a combined tab).
+local function RenamePopup(name, g)
+    local pid = 'arrrenpop' .. name
+    if (imgui.SmallButton('Rename##arrrb' .. name)) then
+        F.tabName[1] = (g ~= nil) and g.name or L(name)
+        F.tabMsg = nil
+        imgui.OpenPopup(pid)
+    end
+    C.Tip((g ~= nil) and 'Give this combined tab another name.' or 'Give this tab your own name (it keeps working the same).')
+    if (imgui.BeginPopup(pid)) then
+        imgui.Text((g ~= nil) and 'New name for this combined tab:' or ('New name for the ' .. name .. ' tab:'))
+        imgui.SetNextItemWidth(200)
+        imgui.InputText('##arrrnin' .. name, F.tabName, 40)
+        local nm = (F.tabName[1] or ''):gsub('^%s+', ''):gsub('%s+$', '')
+        if (imgui.Button('Save##arrrns' .. name)) then
+            if (nm == '') then F.tabMsg = 'Type a name first.'
+            elseif (nm:find('##', 1, true) or nm:find(':', 1, true)) then F.tabMsg = 'Leave out ## and : in the name.'
+            elseif (NameTaken(nm, g, (g == nil) and name or nil)) then F.tabMsg = 'There is already a tab called ' .. nm .. '.'
+            else
+                if (g ~= nil) then RenameGroup(g, nm) else SetTabLabel(name, nm) end
+                imgui.CloseCurrentPopup()
+            end
+        end
+        if (g == nil and info.TabLabel(name) ~= (info.TAB_LABELS[name] or name)) then
+            imgui.SameLine()
+            if (imgui.Button('Original name##arrrno' .. name)) then SetTabLabel(name, nil); imgui.CloseCurrentPopup() end
+        end
+        imgui.SameLine()
+        if (imgui.Button('Cancel##arrrnc' .. name)) then imgui.CloseCurrentPopup() end
+        if (F.tabMsg) then imgui.TextDisabled(F.tabMsg) end
+        imgui.EndPopup()
+    end
+end
+
+-- "Open on this tab": which tab /info opens on (default: the one you had open last).
+local function DrawStartTab()
+    local ws = WS()
+    local list = { { '', 'The one I had open last' } }
+    for _, n in ipairs(info.settings.TopOrder()) do
+        local g = (n:sub(1, 6) == 'group:') and info.TabGroupByKey(n) or nil
+        if (info.settings.Shown(n)) then list[#list + 1] = { n, (g ~= nil) and g.name or L(n) } end
+    end
+    list[#list + 1] = { 'Settings', 'Settings' }
+    local cur = list[1][2]
+    for _, e in ipairs(list) do if (e[1] == (ws.startTab or '')) then cur = e[2] end end
+    imgui.Text('Open on this tab:')
+    imgui.SameLine()
+    imgui.SetNextItemWidth(200)
+    if (imgui.BeginCombo('##arrstart', cur)) then
+        if (imgui.Selectable(list[1][2] .. '##arrst0', (ws.startTab or '') == '')) then ws.startTab = nil; info.SaveWindowSettings() end
+        local rest = {}
+        for i = 2, #list do rest[#rest + 1] = list[i] end
+        for _, p in ipairs(info.ABC(rest, function(e) return e[2] end)) do local e = p[2]
+            if (imgui.Selectable(e[2] .. '##arrst' .. e[1], ws.startTab == e[1])) then ws.startTab = e[1]; info.SaveWindowSettings() end
+        end
+        imgui.EndCombo()
+    end
+    C.Tip('The tab the Character Info window shows when you open it.')
+end
+
 local function DrawTabs(locked)
     imgui.Text('Tabs')
     imgui.TextDisabled('Untick a tab to take it off the tab bar (it still shows inside any combined tab it is in).')
-    imgui.TextDisabled('Settings always stays last.')
+    imgui.TextDisabled('Settings always stays last. Rename gives a tab your own name.')
+    DrawStartTab()
     local order = info.settings.TopOrder()
     local to, from = nil, nil
     local work = info.settings.TAB_WORK or {}
-    if (imgui.BeginTable('##arrtabs', 2, ImGuiTableFlags_RowBg)) then
+    if (imgui.BeginTable('##arrtabs', 3, ImGuiTableFlags_RowBg)) then
         imgui.TableSetupColumn('Tab')
         imgui.TableSetupColumn('Order', ImGuiTableColumnFlags_WidthFixed, 210)
+        imgui.TableSetupColumn('Name', ImGuiTableColumnFlags_WidthFixed, 60)
         for i, name in ipairs(order) do
             imgui.TableNextRow()
             imgui.TableNextColumn()
@@ -119,6 +191,13 @@ local function DrawTabs(locked)
             local shownNames = {}
             if (g ~= nil) then for _, t in ipairs(g.tabs) do shownNames[#shownNames + 1] = L(t) end end
             local label = (g ~= nil) and (g.name .. '  (holds: ' .. table.concat(shownNames, ', ') .. ')') or L(name)
+            if (g == nil) then
+                -- Say which combined tabs it is also in, and its original name if you renamed it.
+                local inG = {}
+                for _, og in ipairs(info.TabGroupsWith and info.TabGroupsWith(name) or {}) do inG[#inG + 1] = og.name end
+                if (L(name) ~= (info.TAB_LABELS[name] or name)) then label = label .. '  (' .. name .. ')' end
+                if (#inG > 0) then label = label .. '  (also in ' .. table.concat(inG, ', ') .. ')' end
+            end
             local v = { info.settings.Shown(name) }
             if (imgui.Checkbox(label .. '##arrshow' .. name, v)) then info.settings.Set('hiddenTabs', name, v[1]) end
             if (g == nil and work[name] and imgui.IsItemHovered()) then
@@ -131,6 +210,8 @@ local function DrawTabs(locked)
                 local t = C.MoveButtons(i, #order, 'tab' .. i)
                 if (t) then to, from = t, i end
             end
+            imgui.TableNextColumn()
+            RenamePopup(name, g)
         end
         imgui.EndTable()
     end
@@ -138,6 +219,16 @@ local function DrawTabs(locked)
     if (not locked and WS().tabOrder ~= nil and imgui.SmallButton('Default tab order##arrdef')) then
         WS().tabOrder = nil
         Save()
+    end
+    if (not locked and type(WS().hiddenTabs) == 'table') then
+        if (WS().tabOrder ~= nil) then imgui.SameLine() end
+        if (imgui.SmallButton('Show every tab##arrshowall')) then WS().hiddenTabs = nil; Save() end
+        C.Tip('Ticks every tab and combined tab again (tabs inside combined tabs also show on their own).')
+    end
+    if (not locked and type(WS().tabLabels) == 'table') then
+        imgui.SameLine()
+        if (imgui.SmallButton('Original tab names##arrorignames')) then WS().tabLabels = nil; Save() end
+        C.Tip('Puts back the original name of every tab you renamed.')
     end
 end
 
@@ -314,10 +405,13 @@ local function DrawArrange()
     DrawSectionOrder(locked)
     if (not locked) then
         C.ResetButton('arrange', function()
-            ws.tabGroups, ws.sectionOrder, ws.tabOrder, ws.hiddenTabs = nil, nil, nil, nil
+            ws.tabGroups, ws.sectionOrder, ws.tabOrder, ws.hiddenTabs, ws.tabLabels, ws.startTab = nil, nil, nil, nil, nil, nil
+            -- The built-in combined tabs (Items, Lists) come back too, as on a fresh install.
+            ws.defaultGroups = nil
+            if (info.DefaultGroups ~= nil) then pcall(info.DefaultGroups) end
             F.rename = {}
             Save()
-        end, 'the tabs (all shown, default order), combined tabs and the order inside tabs')
+        end, 'the tabs (all shown, default order, original names, opening tab), combined tabs and the order inside tabs')
     end
 end
 

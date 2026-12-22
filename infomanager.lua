@@ -6450,6 +6450,14 @@ local function DrawInfoWindow()
             info.curTab, info.curTabFrame = info.curTabFrame, nil -- the tab that was open last frame
             -- ImGui keeps tabs in the order they were first shown, so a new order (Settings > Arrange tabs)
             -- starts a fresh tab bar: info.tabBarGen goes up on every change there.
+            -- Just opened (not drawn for a moment): go to the tab picked as "Open on this tab" (Arrange tabs).
+            if (os.clock() - (info.mainDrawnAt or -99) > 1) then
+                local st = (info.windowSettings or {}).startTab
+                if (type(st) == 'string' and st ~= '' and info.selectTab == nil and not info.selectSettings) then
+                    if (st == 'Settings') then info.selectSettings = true else info.selectTab = st end
+                end
+            end
+            info.mainDrawnAt = os.clock()
             if (imgui.BeginTabBar('infotabs' .. (info.tabBarGen or ''))) then
                 -- Each built-in tab draws itself (BeginTabItem ... EndTabItem); module tabs come from
                 -- info.ModTabs(). They are drawn in the order set on Settings > General > Window & checks.
@@ -6461,8 +6469,8 @@ local function DrawInfoWindow()
                         return function(dd)
                             if (info.selectTab == name) then
                                 info.selectTab = nil
-                                if (imgui.BeginTabItem(name, nil, ImGuiTabItemFlags_SetSelected or 2)) then info.curTabFrame = name; fn(dd); imgui.EndTabItem() end
-                            elseif (imgui.BeginTabItem(name)) then
+                                if (imgui.BeginTabItem(info.TabLabel(name) .. '###' .. name, nil, ImGuiTabItemFlags_SetSelected or 2)) then info.curTabFrame = name; fn(dd); imgui.EndTabItem() end
+                            elseif (imgui.BeginTabItem(info.TabLabel(name) .. '###' .. name)) then
                                 info.curTabFrame = name
                                 fn(dd)
                                 imgui.EndTabItem()
@@ -6475,7 +6483,7 @@ local function DrawInfoWindow()
                             local fl = info.guides.TabFlags(kind)
                             if (info.selectTab == name) then info.selectTab = nil; fl = bit.bor(fl, ImGuiTabItemFlags_SetSelected or 2) end
                             local open
-                            if (fl ~= 0) then open = imgui.BeginTabItem(name, nil, fl) else open = imgui.BeginTabItem(name) end
+                            if (fl ~= 0) then open = imgui.BeginTabItem(info.TabLabel(name) .. '###' .. name, nil, fl) else open = imgui.BeginTabItem(info.TabLabel(name) .. '###' .. name) end
                             if (open) then
                                 DrawLog(dd, kind, areas)
                                 imgui.EndTabItem()
@@ -8088,7 +8096,12 @@ end
 -- ----- Arrange tabs (Settings > Arrange tabs, im_arrange.lua) -----
 -- Names shown for tabs whose saved name differs (the old Items tab is Owned inside Items).
 info.TAB_LABELS = { ['Items'] = 'Owned' }
-function info.TabLabel(n) return info.TAB_LABELS[n] or n end
+-- Your own names for tabs (Settings > Arrange tabs > Rename): window_settings tabLabels[name].
+function info.TabLabel(n)
+    local own = (info.windowSettings or {}).tabLabels
+    if (type(own) == 'table' and type(own[n]) == 'string' and own[n] ~= '') then return own[n] end
+    return info.TAB_LABELS[n] or n
+end
 
 -- Built-in combined tabs, made once (window_settings defaultGroups = 1):
 --   Lists = To-Do, Friends, Blacklist; Items = Owned (the old Items tab), Lookup.
@@ -8230,9 +8243,9 @@ function info.DrawModTab(t, d)
     local open
     if (info.selectTab == t.name) then
         info.selectTab = nil
-        open = imgui.BeginTabItem(t.name, nil, ImGuiTabItemFlags_SetSelected or 2)
+        open = imgui.BeginTabItem(info.TabLabel(t.name) .. '###' .. t.name, nil, ImGuiTabItemFlags_SetSelected or 2)
     else
-        open = imgui.BeginTabItem(t.name)
+        open = imgui.BeginTabItem(info.TabLabel(t.name) .. '###' .. t.name)
     end
     if (open) then
         local ok, err = pcall(t.draw, d)
