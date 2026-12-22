@@ -144,14 +144,17 @@ function M.Draw()
     for char, e in pairs(H.all) do
         chars[char] = true
         if (H.fChar == nil or H.fChar == char) then
-            for _, r in ipairs(e.rows or {}) do
-                rows[#rows + 1] = { char = char, r = r }
+            for i, r in ipairs(e.rows or {}) do
+                rows[#rows + 1] = { char = char, r = r, i = i } -- i: saved order, for lines in the same second
                 srcs[r.src or 'Other'] = true
                 months[os.date('%Y-%m', r.t or 0)] = true
             end
         end
     end
-    table.sort(rows, function(a, b) return (a.r.t or 0) > (b.r.t or 0) end)
+    table.sort(rows, function(a, b)
+        if ((a.r.t or 0) ~= (b.r.t or 0)) then return (a.r.t or 0) > (b.r.t or 0) end
+        return a.i > b.i
+    end)
 
     local LX = 110
     local p, list
@@ -187,6 +190,10 @@ function M.Draw()
         if (ok) then shown[#shown + 1] = x end
     end
     imgui.Text(string.format('%d rows', #shown))
+    if (#shown > 1500) then
+        imgui.SameLine(); imgui.TextDisabled('(the newest 1500 are listed; search or filter to find older rows)')
+        for k = #shown, 1501, -1 do shown[k] = nil end -- newest 1500, picked before any header sort
+    end
     if (#rows == 0) then imgui.TextDisabled('No item changes recorded yet. Items that come and go are saved from now on while the addon runs.') end
 
     local cols = { 'Date and time', 'Item', 'Change', 'Source', 'From / to' }

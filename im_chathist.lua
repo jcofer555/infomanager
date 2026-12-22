@@ -139,8 +139,8 @@ function M.Draw()
     for char, e in pairs(H.all) do
         chars[char] = true
         if (H.fChar == nil or H.fChar == char) then
-            for _, r in ipairs(e.rows or {}) do
-                rows[#rows + 1] = { char = char, r = r }
+            for i, r in ipairs(e.rows or {}) do
+                rows[#rows + 1] = { char = char, r = r, i = i } -- i: saved order, for lines in the same second
                 months[os.date('%Y-%m', r.t or 0)] = true
             end
         end
@@ -170,9 +170,17 @@ function M.Draw()
         if (ok and q ~= '') then ok = (r.m or ''):lower():find(q, 1, true) ~= nil end
         if (ok) then shown[#shown + 1] = x end
     end
-    table.sort(shown, function(a, b) return (a.r.t or 0) > (b.r.t or 0) end)
-    imgui.Text(string.format('%d lines', #shown))
-    if (#shown > 1500) then imgui.SameLine(); imgui.TextDisabled('(the newest 1500 are listed; search or filter to find older lines)') end
+    local total = #shown
+    -- Newest first; lines in the same second keep the order they came in.
+    table.sort(shown, function(a, b)
+        if ((a.r.t or 0) ~= (b.r.t or 0)) then return (a.r.t or 0) > (b.r.t or 0) end
+        return a.i > b.i
+    end)
+    -- Only the newest 1500 are listed, picked BEFORE a header sort: sorting by Date and time
+    -- oldest-first used to list the oldest 1500 lines, so new chat never showed up.
+    for k = #shown, 1501, -1 do shown[k] = nil end
+    imgui.Text(string.format('%d lines', total))
+    if (total > 1500) then imgui.SameLine(); imgui.TextDisabled('(the newest 1500 are listed; search or filter to find older lines)') end
     if (#rows == 0) then imgui.TextDisabled('No chat saved yet. Say, tell, party, linkshell, shout and yell lines are saved from now on while the addon runs.') end
 
     local cols = { 'Date and time', 'Channel', 'Line' }
