@@ -346,6 +346,32 @@ if (C.DataTip == nil) then
         return rawTip(...)
     end
 end
+-- Every number slider in the addon is a number box instead (user's ask): - and + buttons step it,
+-- and you can click it and type a number. It stays inside the slider's old range.
+if (C.rawSliderInt == nil) then
+    C.rawSliderInt, C.rawSliderFloat = imgui.SliderInt, imgui.SliderFloat
+    imgui.SliderInt = function(label, v, vmin, vmax, fmt, flags)
+        local range = (tonumber(vmax) or 0) - (tonumber(vmin) or 0)
+        local step = (range > 200) and 10 or 1
+        local changed = imgui.InputInt(label, v, step, step * 10)
+        local n = tonumber(v[1]) or vmin or 0
+        if (vmin ~= nil and n < vmin) then n = vmin end
+        if (vmax ~= nil and n > vmax) then n = vmax end
+        if (n ~= v[1]) then v[1] = n; changed = true end
+        return changed
+    end
+    imgui.SliderFloat = function(label, v, vmin, vmax, fmt, flags)
+        fmt = (type(fmt) == 'string') and fmt or '%.2f'
+        local dec = tonumber(fmt:match('%.(%d)f')) or 2
+        local step = (dec <= 1) and 0.1 or 0.05
+        local changed = imgui.InputFloat(label, v, step, step * 5, fmt)
+        local n = tonumber(v[1]) or vmin or 0
+        if (vmin ~= nil and n < vmin) then n = vmin end
+        if (vmax ~= nil and n > vmax) then n = vmax end
+        if (n ~= v[1]) then v[1] = n; changed = true end
+        return changed
+    end
+end
 function C.Tip(text) if (imgui.IsItemHovered()) then imgui.SetTooltip(text) end end
 -- A button that pops up where to send a chat line: Party, Linkshell, Linkshell 2, Say, Shout,
 -- Yell or a tell to a typed name. send(prefix) is called with e.g. '/p' or '/t Name'.
