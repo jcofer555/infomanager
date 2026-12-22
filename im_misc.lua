@@ -306,7 +306,7 @@ local function MergeVariants()
     if (efMerged) then return end
     efMerged = true
     for _, ef in ipairs(S.effects) do
-        if (ef.name ~= 'Food') then
+        if (ef.name ~= 'Food' and not ef.pinned) then -- pinned = the effects were picked by hand
             local ids = IdsFor(ef.name)
             if (#ids > 0) then ef.ids, ef.name = ids, BaseName(ef.name) end
         end
@@ -474,6 +474,29 @@ local function DrawEffects()
             local pt = { ef.party == true }
             if (imgui.Checkbox('When it wears off, offer a "Tell party" button##efp' .. i, pt)) then ef.party = pt[1] or nil; Save() end
             C.Tip('A small window pops up with a Tell party button ("' .. ef.name .. ' wore off.").\nNothing is said unless you click it (or press a Bindings shortcut set to "Send the wore-off party message").')
+            if (ef.name ~= 'Food') then
+                -- Which game effects count as this one being on. Each entry is its own effect
+                -- (Copy Image and Third Eye are separate effects in the game, ids 66 and 67).
+                imgui.TextDisabled('Counts as on when you have:')
+                local cand, seen = {}, {}
+                for _, id in ipairs(ef.ids or {}) do if (not seen[id]) then seen[id] = true; cand[#cand + 1] = id end end
+                for _, id in ipairs(IdsFor(ef.name)) do if (not seen[id]) then seen[id] = true; cand[#cand + 1] = id end end
+                local nameOf = {}
+                for _, b in ipairs(BuffNames()) do nameOf[b[1]] = b[2] end
+                local has = {}
+                for _, id in ipairs(ef.ids or {}) do has[id] = true end
+                for k, id in ipairs(cand) do
+                    local cv = { has[id] == true }
+                    if (imgui.Checkbox((nameOf[id] or ('Effect ' .. id)) .. '##efid' .. i .. '_' .. id, cv)) then
+                        local nids = {}
+                        for _, x in ipairs(cand) do if ((x == id and cv[1]) or (x ~= id and has[x])) then nids[#nids + 1] = x end end
+                        ef.ids, ef.pinned = nids, true
+                        Save()
+                    end
+                    if (k % 4 ~= 0 and k < #cand) then imgui.SameLine() end
+                end
+                C.Tip('Untick an effect so it no longer counts for this reminder.\nTo be reminded about another effect on its own (e.g. Third Eye), add it below as its own entry.')
+            end
             imgui.TextDisabled('How it tells you:')
             if (C.AlertSettings(ef.alert, 'ef' .. i, true)) then Save() end
             imgui.TreePop()
