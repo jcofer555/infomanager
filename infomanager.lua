@@ -2277,10 +2277,10 @@ local function DrawResets(d)
         imgui.SameLine(400)
         -- First click asks what you are: Summoner, Puller or both; that goes at the front of the yell.
         if (imgui.SmallButton('Yell LFP##ecoyell' .. n)) then imgui.OpenPopup('ecoyellpop' .. n) end
-        if (imgui.IsItemHovered()) then imgui.SetTooltip('Yells: <Summoner / Puller / both> {Looking for Party} Eco {' .. EcoNames[n] .. '} {/tell}\nClick to pick which.') end
+        if (imgui.IsItemHovered()) then imgui.SetTooltip('Yells: <{Summoner} / {Fisherman} / both> {Looking for Party} Eco {' .. EcoNames[n] .. '} {/tell}\nClick to pick which.') end
         if (imgui.BeginPopup('ecoyellpop' .. n)) then
             imgui.TextDisabled('Yell that you are a...')
-            for _, role in ipairs({ { 'Summoner', '{Summoner}' }, { 'Puller', 'Puller' }, { 'Summoner and Puller', '{Summoner} / Puller' } }) do
+            for _, role in ipairs({ { 'Summoner', '{Summoner}' }, { 'Puller', '{Fisherman}' }, { 'Summoner and Puller', '{Summoner} {Fisherman}' } }) do
                 if (imgui.Selectable(role[1] .. '##ecorole' .. n .. role[1])) then
                     if (os.clock() - (info.ecoYellAt or -10) >= 3) then
                         info.ecoYellAt = os.clock()
