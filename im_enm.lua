@@ -13,6 +13,11 @@ return function(info, ctx)
 local imgui = require('imgui')
 local C = info.C
 local M = {}
+-- Chat lines on/off (Settings > ENM messages): done = "... recorded as done", florid = Florid Stone reminder.
+local S = C.Load('enm_settings.lua') or {}
+if (S.chatDone == nil) then S.chatDone = true end
+if (S.chatFlorid == nil) then S.chatFlorid = true end
+local function Save() C.Save('enm_settings.lua', S) end
 
 local ENMS = {
     { key = 'testyourmite', label = 'Test Your Mite', ki = 'Astral Covenant', boss = { 'Pasuk' },
@@ -52,7 +57,7 @@ end
 local function Record(e, why)
     if (info.RecordReset ~= nil) then
         pcall(info.RecordReset, e.key, true)
-        ctx.say(e.label .. ' recorded as done (' .. why .. ').')
+        if (S.chatDone) then ctx.say(e.label .. ' recorded as done (' .. why .. ').') end
     end
 end
 
@@ -109,7 +114,7 @@ M.present = function()
     M.checkAt = os.clock() -- check every 5 seconds
     if (FloridReminder()) then
         floridTold = true
-        ctx.say('You have a Florid Stone: trade it to Ghebi Damomohe in Lower Jeuno (I-7) for the Astral Covenant (Test Your Mite).')
+        if (S.chatFlorid) then ctx.say('You have a Florid Stone: trade it to Ghebi Damomohe in Lower Jeuno (I-7) for the Astral Covenant (Test Your Mite).') end
     end
 end
 
@@ -130,6 +135,18 @@ function info.DrawEnmStatus()
         C.Orange('You have a Florid Stone: trade it to Ghebi Damomohe in Lower Jeuno (I-7) for the Astral Covenant.')
     end
 end
+
+local function DrawSettings()
+    imgui.Text('Chat messages')
+    local v = { S.chatDone == true }
+    if (imgui.Checkbox('Say "<ENM> recorded as done" in chat##enmcd', v)) then S.chatDone = v[1]; Save() end
+    C.Tip('When a used-up key item records Test Your Mite, Pulling the Strings or Pulling the Plug on the Resets tab.\nIt is still recorded; this only turns the chat line off.')
+    v = { S.chatFlorid == true }
+    if (imgui.Checkbox('Remind me in chat when I have a Florid Stone##enmcf', v)) then S.chatFlorid = v[1]; Save() end
+    C.Tip('Once each time you zone, while you hold a Florid Stone without the Astral Covenant.\nThe Resets tab still shows the reminder.')
+    C.ResetButton('enm', function() S.chatDone, S.chatFlorid = true, true; Save() end)
+end
+M.settings = { { name = 'ENM messages', draw = DrawSettings } }
 
 return M
 end
