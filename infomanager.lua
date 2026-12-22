@@ -2275,14 +2275,23 @@ local function DrawResets(d)
         -- Yell for a party for this nation: {Summoner} {Looking for Party} Eco <nation> {/tell}
         -- ({...} are sent as auto-translate phrases).
         imgui.SameLine(400)
-        if (imgui.SmallButton('Yell LFP##ecoyell' .. n)) then
-            if (os.clock() - (info.ecoYellAt or -10) >= 3) then
-                info.ecoYellAt = os.clock()
-                local msg = info.autotrans.Convert('{Summoner} {Looking for Party} Eco {' .. EcoNames[n] .. '} {/tell}')
-                AshitaCore:GetChatManager():QueueCommand(1, '/yell ' .. msg)
+        -- First click asks what you are: Summoner, Puller or both; that goes at the front of the yell.
+        if (imgui.SmallButton('Yell LFP##ecoyell' .. n)) then imgui.OpenPopup('ecoyellpop' .. n) end
+        if (imgui.IsItemHovered()) then imgui.SetTooltip('Yells: <Summoner / Puller / both> {Looking for Party} Eco {' .. EcoNames[n] .. '} {/tell}\nClick to pick which.') end
+        if (imgui.BeginPopup('ecoyellpop' .. n)) then
+            imgui.TextDisabled('Yell that you are a...')
+            for _, role in ipairs({ { 'Summoner', '{Summoner}' }, { 'Puller', 'Puller' }, { 'Summoner and Puller', '{Summoner} / Puller' } }) do
+                if (imgui.Selectable(role[1] .. '##ecorole' .. n .. role[1])) then
+                    if (os.clock() - (info.ecoYellAt or -10) >= 3) then
+                        info.ecoYellAt = os.clock()
+                        local msg = info.autotrans.Convert(role[2] .. ' {Looking for Party} Eco {' .. EcoNames[n] .. '} {/tell}')
+                        AshitaCore:GetChatManager():QueueCommand(1, '/yell ' .. msg)
+                    end
+                end
+                if (imgui.IsItemHovered()) then imgui.SetTooltip('Yells: ' .. role[2] .. ' {Looking for Party} Eco {' .. EcoNames[n] .. '} {/tell}') end
             end
+            imgui.EndPopup()
         end
-        if (imgui.IsItemHovered()) then imgui.SetTooltip('Yells: {Summoner} {Looking for Party} Eco {' .. EcoNames[n] .. '} {/tell}') end
     end
     end
     fns.enm = function() if (info.DrawEnmStatus ~= nil) then info.DrawEnmStatus() end end
