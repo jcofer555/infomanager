@@ -239,9 +239,62 @@ local function EcoItem(msg)
     if (info.RecordReset ~= nil) then pcall(info.RecordReset, 'eco', true, nation) end
 end
 
+-- ----- level up: "Ding!" button (user's ask) -----
+-- When you attain a new level, a button shows for 10 seconds. Clicking it says
+-- "Ding! <JOB> <level>" in linkshell and linkshell 2. Nothing is sent unless you click.
+local ding = nil -- { text, at }
+local dingPlaced = false
+local function DingCheck(msg)
+    if (S.dingOff) then return end
+    local me = C.PlayerName()
+    if (me == nil or me == '') then return end
+    local plain = msg:gsub('[\30\31].', '')
+    local lv = plain:match('%f[%w]' .. me:gsub('%p', '%%%0') .. ' attains level (%d+)')
+    if (lv == nil) then return end
+    local job = C.Jobs()
+    local abbr = C.JOB[job] or ''
+    ding = { text = 'Ding! ' .. (abbr ~= '' and (abbr .. ' ') or '') .. lv, at = os.clock() }
+end
+local function DrawDing()
+    if (ding == nil) then return end
+    local left = 10 - (os.clock() - ding.at)
+    if (left <= 0 or not C.InGame()) then ding = nil; return end
+    local flags = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_AlwaysAutoResize, ImGuiWindowFlags_NoCollapse,
+        ImGuiWindowFlags_NoFocusOnAppearing)
+    local pos = S.dingPos or { 400, 260 }
+    imgui.SetNextWindowPos({ pos[1], pos[2] }, dingPlaced and (ImGuiCond_FirstUseEver or 4) or (ImGuiCond_Always or 1))
+    dingPlaced = true
+    if (C.Begin('Ding##imding', { true }, flags)) then
+        if (imgui.Button(ding.text .. '##dingbtn')) then
+            if (ding.test) then ctx.say('(Preview: this would say "' .. ding.text .. '" in linkshell and linkshell 2.)')
+            else C.Queue('/l ' .. ding.text); C.Queue('/l2 ' .. ding.text) end
+            ding = nil
+        elseif (imgui.IsItemHovered()) then
+            imgui.SetTooltip('Says "' .. ding.text .. '" in linkshell and linkshell 2.')
+        end
+        imgui.SameLine()
+        imgui.TextDisabled(string.format('%ds', math.ceil(left)))
+        imgui.SameLine()
+        if (imgui.SmallButton('x##dingx')) then ding = nil end
+        -- Remember where it was dragged to.
+        if (imgui.IsWindowHovered() and imgui.IsMouseReleased ~= nil and imgui.IsMouseReleased(0)) then
+            local okP, wx, wy = pcall(imgui.GetWindowPos)
+            if (okP) then
+                if (type(wx) == 'table') then wx, wy = wx.x or wx[1], wx.y or wx[2] end
+                if (wx ~= nil and (S.dingPos == nil or S.dingPos[1] ~= math.floor(wx) or S.dingPos[2] ~= math.floor(wy))) then
+                    S.dingPos = { math.floor(wx), math.floor(wy) }; Save()
+                end
+            end
+        end
+    end
+    C.End()
+end
+info.dingTest = function() ding = { text = 'Ding! WAR 75', at = os.clock(), test = true } end
+
 function M.text_in(e)
-    if (not info.settings.Tab('Resets')) then return end -- Eco Warrior is on the Resets tab
     local msg = e.message_modified or e.message
+    if (type(msg) == 'string' and msg:find('attains level', 1, true)) then pcall(DingCheck, msg) end
+    if (not info.settings.Tab('Resets')) then return end -- Eco Warrior is on the Resets tab
     if (type(msg) == 'string' and msg:lower():find('indigested', 1, true)) then pcall(EcoItem, msg); return end
     if (type(msg) ~= 'string' or not msg:find('Eeko%-Weeko')) then return end
     local low = msg:gsub('[\30\31].', ''):lower()
@@ -538,7 +591,15 @@ local function DrawEffects()
     end
 end
 
-local function DrawFood() DrawEffects() end
+local function DrawFood()
+    DrawEffects()
+    imgui.Separator()
+    local dv = { not S.dingOff }
+    if (imgui.Checkbox('When I level up, show a "Ding!" button for 10 seconds##dingon', dv)) then S.dingOff = (not dv[1]) or nil; Save() end
+    C.Tip('Clicking it says "Ding! <job> <level>" (e.g. Ding! BST 62) in linkshell and linkshell 2.\nNothing is said unless you click it. Drag the button to move it.')
+    imgui.SameLine()
+    if (imgui.SmallButton('Test##dingtest')) then info.dingTest() end
+end
 
 -- ----- outpost warp helper -----
 -- Talking to an outpost teleporter (Jeanvirgaud in Northern San d'Oria, Conrad in Metalworks,
@@ -875,6 +936,7 @@ function M.present()
     pcall(FoodTick)
     pcall(EffectsTick)
     pcall(DrawEffectPending)
+    pcall(DrawDing)
     pcall(OutpostTick)
     pcall(DrawOutpost)
     local io = imgui.GetIO()
