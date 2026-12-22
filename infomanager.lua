@@ -3124,6 +3124,8 @@ info.guides = (function()
     local function Load()
         if (G.data ~= nil) then return G.data end
         local paths = {}
+        local fz = info.C and info.C.Frozen and info.C.Frozen('log_guides.lua') -- "Keep my wiki data as it is"
+        if (fz) then paths[#paths + 1] = fz end
         if (addon ~= nil and type(addon.path) == 'string') then paths[#paths + 1] = addon.path .. 'log_guides.lua' end
         paths[#paths + 1] = AshitaCore:GetInstallPath() .. 'addons\\infomanager\\log_guides.lua'
         for _, path in ipairs(paths) do
@@ -5613,7 +5615,7 @@ local function Draw()
     info.selectSettings = nil
     -- Pages shown as tabs inside General (in this order); every other page has its own tab.
     local GENERAL = { 'Reminders', 'Gil', 'ENM messages', 'Aggro warning', 'Window & checks',
-        'Helpers', 'Window layers', 'Outpost warps' }
+        'Helpers', 'Window layers', 'Outpost warps', 'Wiki data' }
     local pages, inGeneral = { ['Window & checks'] = DrawGeneral, ['Aggro warning'] = function() info.aggro.DrawSettings() end }, {}
     for _, n in ipairs(GENERAL) do inGeneral[n] = true end
     inGeneral['Effects Reminders'] = true
@@ -5898,6 +5900,8 @@ local function Load()
     A.data = {}
     A.zones = nil
     local paths = {}
+    local fz = info.C and info.C.Frozen and info.C.Frozen('aggro_mobs.lua') -- "Keep my wiki data as it is"
+    if (fz) then paths[#paths + 1] = fz end
     if (addon ~= nil and type(addon.path) == 'string') then paths[#paths + 1] = addon.path .. 'aggro_mobs.lua' end
     paths[#paths + 1] = AshitaCore:GetInstallPath() .. 'addons\\infomanager\\aggro_mobs.lua'
     for _, p in ipairs(paths) do

@@ -1,5 +1,7 @@
-# Rebuilds guides_data.lua from the HorizonXI wiki every Monday (and on demand), and commits it
-# when something changed. The addon's "Get the newest guides" button downloads it from main.
+# Rebuilds the wiki-based data files from the HorizonXI wiki every Monday (and on demand), and
+# commits the ones that changed. The addon's "Get the newest wiki data" button (Guides tab)
+# downloads them from main; Settings > General > Wiki data can turn updates off.
+# Each builder refuses to write a file that came out much smaller than before (wiki outage).
 name: Update wiki data
 on:
   schedule:
@@ -8,17 +10,32 @@ on:
 permissions:
   contents: write
 jobs:
-  guides:
+  wiki:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build guides_data.lua
+      - name: Guides (guides_data.lua)
+        continue-on-error: true
         run: php tools/update_guides.php > guides_data.lua.new && mv guides_data.lua.new guides_data.lua
+      - name: Quests and missions (log_guides.lua)
+        continue-on-error: true
+        run: php tools/update_log.php log_guides.lua
+      - name: Battles (battles_data.lua)
+        continue-on-error: true
+        run: php tools/update_battles.php battles_data.lua
+      - name: Weapon skills (sc_data.lua)
+        continue-on-error: true
+        run: php tools/update_sc.php sc_data.lua
+      - name: Aggressive monsters (aggro_mobs.lua)
+        continue-on-error: true
+        run: php tools/update_aggro.php aggro_mobs.lua
       - name: Commit if changed
         run: |
-          if git diff --quiet -- guides_data.lua; then echo "No changes"; exit 0; fi
+          rm -f guides_data.lua.new
+          FILES="guides_data.lua log_guides.lua battles_data.lua sc_data.lua aggro_mobs.lua"
+          if git diff --quiet -- $FILES; then echo "No changes"; exit 0; fi
           git config user.name "infomanager-data-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add guides_data.lua
-          git commit -m "Update guides from the HorizonXI wiki"
+          git add $FILES
+          git commit -m "Update wiki data from the HorizonXI wiki"
           git push

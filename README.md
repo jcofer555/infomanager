@@ -186,7 +186,7 @@ Make lists of things to do. Lines that name an item show how many you have (and 
 
 ## Guides updates
 
-The Guides tab's **Get the newest guides** button downloads the latest `guides_data.lua` from this repository. That file is rebuilt every Monday from the HorizonXI wiki (Category:Guides plus every `.../Guide` page, events like Starlight Celebration included) by `tools/update_guides.php` in a GitHub Action.
+**Wiki data updates:** guides (`guides_data.lua`), quest and mission walkthroughs (`log_guides.lua`), battles (`battles_data.lua`), weapon skills (`sc_data.lua`) and aggressive monsters for the aggro tint (`aggro_mobs.lua`) are rebuilt from the HorizonXI wiki every Monday by a GitHub job (`tools/update_*.php`). The Guides tab's **Get the newest wiki data** button downloads them; guides refresh at once, the rest after `/addon reload infomanager`. To stop updates, untick **Update wiki data** in Settings > General > Wiki data: the addon then keeps using copies of the files you have now (in `config\addons\infomanager\data_frozen`), even when the addon itself is updated. Abilities and spells (`skills_data.lua`), EXP camps, quest names, weather, storage slips and auto-translate phrases are not rebuilt automatically.
 
 ## Color themes
 

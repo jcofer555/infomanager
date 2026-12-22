@@ -1,7 +1,7 @@
 # InfoManager: downloads the newest wiki-based data files (built weekly on GitHub by
-# tools/update_guides.php) into the addon folder. Started hidden by the Guides tab's
-# "Get the newest guides" button. Writes tools\update_data.result ("ok ..." or "error ...").
-param([int]$GamePid = 0, [string]$Files = 'guides_data.lua')
+# tools/update_*.php) into the addon folder. Started hidden by the Guides tab's
+# "Get the newest wiki data" button. Writes tools\update_data.result ("ok ..." or "error ...").
+param([int]$GamePid = 0, [string]$Files = 'guides_data.lua,log_guides.lua,battles_data.lua,sc_data.lua,aggro_mobs.lua')
 $ErrorActionPreference = 'Stop'
 $addon = Split-Path -Parent $PSScriptRoot
 $result = Join-Path $PSScriptRoot 'update_data.result'

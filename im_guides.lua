@@ -101,7 +101,7 @@ local function CheckUpdate()
     f:close()
     os.remove(p)
     upd.busy = false
-    if (r:match('^ok')) then G.data = nil; G.group, G.page = 1, 1; upd.msg = 'Guides updated.'
+    if (r:match('^ok')) then G.data = nil; G.group, G.page = 1, 1; upd.msg = 'Updated. Guides are ready; /addon reload infomanager loads the new quest, battle, weapon skill and monster data.'
     else upd.msg = 'Could not update: ' .. r:gsub('^error%s*', '') end
 end
 local function StartUpdate()
@@ -114,8 +114,12 @@ end
 local function Draw()
     pcall(CheckUpdate)
     if (G.data == nil) then G.data = C.LoadData('guides_data.lua') or {} end
-    if (imgui.SmallButton(upd.busy and 'Downloading...##gdupd' or 'Get the newest guides##gdupd') and not upd.busy) then StartUpdate() end
-    C.Tip('Downloads the newest guides. They are rebuilt from the HorizonXI wiki every week.')
+    if (C.WikiFrozen()) then
+        imgui.TextDisabled('Wiki data updates are off (Settings > General > Wiki data).')
+    else
+        if (imgui.SmallButton(upd.busy and 'Downloading...##gdupd' or 'Get the newest wiki data##gdupd') and not upd.busy) then StartUpdate() end
+        C.Tip('Downloads the newest guides, quest and mission walkthroughs, battles, weapon skills and aggressive monsters.\nThey are rebuilt from the HorizonXI wiki every week.')
+    end
     if (upd.msg) then imgui.SameLine(); imgui.TextDisabled(upd.msg) end
     if (#G.data == 0) then imgui.Text('guides_data.lua was not found (it should be next to infomanager.lua).'); return end
     local grp = G.data[G.group] or G.data[1]
@@ -169,5 +173,30 @@ local function Draw()
 end
 
 M.tabs = { { name = 'Guides', draw = Draw } }
+-- Settings > General > Wiki data: turn the wiki data updates off (keeps the files you have now).
+local function DrawWikiSettings()
+    local v = { not C.WikiFrozen() }
+    if (imgui.Checkbox('Update wiki data##wkupd', v)) then
+        info.windowSettings = info.windowSettings or {}
+        if (v[1]) then
+            info.windowSettings.wikiFrozen = nil
+            C.UnfreezeWiki()
+            upd.msg = nil
+            G.wikiMsg = 'Updates are on. /addon reload infomanager loads the data in the addon folder.'
+        else
+            local n = C.FreezeWiki()
+            info.windowSettings.wikiFrozen = true
+            G.wikiMsg = 'Kept your ' .. n .. ' wiki data files as they are now.'
+        end
+        info.SaveWindowSettings()
+    end
+    imgui.TextDisabled('Guides, quest and mission walkthroughs, battles, weapon skills and aggressive monsters are')
+    imgui.TextDisabled('rebuilt from the HorizonXI wiki every week; the Guides tab button downloads them.')
+    imgui.TextDisabled('Off: the button is hidden, and the addon keeps using copies of the files you have now')
+    imgui.TextDisabled('(saved in config\\addons\\infomanager\\data_frozen), even when the addon itself is updated.')
+    if (G.wikiMsg) then imgui.Text(G.wikiMsg) end
+end
+M.settings = { { name = 'Wiki data', draw = DrawWikiSettings } }
+
 return M
 end

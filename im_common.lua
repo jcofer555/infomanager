@@ -291,8 +291,43 @@ function C.Save(name, t)
     return true
 end
 -- Data file shipped next to infomanager.lua.
+-- Wiki data files (rebuilt weekly from the HorizonXI wiki). With "Keep my wiki data as it is"
+-- (Settings > General > Wiki data) they load from frozen copies in the config folder, so neither
+-- the download button nor an addon update changes what you see.
+C.WIKI_FILES = { 'guides_data.lua', 'log_guides.lua', 'battles_data.lua', 'sc_data.lua', 'aggro_mobs.lua' }
+function C.AddonDir()
+    if (addon ~= nil and type(addon.path) == 'string' and ashita.fs.exists(addon.path .. 'infomanager.lua')) then return addon.path end
+    return AshitaCore:GetInstallPath() .. 'addons\\infomanager\\'
+end
+function C.WikiFrozen() return (info.windowSettings or {}).wikiFrozen == true end
+function C.Frozen(name)
+    if (not C.WikiFrozen()) then return nil end
+    local p = C.Path('data_frozen\\' .. name)
+    return ashita.fs.exists(p) and p or nil
+end
+-- Copies the current wiki data files into config\addons\infomanager\data_frozen (true, count).
+function C.FreezeWiki()
+    pcall(ashita.fs.create_dir, ctx.dir)
+    pcall(ashita.fs.create_dir, C.Path('data_frozen'))
+    local n = 0
+    for _, f in ipairs(C.WIKI_FILES) do
+        local src = io.open(C.AddonDir() .. f, 'rb')
+        if (src ~= nil) then
+            local data = src:read('*a'); src:close()
+            local dst = io.open(C.Path('data_frozen\\' .. f), 'wb')
+            if (dst ~= nil) then dst:write(data); dst:close(); n = n + 1 end
+        end
+    end
+    return n
+end
+function C.UnfreezeWiki()
+    for _, f in ipairs(C.WIKI_FILES) do os.remove(C.Path('data_frozen\\' .. f)) end
+end
+
 function C.LoadData(name)
     local paths = {}
+    local fz = C.Frozen(name)
+    if (fz ~= nil) then paths[#paths + 1] = fz end
     if (addon ~= nil and type(addon.path) == 'string') then paths[#paths + 1] = addon.path .. name end
     paths[#paths + 1] = AshitaCore:GetInstallPath() .. 'addons\\infomanager\\' .. name
     for _, p in ipairs(paths) do

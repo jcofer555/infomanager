@@ -1,4 +1,5 @@
 -- Weapon skills and their skillchain properties, from the HorizonXI wiki (horizonffxi.wiki, CC BY-SA 4.0).
+-- Built by tools/update_sc.php.
 return {
 { n = "Arching Arrow", t = "Archery", p = { "Fusion" }, l = "225", j = { "Ranger" } },
 { n = "Blast Arrow", t = "Archery", p = { "Induration", "Transfixion" }, l = "200", j = { "Ranger" } },
@@ -40,12 +41,12 @@ return {
 { n = "Viper Bite", t = "Dagger", p = { "Scission" }, l = "100", j = {  } },
 { n = "Wasp Sting", t = "Dagger", p = { "Scission" }, l = "5", j = {  } },
 { n = "Armor Break", t = "Great Axe", p = { "Impaction" }, l = "100", j = {  } },
-{ n = "Full Break", t = "Great Axe", p = { "Distortion" }, l = "225", j = {  } },
+{ n = "Full Break", t = "Great Axe", p = { "Distortion" }, l = "225", j = { "Warrior" } },
 { n = "Iron Tempest", t = "Great Axe", p = { "Scission" }, l = "40", j = {  } },
 { n = "Keen Edge", t = "Great Axe", p = { "Compression" }, l = "150", j = {  } },
 { n = "King's Justice", t = "Great Axe", p = { "Fragmentation", "Scission" }, l = "", j = {  }, q = "Unlocking a Myth (Warrior)" },
 { n = "Metatron Torment", t = "Great Axe", p = { "Light", "Fusion" }, l = "", j = {  } },
-{ n = "Raging Rush", t = "Great Axe", p = { "Induration", "Reverberation" }, l = "200", j = {  } },
+{ n = "Raging Rush", t = "Great Axe", p = { "Induration", "Reverberation" }, l = "200", j = { "Warrior" } },
 { n = "Shield Break", t = "Great Axe", p = { "Impaction" }, l = "5", j = {  } },
 { n = "Steel Cyclone", t = "Great Axe", p = { "Distortion", "Detonation" }, l = "240", j = {  }, q = "The Weight of Your Limits" },
 { n = "Sturmwind", t = "Great Axe", p = { "Reverberation", "Scission" }, l = "70", j = {  } },
