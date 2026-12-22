@@ -45,7 +45,11 @@ end
 
 -- The line as you read it: auto-translate phrases in { }, no color codes, no [hh:mm:ss] stamp.
 function LineText(s)
-    s = (s or ''):gsub('\239\39', '{'):gsub('\239\40', '}')
+    s = s or ''
+    -- Auto-translate phrases come as codes: turn them into their words first (Ashita's own parser).
+    local ok, at = pcall(function() return AshitaCore:GetChatManager():ParseAutoTranslate(s, true) end)
+    if (ok and type(at) == 'string' and at ~= '') then s = at end
+    s = s:gsub('\239\39', '{'):gsub('\239\40', '}')
     s = C.CleanText(s)
     s = s:gsub('^%s*%[%d+:%d+:?%d*%]%s*', ''):gsub('[\r\n]+', ' '):gsub('%s+$', '')
     -- The game marks player names (and some symbols) with bytes that aren't text: they showed as
