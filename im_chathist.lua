@@ -158,7 +158,7 @@ function M.Draw()
 
     imgui.TextDisabled('Copy puts the words on the clipboard (Shift+click: the whole line with the name) to paste in the game\'s chat box with Ctrl+V.')
     if (H.copied ~= nil and os.clock() - H.copied < 2) then imgui.SameLine(); C.Green('Copied.') end
-    local cols = { '', 'Date', 'Time', 'Character', 'Channel', 'Line' }
+    local cols = { '', 'Date and time', 'Channel', 'Line' }
     local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable)
     if (imgui.BeginTable('##chathist', #cols, flags, { 0, -4 })) then
         imgui.TableSetupScrollFreeze(0, 1)
@@ -169,8 +169,6 @@ function M.Draw()
         info.SortRows(shown, st, {
             function(x) return 0 end,
             function(x) return x.r.t or 0 end,
-            function(x) return tonumber(os.date('%H%M%S', x.r.t or 0)) end,
-            function(x) return x.char end,
             function(x) return x.r.c end,
             function(x) return x.r.m end,
         })
@@ -185,11 +183,9 @@ function M.Draw()
                 pcall(imgui.SetClipboardText, whole and (r.m or '') or MessageOnly(r.m or ''))
                 H.copied = os.clock()
             end
-            imgui.TableSetColumnIndex(1); imgui.Text(os.date('%Y-%m-%d', r.t or 0))
-            imgui.TableSetColumnIndex(2); imgui.Text(os.date('%H:%M:%S', r.t or 0))
-            imgui.TableSetColumnIndex(3); imgui.Text(x.char)
-            imgui.TableSetColumnIndex(4); imgui.TextColored(COLORS[r.c] or { 1, 1, 1, 1 }, r.c or '?')
-            imgui.TableSetColumnIndex(5); imgui.TextWrapped(r.m or '')
+            imgui.TableSetColumnIndex(1); imgui.Text(os.date('%Y-%m-%d %H:%M:%S', r.t or 0))
+            imgui.TableSetColumnIndex(2); imgui.TextColored(COLORS[r.c] or { 1, 1, 1, 1 }, r.c or '?')
+            imgui.TableSetColumnIndex(3); imgui.TextWrapped(r.m or '')
         end
         imgui.EndTable()
     end
