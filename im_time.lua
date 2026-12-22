@@ -325,7 +325,9 @@ local function DrawClock()
         ImGuiWindowFlags_NoNav or 0)
     flags = bit.bor(flags, C.Layer('clock')) -- behind other windows by default (Settings > Window layers)
     if (c.lock) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove or 4, ImGuiWindowFlags_NoInputs or 0) end
+    pcall(info.snap.Before, 'infomanager:clock')
     if (imgui.Begin('Vana Clock##imclock', { true }, flags)) then
+        pcall(info.snap.After, 'infomanager:clock')
         pcall(imgui.SetWindowFontScale, c.scale or 1.0)
         imgui.PushStyleColor(ImGuiCol_Text, c.text)
         local v = C.Vana()

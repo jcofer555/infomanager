@@ -305,8 +305,12 @@ local themeStack = {}
 function C.Begin(name, open, flags)
     themeStack[#themeStack + 1] = info.theme.Push()
     pcall(info.KeepOnTop)
+    -- (Not the centered Log out? / Shut down? box: it stays where it is put.)
+    local snapKey = (not tostring(name):find('##imquit', 1, true)) and ('infomanager:' .. tostring(name)) or nil
+    if (snapKey) then pcall(info.snap.Before, snapKey) end
     local r
     if (flags ~= nil) then r = imgui.Begin(name, open, flags) else r = imgui.Begin(name, open) end
+    if (r and snapKey) then pcall(info.snap.After, snapKey) end
     pcall(info.NoteFocus)
     return r
 end
