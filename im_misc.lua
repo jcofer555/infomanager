@@ -352,9 +352,11 @@ local function MergeVariants()
 end
 local efState = {}
 local efPending = {} -- effects that just wore off with "offer a party message" on: { name, at }
+local efPlaced, efDrag = false, false
 local function SendEffectParty()
     local p = table.remove(efPending, 1)
     if (p == nil) then return false end
+    if (p.test) then return true end
     C.Queue('/p ' .. p.name .. ' wore off.')
     return true
 end
@@ -365,13 +367,27 @@ local function DrawEffectPending()
     if (#efPending == 0 or not C.InGame()) then return end
     local flags = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_AlwaysAutoResize, ImGuiWindowFlags_NoCollapse,
         ImGuiWindowFlags_NoFocusOnAppearing)
-    imgui.SetNextWindowPos({ 400, 200 }, ImGuiCond_FirstUseEver or 4)
+    -- Where it was last dragged to (S.efPos), else near the top left.
+    local pos = S.efPos or { 400, 200 }
+    imgui.SetNextWindowPos({ pos[1], pos[2] }, efPlaced and (ImGuiCond_FirstUseEver or 4) or (ImGuiCond_Always or 1))
+    efPlaced = true
     if (C.Begin('Effect wore off##imefpend', { true }, flags)) then
+        if (imgui.IsMouseDown(0) and imgui.IsWindowHovered()) then efDrag = true end
+        if (efDrag and not imgui.IsMouseDown(0)) then
+            efDrag = false
+            local okP, wx, wy = pcall(imgui.GetWindowPos)
+            if (okP) then
+                if (type(wx) == 'table') then wx, wy = wx.x or wx[1], wx.y or wx[2] end
+                if (wx ~= nil) then S.efPos = { math.floor(wx), math.floor(wy) }; Save() end
+            end
+        end
         local drop = nil
         for i, p in ipairs(efPending) do
             imgui.Text(p.name .. ' wore off.')
             imgui.SameLine()
-            if (imgui.SmallButton('Tell party##efp' .. i)) then C.Queue('/p ' .. p.name .. ' wore off.'); drop = i end
+            if (p.test) then
+                if (imgui.SmallButton('Tell party##efp' .. i)) then ctx.say('(Preview: this would say "' .. p.name .. ' wore off." in party chat.)'); drop = i end
+            elseif (imgui.SmallButton('Tell party##efp' .. i)) then C.Queue('/p ' .. p.name .. ' wore off.'); drop = i end
             imgui.SameLine()
             if (imgui.SmallButton('x##efx' .. i)) then drop = i end
         end
@@ -440,6 +456,13 @@ end
 local EF = { add = { '' } }
 local function DrawEffects()
     imgui.TextWrapped('Reminds you when an effect isn\'t on: food, or anything an ability or spell puts on you (Protect, Haste, Berserk, Reraise...). Add one by name below.')
+    if (imgui.SmallButton('Show the Tell party popup now##efprev')) then
+        efPending[#efPending + 1] = { name = 'Protect', at = os.clock(), test = true }
+        efPlaced = false
+    end
+    C.Tip('A preview of the popup that appears when an effect with "offer a Tell party button" wears off.\nDrag it where you want it; it opens there from then on. The preview\'s Tell party sends nothing.')
+    imgui.SameLine()
+    if (imgui.SmallButton('Put the popup back##efpos')) then S.efPos = nil; efPlaced = false; Save() end
     local del = nil
     for i, ef in ipairs(S.effects) do
         local v = { ef.on ~= false }
