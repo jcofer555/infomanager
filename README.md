@@ -196,7 +196,7 @@ Turn it on with the **Aggro warning tint** checkbox above the tabs (it's off by 
 
 It only counts monsters that would aggro you: ones the wiki marks aggressive (A) that aren't Too Weak for your level (everything counts while you're resting) and aren't already claimed. Sneak cancels the blue tint and Invisible the red one, except for true-hearing / true-sight monsters. The monster data (`aggro_mobs.lua`) is built from the HorizonXI wiki bestiary and only lists monsters marked aggressive there (a spot check of 49 zone entries against the wiki all matched). It doesn't check which way a monster is facing or whether a wall is in the way, so treat it as a heads-up.
 
-It turns off while you're on a chocobo and comes back when the chocobo has 1 minute left, and it ignores monsters more than 8 yalms above or below you (other floors) and other players. The **...** button next to the checkbox changes both.
+It turns off while you're on a chocobo and comes back when the chocobo has 1 minute left, and it ignores monsters more than 8 yalms above or below you (other floors) and other players, and monsters that are asleep (Sleep, Lullaby and the like, until they take damage or wake up). The **...** button next to the checkbox changes both.
 
 **Always on top** sits right under it on every tab (same setting as Settings > Always on top).
 

@@ -537,6 +537,7 @@ function M.packet_out(e)
     if (k ~= nil) then OpenFor(k, idx) else OpenFor(TargetKind(), nil) end
 end
 function M.packet_in(e)
+    if (info.SleepPacket ~= nil) then pcall(info.SleepPacket, e) end
     if (not S.outpost) then return end
     local data = e.data_modified or e.data
     if (e.id == 0x034 or e.id == 0x032) then
@@ -565,6 +566,45 @@ local function OutpostTick()
         if (okD and type(d2) == 'number' and d2 > 100) then op.open = false end -- squared yalms: 10 yalms
     end
 end
+
+-- ----- asleep monsters (for the aggro tint) -----
+-- A monster put to sleep (Sleep, Sleep II, Sleepga, Lullaby, Repose...: status 2 or 19) shows up in
+-- the action packet as "<target> is asleep" / "receives the effect of". It wakes when it takes
+-- damage, when "<target> is no longer asleep" comes, or at the longest sleep time (90 s) at most.
+local asleep = {}
+local SLEEP_MSG = { [236] = true, [237] = true, [268] = true, [271] = true }
+local DMG_MSG = { [1] = true, [2] = true, [67] = true, [77] = true, [110] = true, [157] = true, [185] = true,
+    [196] = true, [197] = true, [252] = true, [264] = true, [265] = true, [274] = true, [317] = true, [352] = true,
+    [353] = true, [576] = true, [577] = true }
+function info.MobAsleep(id)
+    local t = id and asleep[id]
+    if (t == nil) then return false end
+    if (os.clock() > t) then asleep[id] = nil; return false end
+    return true
+end
+local function SleepPacket(e)
+    local data = e.data_modified or e.data
+    if (e.id == 0x028) then
+        local a = C.ParseAction(data)
+        for _, t in ipairs(a.targets) do
+            for _, r in ipairs(t.acts) do
+                if (SLEEP_MSG[r.msg] and (r.value == 2 or r.value == 19)) then asleep[t.id] = os.clock() + 90
+                elseif (DMG_MSG[r.msg] and (r.value or 0) > 0) then asleep[t.id] = nil end
+                if (r.addMsg ~= nil and DMG_MSG[r.addMsg] and (r.addValue or 0) > 0) then asleep[t.id] = nil end
+            end
+        end
+    elseif (e.id == 0x029) then
+        local msg = C.U16(data, 0x18)
+        local p1 = C.U32(data, 0x0C)
+        if ((msg == 204 or msg == 206) and (p1 == 2 or p1 == 19)) then
+            asleep[C.U32(data, 0x04)] = nil
+            asleep[C.U32(data, 0x08)] = nil
+        end
+    elseif (e.id == 0x00A) then
+        asleep = {}
+    end
+end
+info.SleepPacket = SleepPacket
 
 -- ----- every frame -----
 local cursorSet = false

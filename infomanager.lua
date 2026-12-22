@@ -5854,6 +5854,8 @@ local function Scan()
             if (dist <= SIGHT_RANGE and (maxDz <= 0 or dz <= maxDz)) then
                 local r = Row(ent:GetName(i) or '', A.zoneName)
                 -- Only monsters the wiki marks aggressive ("a") count.
+                -- Asleep (Sleep, Lullaby...: seen in action packets, im_misc) doesn't count either.
+                if (r ~= nil and info.MobAsleep ~= nil and info.MobAsleep(ent:GetServerId(i))) then r = nil end
                 if (r ~= nil and r[3] >= minLvl and r[4]:find('a', 1, true)) then
                     local f = r[4]
                     if (dist <= SOUND_RANGE and f:find('h', 1, true) and (not sneak or f:find('u', 1, true))) then A.sound = true end
