@@ -1,6 +1,6 @@
 -- InfoManager: extras for the Items window panel (the on-screen Gil / items panel).
 --  * Bag fullness column to the right of the panel, with the bags to show and XIUI-style
---    color steps set in Settings > Bags & reminders.
+--    color steps set in Settings > Bags.
 --  * Gil session tracking (gain since the session started and gil per hour), like XIUI's gil tracker.
 --  * Item reminders: a small toggle next to each item row; while it is on and you have none of
 --    that item outside town, a popup says so. Warp is special: Instant Warp, a Warp Cudgel, or
@@ -291,7 +291,7 @@ end
 
 -- ----- Bags window (its own window; Show / Hide is on the bar in infomanager.lua) -----
 local bagsFirst = true
--- Bags in the order you set (Settings > Bags & reminders). S.bags.order = list of bag ids;
+-- Bags in the order you set (Settings > Bags). S.bags.order = list of bag ids;
 -- bags missing from it keep their normal order after the ones you placed.
 local function BagOrder()
     local list, seen = {}, {}
@@ -406,13 +406,40 @@ Def(S.gilGoal, 'chat', true)
 Def(S.gilGoal, 'text', 'Gil goal reached: {gil} gil!')
 Def(S.gilGoal, 'told', {})     -- [character] = true once told (until gil drops below again)
 S.gilGoal.alert = C.AlertDefaults(S.gilGoal.alert)
+-- Gil falls below an amount (Settings > General > Gil).
+S.gilLow = S.gilLow or {}
+Def(S.gilLow, 'on', false)
+Def(S.gilLow, 'amount', 100000)
+Def(S.gilLow, 'chat', true)
+Def(S.gilLow, 'text', 'Gil is below {amount}: {gil} gil.')
+Def(S.gilLow, 'told', {})      -- [character] = true once told (until gil goes back up to the amount)
+S.gilLow.alert = C.AlertDefaults(S.gilLow.alert)
 local goalAt = -10
+local function GilLowCheck(name, gil)
+    local g = S.gilLow
+    local amount = tonumber(g.amount) or 0
+    if (not g.on or amount <= 0) then return end
+    if (gil < amount) then
+        if (not g.told[name]) then
+            g.told[name] = true; Save()
+            if (g.chat) then
+                local fmt = (info.ctx and info.ctx.fmt) or tostring
+                ctx.say((g.text or ''):gsub('{gil}', fmt(gil)):gsub('{amount}', fmt(amount)))
+            end
+            pcall(C.Alert, g.alert)
+        end
+    elseif (g.told[name]) then
+        g.told[name] = nil; Save()
+    end
+end
 local function GilGoalTick()
-    if (not S.gilGoal.on or os.clock() - goalAt < 1 or not C.InGame()) then return end
+    if ((not S.gilGoal.on and not S.gilLow.on) or os.clock() - goalAt < 1 or not C.InGame()) then return end
     goalAt = os.clock()
     local name = C.Mem():GetParty():GetMemberName(0)
     local gil = C.Gil()
     if (name == nil or name == '' or gil == nil) then return end
+    GilLowCheck(name, gil)
+    if (not S.gilGoal.on) then return end
     local amount = tonumber(S.gilGoal.amount) or 0
     if (amount <= 0) then return end
     if (gil >= amount) then
@@ -430,8 +457,9 @@ local function GilGoalTick()
 end
 local function DrawGilGoal()
     local v = { S.gilGoal.on == true }
-    if (imgui.Checkbox('Tell me when my gil reaches an amount##gg', v)) then S.gilGoal.on = v[1]; Save() end
+    if (imgui.Checkbox('Tell me when my gil goes above an amount##gg', v)) then S.gilGoal.on = v[1]; Save() end
     if (not S.gilGoal.on) then return end
+    imgui.Indent(16)
     local a = { tonumber(S.gilGoal.amount) or 0 }
     imgui.SetNextItemWidth(160)
     if (imgui.InputInt('Amount##ggamt', a, 10000, 100000)) then S.gilGoal.amount = math.max(0, a[1]); S.gilGoal.told = {}; Save() end
@@ -446,6 +474,29 @@ local function DrawGilGoal()
     end
     imgui.TextDisabled('It tells you once each time you go from below the amount to at or above it.')
     if (C.AlertSettings(S.gilGoal.alert, 'gilgoal')) then Save() end
+    imgui.Unindent(16)
+end
+local function DrawGilLow()
+    local g = S.gilLow
+    local v = { g.on == true }
+    if (imgui.Checkbox('Tell me when my gil falls below an amount##gl', v)) then g.on = v[1]; Save() end
+    if (not g.on) then return end
+    imgui.Indent(16)
+    local a = { tonumber(g.amount) or 0 }
+    imgui.SetNextItemWidth(160)
+    if (imgui.InputInt('Amount##glamt', a, 10000, 100000)) then g.amount = math.max(0, a[1]); g.told = {}; Save() end
+    local c = { g.chat == true }
+    if (imgui.Checkbox('Chat message##glchat', c)) then g.chat = c[1]; Save() end
+    if (g.chat) then
+        imgui.SameLine()
+        local t = { g.text or '' }
+        imgui.SetNextItemWidth(260)
+        if (imgui.InputText('##gltext', t, 120)) then g.text = t[1]; Save() end
+        C.Tip('{gil} becomes your gil amount, {amount} the amount you set.')
+    end
+    imgui.TextDisabled('It tells you once each time you go from at or above the amount to below it.')
+    if (C.AlertSettings(g.alert, 'gillow')) then Save() end
+    imgui.Unindent(16)
 end
 
 function M.present()
@@ -523,16 +574,18 @@ local function DrawSettings()
     if (imgui.ColorEdit4('Warning##bc1', S.bags.c1, flags)) then Save() end
     imgui.SameLine()
     if (imgui.ColorEdit4('Danger / full##bc2', S.bags.c2, flags)) then Save() end
-    imgui.Separator()
+end
 
+local function DrawGilSession()
     imgui.Text('Gil session')
     Check('Show gil gained this session on the panel', S.gil, 'on')
     Check('Also show gil per hour', S.gil, 'perHour')
     Check('Start a new session each time the addon loads', S.gil, 'resetOnLoad', 'Off: the session keeps going across reloads until you press Reset.')
     if (imgui.Button('Reset session now')) then M.ResetSession() end
     C.Tip('Also: /imgil reset')
-    imgui.Separator()
+end
 
+local function DrawReminderSettings()
     imgui.Text('Item reminders')
     Check('Show the reminder dots on the panel', S.remind, 'icons')
     imgui.TextDisabled('Click the dot next to an item on the panel. While it is on, a popup shows when you have')
@@ -586,26 +639,36 @@ local function DrawSettings()
 
 end
 
-local function DrawSettingsR()
+local function DrawBagsR()
     DrawSettings()
-    C.ResetButton('bagsrem', function()
+    C.ResetButton('bags', function()
         local b = S.bags
         b.on, b.show, b.t1, b.t2, b.free, b.order = true, { [0] = true, [5] = true, [6] = true, [7] = true, [8] = true }, 75, 90, false, nil
         b.c0, b.c1, b.c2 = { 1, 1, 1, 1 }, { 1.0, 0.75, 0.3, 1 }, { 1.0, 0.35, 0.35, 1 }
-        S.gil.on, S.gil.perHour, S.gil.resetOnLoad = true, true, false
-        S.remind.icons, S.remind.stay = true, 0
         Save()
-    end, 'the Bags window, gil session and reminder options (your reminders are kept)')
+    end, 'the Bags window options')
 end
-local function DrawGilGoalR()
+local function DrawRemindersR()
+    DrawReminderSettings()
+    C.ResetButton('remind', function() S.remind.icons, S.remind.stay = true, 0; Save() end, 'the reminder options (your reminders are kept)')
+end
+local function DrawGilR()
+    DrawGilSession()
+    imgui.Separator()
+    imgui.Text('Gil alerts')
     DrawGilGoal()
-    C.ResetButton('gilgoal', function()
+    DrawGilLow()
+    C.ResetButton('gil', function()
+        S.gil.on, S.gil.perHour, S.gil.resetOnLoad = true, true, false
         local g = S.gilGoal
         g.on, g.amount, g.chat, g.text, g.told = false, 1000000, true, 'Gil goal reached: {gil} gil!', {}
         g.alert = C.AlertDefaults(nil)
+        local l = S.gilLow
+        l.on, l.amount, l.chat, l.text, l.told = false, 100000, true, 'Gil is below {amount}: {gil} gil.', {}
+        l.alert = C.AlertDefaults(nil)
         Save()
-    end)
+    end, 'the gil session options and both gil alerts')
 end
-M.settings = { { name = 'Bags & reminders', draw = DrawSettingsR }, { name = 'Gil goal', draw = DrawGilGoalR } }
+M.settings = { { name = 'Bags', draw = DrawBagsR }, { name = 'Reminders', draw = DrawRemindersR }, { name = 'Gil', draw = DrawGilR } }
 return M
 end

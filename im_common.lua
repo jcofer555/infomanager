@@ -336,7 +336,7 @@ function C.End()
     info.theme.Pop(table.remove(themeStack))
 end
 
--- Help tooltips can be turned off in Settings (Tabs and checks > Help tooltips). Every
+-- Help tooltips can be turned off in Settings (General > Window & checks > Help tooltips). Every
 -- imgui.SetTooltip in the addon goes through this; item tooltips (BeginTooltip) and C.DataTip don't.
 if (C.DataTip == nil) then
     local rawTip = imgui.SetTooltip

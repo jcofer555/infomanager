@@ -5437,7 +5437,7 @@ local function On(key)
     return not (o and o[key])
 end
 
--- Every tab name in the order chosen on Settings > Tabs and checks (new tabs go at the end).
+-- Every tab name in the order chosen on Settings > General > Window & checks (new tabs go at the end).
 local function Order()
     local all, known = {}, {}
     for _, n in ipairs(TABS) do all[#all + 1] = n end
@@ -5553,12 +5553,36 @@ local function Draw()
     -- /info item options jumps straight to the Gil panel page.
     local jump = info.selectSettings
     info.selectSettings = nil
+    -- Pages shown as tabs inside General (in this order); every other page has its own tab.
+    local GENERAL = { 'Reminders', 'Gil', 'ENM messages', 'Effects Reminders', 'Window & checks',
+        'Share Locations & Highwind', 'Mouse & quick logout', 'Window layers', 'Outpost warps' }
+    local pages, inGeneral = { ['Window & checks'] = DrawGeneral }, {}
+    for _, n in ipairs(GENERAL) do inGeneral[n] = true end
+    for _, m in ipairs(info.mods) do
+        for _, pg in ipairs(m.settings or {}) do pages[pg.name] = pg.draw end
+    end
+    if (jump == 'general') then jump = 'Window & checks' end
+    local function Page(name, fn)
+        local pf = (jump == name) and (ImGuiTabItemFlags_SetSelected or 2) or 0
+        local op
+        if (pf ~= 0) then op = imgui.BeginTabItem(name, nil, pf) else op = imgui.BeginTabItem(name) end
+        if (op) then
+            local ok, err = pcall(fn)
+            if (not ok) then imgui.TextColored({ 1, 0.4, 0.4, 1 }, 'Error: ' .. tostring(err)) end
+            imgui.EndTabItem()
+        end
+    end
     if (imgui.BeginTabBar('##settingspages')) then
-        local f = (jump == 'general') and (ImGuiTabItemFlags_SetSelected or 2) or 0
+        local f = (jump ~= nil and inGeneral[jump]) and (ImGuiTabItemFlags_SetSelected or 2) or 0
         local open
-        if (f ~= 0) then open = imgui.BeginTabItem('Tabs and checks', nil, f) else open = imgui.BeginTabItem('Tabs and checks') end
+        if (f ~= 0) then open = imgui.BeginTabItem('General', nil, f) else open = imgui.BeginTabItem('General') end
         if (open) then
-            DrawGeneral()
+            if (imgui.BeginTabBar('##settingsgeneral')) then
+                for _, n in ipairs(GENERAL) do
+                    if (pages[n] ~= nil) then Page(n, pages[n]) end
+                end
+                imgui.EndTabBar()
+            end
             imgui.EndTabItem()
         end
         f = (jump == 'items') and (ImGuiTabItemFlags_SetSelected or 2) or 0
@@ -5569,13 +5593,7 @@ local function Draw()
         end
         for _, m in ipairs(info.mods) do
             for _, pg in ipairs(m.settings or {}) do
-                local pf = (jump == pg.name) and (ImGuiTabItemFlags_SetSelected or 2) or 0
-                if (pf ~= 0) then open = imgui.BeginTabItem(pg.name, nil, pf) else open = imgui.BeginTabItem(pg.name) end
-                if (open) then
-                    local ok, err = pcall(pg.draw)
-                    if (not ok) then imgui.TextColored({ 1, 0.4, 0.4, 1 }, 'Error: ' .. tostring(err)) end
-                    imgui.EndTabItem()
-                end
+                if (not inGeneral[pg.name]) then Page(pg.name, pg.draw) end
             end
         end
         imgui.EndTabBar()
@@ -6271,8 +6289,22 @@ local function DrawInfoWindow()
             -- Total gil across every saved character.
             local totalGil = 0
             for _, c in pairs(infoData) do totalGil = totalGil + (c.gil or 0) end
+            -- Click it to switch between every character's total and this character's gil (saved).
+            local wsG = info.windowSettings or {}
             imgui.SameLine()
-            imgui.Text('   Total gil: ' .. FormatNumber(totalGil))
+            if (wsG.headerGil == 'char') then
+                imgui.Text('   ' .. tostring(infoSelected) .. '\'s gil: ' .. FormatNumber(d.gil or 0))
+            else
+                imgui.Text('   Total gil: ' .. FormatNumber(totalGil))
+            end
+            if (imgui.IsItemHovered()) then
+                imgui.SetTooltip((wsG.headerGil == 'char') and 'Click to show the total gil of all your characters' or 'Click to show only this character\'s gil')
+            end
+            if (imgui.IsItemClicked(0)) then
+                info.windowSettings = info.windowSettings or {}
+                info.windowSettings.headerGil = (wsG.headerGil ~= 'char') and 'char' or nil
+                info.SaveWindowSettings()
+            end
             info.theme.DrawOption()
             info.aggro.DrawOption()
             info.DrawJobHeader(d)
@@ -6281,7 +6313,7 @@ local function DrawInfoWindow()
             info.curTab, info.curTabFrame = info.curTabFrame, nil -- the tab that was open last frame
             if (imgui.BeginTabBar('infotabs')) then
                 -- Each built-in tab draws itself (BeginTabItem ... EndTabItem); module tabs come from
-                -- info.ModTabs(). They are drawn in the order set on Settings > Tabs and checks.
+                -- info.ModTabs(). They are drawn in the order set on Settings > General > Window & checks.
                 if (info.tabEntries == nil) then
                     -- info.tabContent[name] = the tab's contents alone (for combined tabs shown as sections).
                     info.tabContent = {}

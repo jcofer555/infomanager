@@ -100,7 +100,7 @@ end
 -- While the window is showing: D-pad Left / Right moves a highlight over the tabs (shown at the top
 -- of the window) and A opens that tab. Only those presses are kept from the game, and A only while
 -- a highlight is up (it goes away 4 seconds after the last press). Like xmacro, a blocked press
--- also has its release blocked. Settings > Tabs and checks > "Controller: D-pad picks a tab".
+-- also has its release blocked. Settings > General > Window & checks > "Controller: D-pad picks a tab".
 local pad = { idx = nil, at = -10, blocked = {}, rep = nil, dpad = nil }
 local function PadTabs()
     local out = {}
@@ -1081,7 +1081,7 @@ function info.BarCustomShown(c)
     return nil
 end
 local function DrawBarSettings()
-    imgui.TextDisabled('Add, remove and reorder the Show / Hide bar\'s buttons. (Settings > Tabs and checks turns the whole bar off.)')
+    imgui.TextDisabled('Add, remove and reorder the Show / Hide bar\'s buttons. (Settings > General > Window & checks turns the whole bar off.)')
     local ws = info.windowSettings or {}
     info.windowSettings = ws
     local function SaveWs()

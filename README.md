@@ -65,7 +65,7 @@ These are mock-ups drawn to show the layout of the newer parts; colors follow th
 
 ### Show / Hide bar
 
-A small bar on screen with five buttons: **Main**, **Gil**, **Bags**, **Items** and **Timers**. Main shows or hides the Character Info window, the same as typing `/info`. Each one shows or hides its own window, and they work separately. The Timers window (the on-screen list of running timers) only appears while a timer is running; its button is the same switch as "Show running timers on screen" in the Timers tab. Highwind rows in it have a small **Share** button that pops up where to send it. A button reads **Hide** while its window is showing and **Show** while it's hidden. Drag the bar by its edge (or Shift + drag) to move it. Its spot is saved. All these windows and the bar use the theme picked on the Status tab. Settings > Tabs and checks can turn the bar off.
+A small bar on screen with five buttons: **Main**, **Gil**, **Bags**, **Items** and **Timers**. Main shows or hides the Character Info window, the same as typing `/info`. Each one shows or hides its own window, and they work separately. The Timers window (the on-screen list of running timers) only appears while a timer is running; its button is the same switch as "Show running timers on screen" in the Timers tab. Highwind rows in it have a small **Share** button that pops up where to send it. A button reads **Hide** while its window is showing and **Show** while it's hidden. Drag the bar by its edge (or Shift + drag) to move it. Its spot is saved. All these windows and the bar use the theme picked on the Status tab. Settings > General > Window & checks can turn the bar off.
 
 ## Items window panel
 
@@ -88,9 +88,9 @@ These are two small windows drawn behind other windows: the **Gil window** (Gil,
 - **Show / Hide:** use the Gil and Items buttons on the Show / Hide bar.
 - **Shift + drag the Gil or Items window** to move it. Each has its own saved spot. Their bottom edge stays where you put it, so rows coming and going grow or shrink them upward (the Bags window works the same way).
 - Both have a faint grey background so the text is easy to read. With a theme picked, they use the theme's colors.
-- **Gil session:** under Total gil, the gil gained (or lost) this session and gil per hour, like XIUI. Settings > Bags & reminders turns it on or off, keeps it across reloads or not, and resets it (`/imgil reset`).
-- **Bags window:** its own window showing how full each bag you pick is, colored by how full it is (warning and danger percentages and colors are set in Settings > Bags & reminders). Shift + drag it anywhere; its spot is saved. Show or hide it with the Bags button on the Show / Hide bar. **Order in the Bags window** (Settings > Bags & reminders) moves bags up or down.
-- **Reminder dots:** each item row has a dot on the right. Reminders are saved per character, so each one can have its own. Click it to turn on a reminder: when you have none of that item outside town, a popup says so. The popup can **Snooze** (5 minutes to 2 hours), hide until you zone, until the addon reloads, or turn the reminder off. In Settings > Bags & reminders you choose whether the popup stays open until you answer it or closes itself after 10 seconds to 5 minutes, and which jobs each reminder is for: the same jobs as its panel row, every job, or jobs you pick (main or sub). Warp counts Instant Warp, a Warp Cudgel, or Black Mage (main or sub) level 17+ with the Warp spell.
+- **Gil session:** under Total gil, the gil gained (or lost) this session and gil per hour, like XIUI. Settings > General > Gil turns it on or off, keeps it across reloads or not, and resets it (`/imgil reset`).
+- **Bags window:** its own window showing how full each bag you pick is, colored by how full it is (warning and danger percentages and colors are set in Settings > Bags). Shift + drag it anywhere; its spot is saved. Show or hide it with the Bags button on the Show / Hide bar. **Order in the Bags window** (Settings > Bags & reminders) moves bags up or down.
+- **Reminder dots:** each item row has a dot on the right. Reminders are saved per character, so each one can have its own. Click it to turn on a reminder: when you have none of that item outside town, a popup says so. The popup can **Snooze** (5 minutes to 2 hours), hide until you zone, until the addon reloads, or turn the reminder off. In Settings > General > Reminders you choose whether the popup stays open until you answer it or closes itself after 10 seconds to 5 minutes, and which jobs each reminder is for: the same jobs as its panel row, every job, or jobs you pick (main or sub). Warp counts Instant Warp, a Warp Cudgel, or Black Mage (main or sub) level 17+ with the Warp spell.
 
 
 ### Items window panel settings
@@ -252,27 +252,31 @@ Each EXP or limit point gain in chat ("You gain 120 experience points", includin
 
 ## Settings tab
 
-The Settings tab has these pages: Tabs and checks, Items window panel, Bags & reminders, Clock, Mouse & quick logout, TrueFont, TrueFPS, Effects Reminders, Window layers, Outpost warps, Gil goal, Show / Hide bar and Credits.
+The Settings tab has these pages: **General** (with its own tabs: Reminders, Gil, ENM messages, Effects Reminders, Window & checks, Share Locations & Highwind, Mouse & quick logout, Window layers and Outpost warps), Items window panel, Bags, Clock, TrueFont, TrueFPS, Arrange tabs, Show / Hide bar and Credits.
+
+**Gil** (Settings > General > Gil): the gil session options, plus two alerts: **Tell me when my gil goes above an amount** and **Tell me when my gil falls below an amount**. Each has its own amount, chat line (`{gil}`, and `{amount}` for the low one) and flash / sound, and tells you once each time you cross it.
+
+In the Character Info window, click **Total gil** at the top to switch it to the selected character's gil; click again to go back to the total.
 
 **Arrange tabs** (Settings > Arrange tabs):
-- **Tabs:** tick / untick each tab (and each combined tab) to show or hide it in the tab bar, and order them with Top / Up / Down / Bottom. (This used to be on Tabs and checks.)
+- **Tabs:** tick / untick each tab (and each combined tab) to show or hide it in the tab bar, and order them with Top / Up / Down / Bottom. 
 - **Combined tabs:** type a name and click *Make a combined tab*, then use *Add a tab...* to put tabs in it. It shows those tabs as a row of tabs inside it, in the order you set (Top / Up / Down / Bottom). Adding a tab doesn't take it off the tab bar: untick it in the Tabs list if you only want it inside the combined tab. Choose how it shows its tabs: **Subtabs** (a row of tabs inside it) or **Sections on one page** (every tab one under another, each under a header with its name that you can click to fold; the order you set is the order of the sections). You can switch a combined tab between the two at any time. *Take out*, *Rename*, or *Delete* the combined tab (asks first; the tabs in it are not deleted).
 - **Order inside tabs:** put the parts of a tab in the order you like: Status (the side-by-side stats / details / last mob, Resistances, Share to chat, plus the order of the side-by-side columns), Rank (Nation and rank, Reputation), Warps (Teleports, Outpost Warps) and Resets (Reset times, Eco Warrior Nations, ENM key items, Highwind). The other tabs are a single list or table.
 - **Lock the tab layout:** while ticked, the order, combined tabs and the order inside tabs can't be changed (showing / hiding still works).
 
 Every Up / Down list in the addon (tabs, combined tabs, order inside tabs, Show / Hide bar, Bags order, Lists items, Timers) also has Move to top / bottom.
 
-**Chat line on notifications:** Effects Reminders (each effect) and the Highwind spawn alert have a **Message in chat** box next to the flash / sound options; untick it to get only the flash / sound and no chat line. Settings > ENM messages turns the "<ENM> recorded as done" line and the Florid Stone reminder in chat on or off (the Resets tab still shows both). The Gil goal has its own Chat message box, and each timer has its own "tell me in chat".
+**Chat line on notifications:** Effects Reminders (each effect) and the Highwind spawn alert have a **Message in chat** box next to the flash / sound options; untick it to get only the flash / sound and no chat line. Settings > ENM messages turns the "<ENM> recorded as done" line and the Florid Stone reminder in chat on or off (the Resets tab still shows both). The Gil alerts have their own Chat message boxes, and each timer has its own "tell me in chat".
 
 **Reset to defaults:** most Settings pages have a **Reset to defaults** button at the bottom (it asks first). It resets only that page's settings, never your own data: lists, friends and their keys, the blacklist, reminders, effects in your list, history and so on are kept. The Items window panel and the Show / Hide bar keep their own reset buttons.
 
-**Controller tabs** (Tabs and checks, on by default): while the Character Info window is showing, D-pad Left / Right moves a highlight over the tabs (shown at the top of the window) and A opens that tab. Only those presses are kept from the game, and A only while the highlight is up (4 seconds after your last press). B x3 / X x3 still hide / show the window.
+**Controller tabs** (General > Window & checks, on by default): while the Character Info window is showing, D-pad Left / Right moves a highlight over the tabs (shown at the top of the window) and A opens that tab. Only those presses are kept from the game, and A only while the highlight is up (4 seconds after your last press). B x3 / X x3 still hide / show the window.
 
 **Window layers:** for each window (Character Info, Show / Hide bar, Bags, Timers, Clock, Bottom bar) pick Normal, **Always on top** or **Always behind**. The Clock is behind by default. The Gil and Items windows are drawn on the screen itself, so they're always behind.
 
-**Help tooltips** (Tabs and checks) turns off the help text that pops up over buttons and options. Item tooltips still show.
+**Help tooltips** (General > Window & checks) turns off the help text that pops up over buttons and options. Item tooltips still show.
 
-**Tabs and checks**
+**General > Window & checks**
 
 **Window:** **Always on top** keeps the Character Info window and the walkthrough and key item windows in front of other addon windows (XIUI and others). Other windows still come forward while you click or drag them.
 XIUI (and similar overlays) draws on a layer that is always above every window, so the only way to keep it from covering the Character Info window is to hide it. With Always on top on, **Hide XIUI and other overlays while the window is open** (on by default) hides Ashita's on-screen text and overlays, which XIUI follows, while the window is showing, and brings them back as soon as you hide it.
