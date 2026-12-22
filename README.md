@@ -191,7 +191,7 @@ Light. Your pick is saved in `window_settings.lua`.
 
 Settings > **Food & effect reminders** (on by default): when you've been outside town for 3 minutes in a row (zoning starts the count again) and no food effect is on, it says so in chat once, plus an optional screen flash and/or beep. After you eat, it reminds you again when the food wears off. Options: how many minutes outside town before it reminds you, remind again every N minutes (0 = once), warn N minutes before food wears off, whether zoning restarts the count, and whether to remind in town too.
 
-**Other effects to keep up** (same page): add any effect an ability or spell puts on you (Protect, Haste, Berserk, Reraise, Signet...; type part of the name and pick it from the game's list) and it's reminded the same way as food when it isn't on, with its own options (minutes before the first reminder, remind again, warn before it wears off, zoning, town, flash / beep). Each can be ticked off or removed.
+**Other effects to keep up** (same page): add any effect an ability or spell puts on you (Protect, Haste, Berserk, Reraise, Signet...; type part of the name and pick it from the game's list) and it's reminded the same way as food when it isn't on, with its own options (minutes before the first reminder, remind again, warn before it wears off, zoning, town, flash / beep). Each can be ticked off or removed. **When it wears off, offer a "Tell party" button** (off by default) pops up a small window with a **Tell party** button ("Protect wore off." in /p); nothing is said unless you click it or press a Bindings shortcut set to *Send the wore-off party message*, so it stays within HorizonXI's no-automation rule.
 
 ## Aggro warning tint
 

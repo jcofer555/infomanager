@@ -327,6 +327,34 @@ local function IdsFor(name)
     return ids
 end
 local efState = {}
+local efPending = {} -- effects that just wore off with "offer a party message" on: { name, at }
+local function SendEffectParty()
+    local p = table.remove(efPending, 1)
+    if (p == nil) then return false end
+    C.Queue('/p ' .. p.name .. ' wore off.')
+    return true
+end
+info.SendEffectParty = SendEffectParty
+-- Small window with one Tell party button per effect that wore off (gone after 30 s or a click).
+local function DrawEffectPending()
+    for i = #efPending, 1, -1 do if (os.clock() - efPending[i].at > 30) then table.remove(efPending, i) end end
+    if (#efPending == 0 or not C.InGame()) then return end
+    local flags = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_AlwaysAutoResize, ImGuiWindowFlags_NoCollapse,
+        ImGuiWindowFlags_NoFocusOnAppearing)
+    imgui.SetNextWindowPos({ 400, 200 }, ImGuiCond_FirstUseEver or 4)
+    if (C.Begin('Effect wore off##imefpend', { true }, flags)) then
+        local drop = nil
+        for i, p in ipairs(efPending) do
+            imgui.Text(p.name .. ' wore off.')
+            imgui.SameLine()
+            if (imgui.SmallButton('Tell party##efp' .. i)) then C.Queue('/p ' .. p.name .. ' wore off.'); drop = i end
+            imgui.SameLine()
+            if (imgui.SmallButton('x##efx' .. i)) then drop = i end
+        end
+        if (drop) then table.remove(efPending, drop) end
+    end
+    C.End()
+end
 local function EffectTick(ef, st)
     if (not ef.on or #(ef.ids or {}) == 0) then return end
     local z = C.ZoneId()
@@ -339,6 +367,11 @@ local function EffectTick(ef, st)
     local activeId = nil
     for _, id in ipairs(ef.ids) do if (have[id]) then activeId = id; break end end
     local function Tell(msg) ctx.say(msg); pcall(C.Alert, ef.alert) end
+    if (activeId == nil and st.wasOn and ef.party) then
+        -- Just wore off: offer a one-click party message (never sent on its own).
+        efPending[#efPending + 1] = { name = ef.name, at = os.clock() }
+    end
+    st.wasOn = (activeId ~= nil)
     if (activeId ~= nil) then
         st.since, st.lastTold = os.clock(), nil
         local before = (tonumber(ef.before) or 0) * 60
@@ -399,6 +432,9 @@ local function DrawEffects()
             if (imgui.Checkbox('Zoning starts the count again##efz' .. i, zr)) then ef.zoneReset = zr[1]; Save() end
             local tw = { ef.town == true }
             if (imgui.Checkbox('Remind me in town too##eft' .. i, tw)) then ef.town = tw[1]; Save() end
+            local pt = { ef.party == true }
+            if (imgui.Checkbox('When it wears off, offer a "Tell party" button##efp' .. i, pt)) then ef.party = pt[1] or nil; Save() end
+            C.Tip('A small window pops up with a Tell party button ("' .. ef.name .. ' wore off.").\nNothing is said unless you click it (or press a Bindings shortcut set to "Send the wore-off party message").')
             imgui.TextDisabled('Besides the chat line:')
             if (C.AlertSettings(ef.alert, 'ef' .. i)) then Save() end
             imgui.TreePop()
@@ -749,6 +785,7 @@ function M.present()
     pcall(DrawQuit)
     pcall(FoodTick)
     pcall(EffectsTick)
+    pcall(DrawEffectPending)
     pcall(OutpostTick)
     pcall(DrawOutpost)
     local io = imgui.GetIO()

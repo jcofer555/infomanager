@@ -33,7 +33,8 @@ local function KeyName(vk) return KEYS[vk] or string.format('Key 0x%02X', vk) en
 local function BtnName(dev, b) return (dev == 'pad') and (PAD[b] or ('Button ' .. b)) or KeyName(b) end
 
 local WINDOWS = { { 'main', 'Character Info window (/info)' }, { 'metrics', 'Metrics window' }, { 'gil', 'Gil window' },
-    { 'bags', 'Bags window' }, { 'items', 'Items window' }, { 'timers', 'Timers window' }, { 'clock', 'Clock' } }
+    { 'bags', 'Bags window' }, { 'items', 'Items window' }, { 'timers', 'Timers window' }, { 'clock', 'Clock' },
+    { 'efparty', 'Send the wore-off party message (Food & effect reminders)' } }
 local function WinName(k) for _, w in ipairs(WINDOWS) do if (w[1] == k) then return w[2] end end return k end
 
 -- Built-in shortcuts, to warn about clashes.
@@ -60,7 +61,9 @@ local rec = nil   -- recording: { idx } (nil = adding a new one)
 local F = { cmd = { '' }, count = { 3 }, label = { '' }, win = 1, action = 'cmd', pending = nil, msg = nil }
 
 local function Run(b)
-    if (b.action == 'win') then
+    if (b.action == 'win' and b.win == 'efparty') then
+        if (info.SendEffectParty ~= nil) then pcall(info.SendEffectParty) end
+    elseif (b.action == 'win') then
         if (info.ToggleWindow ~= nil) then pcall(info.ToggleWindow, b.win) end
     elseif ((b.cmd or '') ~= '') then
         for part in (b.cmd .. ';'):gmatch('([^;]+);') do
@@ -168,7 +171,7 @@ local function DrawTab()
             local warn = BuiltIn(b)
             if (warn) then imgui.SameLine(); C.Orange('!'); C.Tip(warn) end
             imgui.TableNextColumn()
-            imgui.Text((b.label ~= nil and b.label ~= '') and b.label or ((b.action == 'win') and ('Show / hide ' .. WinName(b.win)) or b.cmd))
+            imgui.Text((b.label ~= nil and b.label ~= '') and b.label or ((b.action == 'win') and ((b.win == 'efparty') and WinName(b.win) or ('Show / hide ' .. WinName(b.win))) or b.cmd))
             imgui.TableNextColumn()
             if (imgui.SmallButton('Test##bindt' .. i)) then Run(b) end
             imgui.SameLine()
