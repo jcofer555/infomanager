@@ -438,7 +438,7 @@ local function DrawOutpost()
         imgui.Text(op.jeuno and 'Outpost Teleport (Jeuno)' or 'Outpost Teleport')
         imgui.PopStyleColor(1)
         imgui.SameLine()
-        if (imgui.SmallButton(op.jeuno and 'Nation prices##opsw' or 'Jeuno prices##opsw')) then op.jeuno = not op.jeuno end
+        if (imgui.SmallButton(op.jeuno and 'Nation prices##opsw' or 'Jeuno prices##opsw')) then op.jeuno = not op.jeuno; op.pages = nil end
         imgui.SameLine()
         if (imgui.SmallButton('x##opx')) then op.open = false end
         if (S.outpostFollow ~= false and not op.manual and op.pages ~= nil) then
