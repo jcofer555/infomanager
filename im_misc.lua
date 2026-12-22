@@ -302,10 +302,146 @@ local function FoodTick()
         food.lastTold = os.clock(); FoodTell('Still no food effect on. Time to eat?')
     end
 end
+-- ----- other effects to keep up (same rules as food) -----
+-- S.effects = { { name, ids = { buff ids }, on, wait, again, before, zoneReset, town, alert } }
+-- An ability, spell or anything else that puts a status effect on you: pick the effect by name
+-- (the game's own list), and it is reminded the same way as food when that effect isn't on.
+S.effects = S.effects or {}
+for _, ef in ipairs(S.effects) do ef.alert = C.AlertDefaults(ef.alert) end
+local buffNames = nil -- { { id, name } } from the game's resources
+local function BuffNames()
+    if (buffNames ~= nil) then return buffNames end
+    buffNames = {}
+    pcall(function()
+        local rm = AshitaCore:GetResourceManager()
+        for id = 1, 1023 do
+            local n = rm:GetString('buffs.names', id)
+            if (type(n) == 'string' and n ~= '' and n ~= '.') then buffNames[#buffNames + 1] = { id, n } end
+        end
+    end)
+    return buffNames
+end
+local function IdsFor(name)
+    local want, ids = (name or ''):lower(), {}
+    for _, b in ipairs(BuffNames()) do if (b[2]:lower() == want) then ids[#ids + 1] = b[1] end end
+    return ids
+end
+local efState = {}
+local function EffectTick(ef, st)
+    if (not ef.on or #(ef.ids or {}) == 0) then return end
+    local z = C.ZoneId()
+    if (z ~= st.zone) then
+        st.zone = z
+        if (ef.zoneReset ~= false or st.since == nil) then st.since, st.lastTold = os.clock(), nil end
+    end
+    if (not ef.town and C.InTown(z)) then st.since, st.lastTold = os.clock(), nil; return end
+    local have = C.Buffs()
+    local activeId = nil
+    for _, id in ipairs(ef.ids) do if (have[id]) then activeId = id; break end end
+    local function Tell(msg) ctx.say(msg); pcall(C.Alert, ef.alert) end
+    if (activeId ~= nil) then
+        st.since, st.lastTold = os.clock(), nil
+        local before = (tonumber(ef.before) or 0) * 60
+        if (before > 0 and C.BuffSeconds ~= nil) then
+            local left = C.BuffSeconds(activeId)
+            if (left ~= nil and left >= 0 and left <= before) then
+                if (not st.warnedEnd) then
+                    st.warnedEnd = true
+                    Tell(string.format('%s wears off in %s.', ef.name, left >= 60 and (math.ceil(left / 60) .. ' min') or (math.floor(left) .. ' s')))
+                end
+            else st.warnedEnd = false end
+        end
+        return
+    end
+    st.warnedEnd = false
+    if (st.since == nil) then st.since = os.clock() end
+    local wait = (tonumber(ef.wait) or 1) * 60
+    local again = (tonumber(ef.again) or 0) * 60
+    if (st.lastTold == nil) then
+        if (os.clock() - st.since >= wait) then st.lastTold = os.clock(); Tell(ef.name .. ' is not on.') end
+    elseif (again > 0 and os.clock() - st.lastTold >= again) then
+        st.lastTold = os.clock(); Tell(ef.name .. ' is still not on.')
+    end
+end
+local efCheckAt = -10
+local function EffectsTick()
+    if (#S.effects == 0 or os.clock() - efCheckAt < 1) then return end
+    efCheckAt = os.clock()
+    if (not C.InGame()) then efState = {}; return end
+    for i, ef in ipairs(S.effects) do
+        efState[i] = efState[i] or {}
+        pcall(EffectTick, ef, efState[i])
+    end
+end
+local EF = { add = { '' } }
+local function DrawEffects()
+    imgui.Separator()
+    imgui.Text('Other effects to keep up')
+    imgui.TextDisabled('Any ability or spell that puts an effect on you (Protect, Haste, Berserk, Reraise...): same reminders as food.')
+    local del = nil
+    for i, ef in ipairs(S.effects) do
+        local v = { ef.on ~= false }
+        if (imgui.Checkbox('##efon' .. i, v)) then ef.on = v[1]; Save() end
+        imgui.SameLine()
+        local open = imgui.TreeNode(ef.name .. ((#(ef.ids or {}) == 0) and ' (unknown effect)' or '') .. '##eftree' .. i)
+        imgui.SameLine()
+        if (imgui.SmallButton('Remove##efdel' .. i)) then del = i end
+        if (open) then
+            imgui.PushItemWidth(160)
+            local w = { tonumber(ef.wait) or 1 }
+            if (imgui.SliderInt('Minutes without it before the first reminder##efw' .. i, w, 0, 30)) then ef.wait = w[1]; Save() end
+            local ag = { tonumber(ef.again) or 0 }
+            if (imgui.SliderInt('Remind again every (minutes, 0 = only once)##efa' .. i, ag, 0, 30)) then ef.again = ag[1]; Save() end
+            local bf = { tonumber(ef.before) or 0 }
+            if (imgui.SliderInt('Warn before it wears off (minutes, 0 = off)##efb' .. i, bf, 0, 10)) then ef.before = bf[1]; Save() end
+            imgui.PopItemWidth()
+            local zr = { ef.zoneReset ~= false }
+            if (imgui.Checkbox('Zoning starts the count again##efz' .. i, zr)) then ef.zoneReset = zr[1]; Save() end
+            local tw = { ef.town == true }
+            if (imgui.Checkbox('Remind me in town too##eft' .. i, tw)) then ef.town = tw[1]; Save() end
+            imgui.TextDisabled('Besides the chat line:')
+            if (C.AlertSettings(ef.alert, 'ef' .. i)) then Save() end
+            imgui.TreePop()
+        end
+    end
+    if (del) then table.remove(S.effects, del); table.remove(efState, del); Save() end
+    imgui.SetNextItemWidth(200)
+    imgui.InputText('##efadd', EF.add, 48)
+    imgui.SameLine()
+    local function Add(name)
+        local ids = IdsFor(name)
+        local nm = name
+        for _, b in ipairs(BuffNames()) do if (b[1] == ids[1]) then nm = b[2] end end
+        S.effects[#S.effects + 1] = { name = nm, ids = ids, on = true, wait = 1, again = 0, before = 0, zoneReset = true, town = false,
+            alert = C.AlertDefaults(nil) }
+        EF.add[1] = ''
+        Save()
+    end
+    if (imgui.Button('Add effect##efaddbtn')) then
+        local n = (EF.add[1] or ''):gsub('^%s+', ''):gsub('%s+$', '')
+        if (n ~= '') then Add(n) end
+    end
+    -- Suggestions from the game's effect names while typing.
+    local q = (EF.add[1] or ''):lower()
+    if (#q >= 2) then
+        local shown = 0
+        for _, b in ipairs(BuffNames()) do
+            if (b[2]:lower():find(q, 1, true)) then
+                if (imgui.SmallButton(b[2] .. '##efsug' .. b[1])) then Add(b[2]) end
+                shown = shown + 1
+                if (shown % 4 ~= 0) then imgui.SameLine() end
+                if (shown >= 12) then break end
+            end
+        end
+        if (shown % 4 ~= 0) then imgui.NewLine() end
+        if (shown == 0) then imgui.TextDisabled('No effect by that name.') end
+    end
+end
+
 local function DrawFood()
     local v = { S.food.on == true }
     if (imgui.Checkbox('Remind me when I have no food effect##foodon', v)) then S.food.on = v[1]; Save() end
-    if (not S.food.on) then return end
+    if (not S.food.on) then DrawEffects(); return end
     imgui.PushItemWidth(160)
     local w = { tonumber(S.food.wait) or 3 }
     if (imgui.SliderInt('Minutes without food before the first reminder##foodwait', w, 0, 30)) then S.food.wait = w[1]; Save() end
@@ -320,6 +456,7 @@ local function DrawFood()
     if (imgui.Checkbox('Remind me in town too##foodtown', tw)) then S.food.town = tw[1]; Save() end
     imgui.TextDisabled('Besides the chat line:')
     if (C.AlertSettings(S.food.alert, 'food')) then Save() end
+    DrawEffects()
 end
 
 -- ----- outpost warp helper -----
@@ -611,6 +748,7 @@ local cursorSet = false
 function M.present()
     pcall(DrawQuit)
     pcall(FoodTick)
+    pcall(EffectsTick)
     pcall(OutpostTick)
     pcall(DrawOutpost)
     local io = imgui.GetIO()
@@ -954,7 +1092,7 @@ M.settings = {
     { name = 'Mouse & quick logout', draw = DrawPad },
     { name = 'TrueFont', draw = DrawTrueFont },
     { name = 'TrueFPS', draw = DrawTrueFPS },
-    { name = 'Food reminder', draw = DrawFood },
+    { name = 'Food & effect reminders', draw = DrawFood },
     { name = 'Window layers', draw = function() C.LayerSettings() end },
     { name = 'Outpost warps', draw = function()
         local v = { S.outpost == true }
