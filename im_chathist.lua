@@ -214,7 +214,7 @@ function M.Draw()
     if (#rows == 0) then imgui.TextDisabled('No chat saved yet. Say, tell, party, linkshell, shout and yell lines are saved from now on while the addon runs.') end
 
     local cols = { 'Date and time', 'Channel', 'Line' }
-    local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable)
+    local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable, ImGuiTableFlags_SizingFixedFit or 0x2000) -- columns fit their text
     if (imgui.BeginTable('##chathist', #cols, flags, { 0, -4 })) then
         imgui.TableSetupScrollFreeze(0, 1)
         for i, c in ipairs(cols) do

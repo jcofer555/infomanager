@@ -381,44 +381,12 @@ if (C.DataTip == nil) then
         return rawTip(...)
     end
 end
--- Table columns (user's ask): every column is as wide as the widest text in it. Tables that don't
--- pick a sizing get SizingFixedFit, fixed widths given in code are dropped so columns fit their
--- content, and the last column fills the rest of the row (so long text like a chat line or a guide's
--- text gets the room that's left instead of making the table wider than the window).
-if (C.rawBeginTable == nil and imgui.BeginTable ~= nil) then
-    C.rawBeginTable, C.rawEndTable, C.rawSetupColumn = imgui.BeginTable, imgui.EndTable, imgui.TableSetupColumn
-    local FIXEDFIT = ImGuiTableFlags_SizingFixedFit or 0x2000
-    local SIZING = 0xE000 -- ImGuiTableFlags_SizingMask_
-    local WFIX = ImGuiTableColumnFlags_WidthFixed or 16
-    local WSTR = ImGuiTableColumnFlags_WidthStretch or 8
-    local stack = {} -- { cols, n, stretched } for each open table (tables can be nested)
-    imgui.BeginTable = function(id, cols, flags, ...)
-        flags = tonumber(flags) or 0
-        if (bit.band(flags, SIZING) == 0) then flags = bit.bor(flags, FIXEDFIT) end
-        local r = C.rawBeginTable(id, cols, flags, ...)
-        if (r) then stack[#stack + 1] = { cols = tonumber(cols) or 0, n = 0 } end
-        return r
-    end
-    imgui.EndTable = function(...)
-        stack[#stack] = nil
-        return C.rawEndTable(...)
-    end
-    imgui.TableSetupColumn = function(label, flags, width, ...)
-        local t = stack[#stack]
-        flags = tonumber(flags) or 0
-        if (t ~= nil) then
-            t.n = t.n + 1
-            if (bit.band(flags, WSTR) ~= 0) then t.stretched = true end
-            if (bit.band(flags, WSTR) == 0 and t.n == t.cols and not t.stretched) then
-                if (bit.band(flags, WFIX) ~= 0) then flags = flags - WFIX end
-                flags, width = bit.bor(flags, WSTR), nil -- last column: the rest of the row
-            elseif (bit.band(flags, WFIX) ~= 0) then
-                width = nil -- fit the widest text, not a guessed width
-            end
-        end
-        if (width ~= nil) then return C.rawSetupColumn(label, flags, width, ...) end
-        return C.rawSetupColumn(label, flags)
-    end
+-- Width of a piece of text in pixels (for lining up columns across several tables).
+function C.TextW(t)
+    local ok, w = pcall(imgui.CalcTextSize, tostring(t or ''))
+    if (not ok) then return 50 end
+    if (type(w) == 'table') then w = w.x or w[1] end
+    return tonumber(w) or 50
 end
 -- Every number slider in the addon (user's ask): - and + buttons step it, drag the slider to slide
 -- it, Ctrl+click the slider to type a number. It stays inside the slider's range.
@@ -545,6 +513,13 @@ C.LAYER_WINDOWS = {
     { 'main', 'Character Info (/info)', 'normal' }, { 'bar', 'Show / Hide bar', 'normal' },
     { 'bags', 'Bags window', 'normal' }, { 'timers', 'Timers window', 'normal' },
     { 'clock', 'Clock', 'back' }, { 'lvlbar', 'Bottom bar', 'normal' },
+    -- Gil / Items / Cooldowns are drawn on the screen itself: Normal and Behind both keep them under
+    -- the windows, Always on top draws them over everything.
+    { 'gilwin', 'Gil window', 'normal' }, { 'itemswin', 'Items window', 'normal' }, { 'coolwin', 'Cooldowns window', 'normal' },
+    { 'remind', 'Item reminder popup', 'normal' }, { 'efpend', 'Effect wore off popup', 'normal' },
+    { 'ding', 'Ding! button', 'top' }, { 'outpost', 'Outpost warps popup', 'normal' },
+    { 'guide', 'Walkthrough window', 'normal' }, { 'keyitem', 'Key item window', 'normal' },
+    { 'quit', 'Log out / Shut down prompt', 'top' },
 }
 function C.LayerOf(key)
     local ws = info.windowSettings or {}
@@ -582,7 +557,8 @@ end
 function C.LayerSettings()
     imgui.TextDisabled('For each window: Normal, Always on top (kept in front of other windows)')
     imgui.TextDisabled('or Always behind (never comes forward, so other windows cover it).')
-    imgui.TextDisabled('The Gil and Items windows are drawn on the screen itself, so they are always behind.')
+    imgui.TextDisabled('The Gil, Items and Cooldowns windows are drawn on the screen itself: Normal and Always behind')
+    imgui.TextDisabled('keep them under the other windows, Always on top draws them over everything.')
     local names = { 'Normal', 'Always on top', 'Always behind' }
     local modes = { 'normal', 'top', 'back' }
     for _, w in ipairs(C.LAYER_WINDOWS) do

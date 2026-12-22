@@ -277,10 +277,18 @@ local function DrawHaap(d)
     local quests = info.LogStatusMap and info.LogStatusMap(d, 'quests') or {}
     local missions, cop = {}, nil
     if (info.LogStatusMap) then missions, cop = info.LogStatusMap(d, 'missions') end
+    -- Every section's table uses the same column widths (the widest text in any section), so the
+    -- columns line up from one section to the next.
+    local w1, w2 = C.TextW('Fight'), C.TextW('HAAP')
+    for _, grp in ipairs(HAAP) do
+        for _, row in ipairs(grp[2]) do w1, w2 = math.max(w1, C.TextW(row[1])), math.max(w2, C.TextW(tostring(row[2]))) end
+    end
     for gi, grp in ipairs(HAAP) do
         if (imgui.CollapsingHeader(grp[1] .. '##haapg' .. gi, ImGuiTreeNodeFlags_DefaultOpen)) then
             if (imgui.BeginTable('##haapt' .. gi, 3, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders))) then
-                imgui.TableSetupColumn('Fight'); imgui.TableSetupColumn('HAAP'); imgui.TableSetupColumn('Can you earn it?')
+                imgui.TableSetupColumn('Fight', ImGuiTableColumnFlags_WidthFixed, w1)
+                imgui.TableSetupColumn('HAAP', ImGuiTableColumnFlags_WidthFixed, w2)
+                imgui.TableSetupColumn('Can you earn it?', ImGuiTableColumnFlags_WidthStretch or 0)
                 imgui.TableHeadersRow()
                 for _, row in ipairs(grp[2]) do
                     imgui.TableNextRow()

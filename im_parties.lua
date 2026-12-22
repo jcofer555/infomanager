@@ -174,7 +174,7 @@ function M.Draw()
         if (q ~= '' and not ((r.n or ''):lower():find(q, 1, true) or (r.j or ''):lower():find(q, 1, true))) then return false end
         return true
     end
-    local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable)
+    local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable, ImGuiTableFlags_SizingFixedFit or 0x2000) -- columns fit their text
 
     if (H.view == 'People') then
         -- One row per player: times joined, time spent together (join to leave), last job, last seen.

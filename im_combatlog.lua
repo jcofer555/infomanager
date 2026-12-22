@@ -206,7 +206,7 @@ function M.Draw()
     imgui.Text(string.format('%d actions   Damage: %d   Healed: %d', #shown, dmg, heal))
     if (#shown > 2000) then imgui.SameLine(); imgui.TextDisabled('(the newest 2000 are listed)') end
     local cols = { 'Date and time', 'Who', 'Party', 'Type', 'Action', 'Target', 'Result' }
-    local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable)
+    local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable, ImGuiTableFlags_SizingFixedFit or 0x2000) -- columns fit their text
     if (imgui.BeginTable('##cblog', #cols, flags, { 0, -4 })) then
         imgui.TableSetupScrollFreeze(0, 1)
         for i, c in ipairs(cols) do

@@ -3296,7 +3296,7 @@ info.guides = (function()
         local name = 'Walkthrough##infoguide'
         info.KeepOnTop()
         info.snap.Before('infomanager:guide')
-        if (imgui.Begin(name, open)) then
+        if (imgui.Begin(name, open, (info.C and info.C.Layer) and info.C.Layer('guide') or 0)) then
             info.snap.After('infomanager:guide')
             info.NoteFocus()
           local okB, errB = pcall(function()
@@ -3397,7 +3397,7 @@ info.guides = (function()
         local open = { true }
         info.KeepOnTop()
         info.snap.Before('infomanager:keyitem')
-        if (imgui.Begin('Key item##infokipop', open)) then
+        if (imgui.Begin('Key item##infokipop', open, (info.C and info.C.Layer) and info.C.Layer('keyitem') or 0)) then
             info.snap.After('infomanager:keyitem')
             info.NoteFocus()
           local okB, errB = pcall(function()
@@ -5140,7 +5140,7 @@ local function Draw()
     end
 
     local cols = { 'Date and time', 'Amount', 'Source', 'From / to', 'Items', 'Balance' }
-    local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable)
+    local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable, ImGuiTableFlags_SizingFixedFit or 0x2000) -- columns fit their text
     if (imgui.BeginTable('##gilhist', #cols, flags, { 0, -4 })) then
         imgui.TableSetupScrollFreeze(0, 1)
         for _, c in ipairs(cols) do imgui.TableSetupColumn(c) end
@@ -5391,7 +5391,7 @@ local function Draw()
     end
 
     local cols = { 'Date and time', 'Amount', 'Chain', 'From', 'Job' }
-    local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable)
+    local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable, ImGuiTableFlags_SizingFixedFit or 0x2000) -- columns fit their text
     if (imgui.BeginTable('##exphist', #cols, flags, { 0, -4 })) then
         imgui.TableSetupScrollFreeze(0, 1)
         for _, c in ipairs(cols) do imgui.TableSetupColumn(c) end
@@ -7534,6 +7534,11 @@ local function DrawTallyWindow()
     -- One panel: background, rows, and Shift + drag to move it. Returns its spot and size.
     local function Panel(which, rows, posX, posY, extraW)
         if (#rows == 0) then return nil end
+        -- These panels are drawn straight on the screen, not as windows: "Always on top" draws them
+        -- over every window, otherwise they sit under the windows (Settings > Window layers).
+        local lk = (which == 'gil') and 'gilwin' or ((which == 'cool') and 'coolwin' or 'itemswin')
+        dl = (info.C and info.C.LayerOf and info.C.LayerOf(lk) == 'top' and imgui.GetForegroundDrawList ~= nil)
+            and imgui.GetForegroundDrawList() or imgui.GetBackgroundDrawList()
         local w, h = 0, 0
         for _, l in ipairs(rows) do w = math.max(w, LW(l)); h = h + LH(l) end
         w = w + (extraW or 0)

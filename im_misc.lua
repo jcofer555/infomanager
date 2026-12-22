@@ -61,6 +61,7 @@ local function DrawQuit()
     local flags = bit.bor(ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_AlwaysAutoResize, ImGuiWindowFlags_NoSavedSettings)
     local open = { true }
     local title = (quit.ask == 'logout') and 'Log out?##imquit' or 'Shut down?##imquit'
+    flags = bit.bor(flags, C.Layer('quit'))
     if (C.Begin(title, open, flags)) then
         imgui.Text(quit.ask == 'logout' and 'Log out of this character?' or 'Shut down the game?')
         if (imgui.Button('Yes (Start)', { 120, 0 })) then Answer(true) end
@@ -264,6 +265,7 @@ local function DrawDing()
     local pos = S.dingPos or { 400, 260 }
     imgui.SetNextWindowPos({ pos[1], pos[2] }, dingPlaced and (ImGuiCond_FirstUseEver or 4) or (ImGuiCond_Always or 1))
     dingPlaced = true
+    flags = bit.bor(flags, C.Layer('ding'))
     if (C.Begin('Ding##imding', { true }, flags)) then
         if (imgui.Button(ding.text .. '##dingbtn')) then
             if (ding.test) then ctx.say('(Preview: this would say "' .. ding.text .. '" in linkshell and linkshell 2.)')
@@ -393,6 +395,7 @@ local function DrawEffectPending()
     local pos = S.efPos or { 400, 200 }
     imgui.SetNextWindowPos({ pos[1], pos[2] }, efPlaced and (ImGuiCond_FirstUseEver or 4) or (ImGuiCond_Always or 1))
     efPlaced = true
+    flags = bit.bor(flags, C.Layer('efpend'))
     if (C.Begin('Effect wore off##imefpend', { true }, flags)) then
         if (imgui.IsMouseDown(0) and imgui.IsWindowHovered()) then efDrag = true end
         if (efDrag and not imgui.IsMouseDown(0)) then
@@ -721,6 +724,7 @@ local function DrawOutpost()
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, { 10, 8 })
     local flags = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_AlwaysAutoResize, ImGuiWindowFlags_NoCollapse,
         ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoFocusOnAppearing)
+    flags = bit.bor(flags, C.Layer('outpost'))
     if (imgui.Begin('Outpost warps##imoutpost', { true }, flags)) then
         imgui.PushStyleColor(ImGuiCol_Text, GOLD)
         imgui.Text(op.jeuno and 'Outpost Teleport (Jeuno)' or 'Outpost Teleport')

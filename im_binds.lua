@@ -76,7 +76,28 @@ local function Run(b)
     end
 end
 
+-- Is that key really down right now? A key's release can be missed (eaten by the game or another
+-- addon, or let go while the game wasn't in focus), and then it stayed "held" forever: that's how
+-- a binding got recorded as "Hold Space + X". Windows is asked directly before a key counts as held.
+local KeyDown = nil
+do
+    local okF, ffi = pcall(require, 'ffi')
+    if (okF) then
+        pcall(ffi.cdef, 'short __stdcall GetAsyncKeyState(int vKey);')
+        local okU, user32 = pcall(ffi.load, 'user32')
+        if (okU) then
+            KeyDown = function(vk)
+                local ok, r = pcall(user32.GetAsyncKeyState, vk)
+                if (not ok) then return true end -- can't tell: trust what we saw
+                return bit.band(r, 0x8000) ~= 0
+            end
+        end
+    end
+end
 local function OtherHeld(dev, btn)
+    if (KeyDown ~= nil) then
+        for k, v in pairs(held.key) do if (v and not KeyDown(k)) then held.key[k] = nil end end
+    end
     for d, t in pairs(held) do
         for k, v in pairs(t) do
             if (v and not (d == dev and k == btn)) then return { dev = d, btn = k } end

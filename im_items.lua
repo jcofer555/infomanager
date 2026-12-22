@@ -204,6 +204,7 @@ local function DrawReminder()
     end
     imgui.SetNextWindowSize({ 360, 0 }, ImGuiCond_FirstUseEver or 4)
     local flags = bit.bor(ImGuiWindowFlags_NoCollapse or 32, ImGuiWindowFlags_AlwaysAutoResize or 64)
+    flags = bit.bor(flags, C.Layer('remind'))
     if (C.Begin('Item reminder##imremind', nil, flags)) then
         for i, m in ipairs(miss) do
             imgui.TextColored({ 1.0, 0.75, 0.3, 1 }, 'You have no ' .. m.label .. '.')
