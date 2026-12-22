@@ -6217,21 +6217,9 @@ local function DrawInfoWindow()
             imgui.EndCombo()
         end
 
-        -- Hide button at the top right: hides the whole window (/info shows it again).
+        -- Hide button right after the Character picker: hides the whole window (/info shows it again).
         do
-            -- Right edge of the content area (leaves room for a scrollbar), so it is never cut off.
-            local tw = imgui.CalcTextSize('Hide')
-            if (type(tw) == 'table') then tw = tw.x or tw[1] end
-            local okP, pad = pcall(function() return imgui.GetStyle().FramePadding end)
-            local px = (okP and type(pad) == 'table') and (pad.x or pad[1]) or 4
-            local bw = (tonumber(tw) or 28) + 2 * (tonumber(px) or 4) + 2
-            local right = imgui.GetWindowWidth() - 10
-            local okR, rx = pcall(imgui.GetWindowContentRegionMax)
-            if (okR) then
-                if (type(rx) == 'table') then rx = rx.x or rx[1] end
-                if (type(rx) == 'number' and rx > 0) then right = rx end
-            end
-            imgui.SameLine(math.max(right - bw, 0))
+            imgui.SameLine(0, 12)
             local bx, by = imgui.GetCursorScreenPos()
             info.lastHideButtonPos = { bx, by } -- used when the X hides the window
             if (imgui.Button('Hide##infowindow')) then
