@@ -91,7 +91,7 @@ end
 
 function M.present()
     if (H.dirty and os.clock() >= H.saveAt) then
-        H.saveAt = os.clock() + 30
+        H.saveAt = os.clock() + 10 -- at most 10 seconds of chat lost if the game closes or crashes
         pcall(Save)
     end
 end

@@ -4806,10 +4806,14 @@ local DATES = { 'All dates', 'Today', 'Yesterday', 'Last 7 days', 'Last 30 days'
 
 local function Load()
     local saved = ReadInfo(FILE)
+    -- A save cut short (game closed or crashed while writing): use the last good copy.
+    if (type(saved) ~= 'table' and info.C ~= nil) then saved = info.C.Load('gil_history.lua') end
     H.all = (type(saved) == 'table') and saved or {}
 end
 
 local function Save()
+    -- Written to a new file first and swapped in, keeping the old one as .bak (a crash can't wipe it).
+    if (info.C ~= nil and info.C.Save('gil_history.lua', H.all)) then return end
     ashita.fs.create_dir(infoDir)
     local f = io.open(FILE, 'w')
     if (not f) then return end
@@ -4898,7 +4902,16 @@ local function Tick()
     if (H.seenChar ~= char) then
         -- Logged in or switched characters: start from the current balance.
         H.seenChar, H.seen, H.pending = char, gil, nil
-        if (e.last ~= gil) then e.last = gil; Save() end
+        if (e.last ~= gil) then
+            -- Gil changed while the addon wasn't running (reloaded, or turned off): one row for it.
+            if (type(e.last) == 'number') then
+                e.rows = e.rows or {}
+                e.rows[#e.rows + 1] = { t = os.time(), d = gil - e.last, b = gil, src = 'While the addon was off' }
+                while (#e.rows > MAX_ROWS) do table.remove(e.rows, 1) end
+            end
+            e.last = gil
+            Save()
+        end
         return
     end
     if (gil == H.seen) then H.pending = nil; return end
@@ -5221,16 +5234,18 @@ local KINDS = { 'EXP', 'Limit points', 'EXP lost', 'Level up', 'Level down' }
 
 local function Load()
     local saved = ReadInfo(FILE)
+    if (type(saved) ~= 'table' and info.C ~= nil) then saved = info.C.Load('exp_history.lua') end -- last good copy
     X.all = (type(saved) == 'table') and saved or {}
 end
 
 local function Save()
+    X.dirty = false
+    if (info.C ~= nil and info.C.Save('exp_history.lua', X.all)) then return end -- safe swap, old file kept as .bak
     ashita.fs.create_dir(infoDir)
     local f = io.open(FILE, 'w')
     if (not f) then return end
     f:write('return ' .. Serialize(X.all))
     f:close()
-    X.dirty = false
 end
 
 local function JobNow()

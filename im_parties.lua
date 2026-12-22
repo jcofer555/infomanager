@@ -71,7 +71,22 @@ local function Tick()
     if (H.me ~= me) then H.me, H.last, H.pending = me, nil, nil end -- another character: start over
     local snap = Snapshot()
     if (snap == nil) then return end
-    if (H.last == nil) then H.last = snap; return end -- first read: the party you're already in isn't a join
+    if (H.all == nil) then Load() end
+    if (H.last == nil) then
+        -- First read after a load: compare with the party saved last time (if that was within the
+        -- hour), so joins and leaves while the addon was reloading still show up.
+        local box = H.all[me]
+        if (box ~= nil and type(box.roster) == 'table' and os.time() - (box.rosterAt or 0) < 3600) then
+            H.last = box.roster
+        else
+            H.last = snap
+            if (box ~= nil or next(snap) ~= nil) then
+                box = box or { rows = {} }; H.all[me] = box
+                box.roster, box.rosterAt = snap, os.time(); H.dirty = true
+            end
+            return
+        end
+    end
     if (Same(snap, H.last)) then H.pending = nil; return end
     -- Wait one more read: zoning empties the list for a moment.
     if (H.pending == nil or not Same(snap, H.pending)) then H.pending = snap; return end
@@ -84,10 +99,18 @@ local function Tick()
         if (H.last[n] == nil) then Add(me, { t = now, n = n, e = 'Joined', p = v.p, j = v.job }) end
     end
     H.last, H.pending = snap, nil
+    local box = H.all[me] or { rows = {} }
+    H.all[me] = box
+    box.roster, box.rosterAt = snap, now -- the party as it is now, for the next load
+    H.dirty, H.saveAt = true, 0 -- joins and leaves are rare: save right away
 end
 
 function M.present()
     pcall(Tick)
+    -- Keep the saved party fresh (its time says whether it can be trusted after a reload).
+    if (H.me ~= nil and H.all ~= nil and H.all[H.me] ~= nil and os.time() - (H.all[H.me].rosterAt or 0) > 300 and H.last ~= nil) then
+        H.all[H.me].roster, H.all[H.me].rosterAt = H.last, os.time(); H.dirty = true
+    end
     if (H.dirty and os.clock() >= H.saveAt) then
         H.saveAt = os.clock() + 30
         pcall(Save)

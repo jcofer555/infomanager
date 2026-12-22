@@ -144,7 +144,7 @@ end
 
 function M.present()
     if (H.dirty and os.clock() >= H.saveAt) then
-        H.saveAt = os.clock() + 60
+        H.saveAt = os.clock() + 20 -- at most 20 seconds lost if the game closes or crashes
         pcall(Save)
     end
 end

@@ -69,12 +69,14 @@ function M.RecentText(secs)
     return table.concat(parts, ', ')
 end
 
-local function Commit(char, changes)
+local function Commit(char, changes, srcOverride)
     if (H.all == nil) then Load() end
     local e = H.all[char] or { rows = {} }
     H.all[char] = e
+    e.snap = H.snap -- kept in the file so changes while the addon is off show up after a reload
     local src, who = 'Other', nil
-    if (info.gilhist and info.gilhist.Explain) then
+    if (srcOverride ~= nil) then src = srcOverride
+    elseif (info.gilhist and info.gilhist.Explain) then
         local ok, s, w = pcall(info.gilhist.Explain)
         if (ok) then src, who = s or 'Other', w end
     end
@@ -109,6 +111,15 @@ function M.present()
     if (snap == nil) then return end
     if (H.snapChar ~= char or H.snap == nil) then
         H.snapChar, H.snap, H.pending = char, snap, nil
+        -- Compare with the bags saved last time: what changed while the addon wasn't running.
+        if (H.all == nil) then Load() end
+        local e = H.all[char]
+        if (e ~= nil and type(e.snap) == 'table') then
+            local changes = Diff(e.snap, snap)
+            if (#changes > 0 and #changes <= 80) then Commit(char, changes, 'While the addon was off'); return end
+        end
+        if (e == nil) then e = { rows = {} }; H.all[char] = e end
+        if (e.snap == nil or not Same(e.snap, snap)) then e.snap = snap; Save() end
         return
     end
     if (Same(H.snap, snap)) then H.pending = nil; return end

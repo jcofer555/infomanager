@@ -227,6 +227,8 @@ To keep a setup, type a name and click **Save set**. Saved sets are kept per cha
 
 ## History tab
 
+Everything in History is saved on your PC (in `config\addons\infomanager`) and is there after an addon reload or a game restart. Gil, EXP, items and parties are written right after each change, chat within 10 seconds and combat within 20 seconds (and all of them when the addon unloads). Each save writes a new file and keeps the previous one as `.bak`, so a crash mid-save can't wipe your history. Gil, items and party members that changed while the addon wasn't running (during a reload) are added as one row marked **While the addon was off**.
+
 **Parties:** every player who joins or leaves your party or alliance, with the date and time, their job and level, and which party they were in (My party, Party 2 or Party 3). **Show: People** lists each player once with how many times they joined, the time spent together, last job and last seen. Filter by event, party, date or a name (saved in `party_history.lua`, 5000 per character).
 
 **Combat:** your and your party / alliance members' (and their pets') melee rounds, ranged attacks, weapon skills, spells, abilities and items, with the target and the result (damage, hits / crits / misses, healing), plus damage and healing totals for what the filters show. Filter by who, type, target, date or search (saved in `combat_log.lua`, the newest 8000 actions per character).
