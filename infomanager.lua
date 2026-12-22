@@ -6283,7 +6283,10 @@ local function DrawInfoWindow()
                 -- Each built-in tab draws itself (BeginTabItem ... EndTabItem); module tabs come from
                 -- info.ModTabs(). They are drawn in the order set on Settings > Tabs and checks.
                 if (info.tabEntries == nil) then
+                    -- info.tabContent[name] = the tab's contents alone (for combined tabs shown as sections).
+                    info.tabContent = {}
                     local function Simple(name, fn)
+                        info.tabContent[name] = fn
                         return function(dd)
                             if (info.selectTab == name) then
                                 info.selectTab = nil
@@ -6296,6 +6299,7 @@ local function DrawInfoWindow()
                         end
                     end
                     local function LogTab(name, kind, areas)
+                        info.tabContent[name] = function(dd) DrawLog(dd, kind, areas) end
                         return function(dd)
                             local fl = info.guides.TabFlags(kind)
                             if (info.selectTab == name) then info.selectTab = nil; fl = bit.bor(fl, ImGuiTabItemFlags_SetSelected or 2) end
@@ -6363,7 +6367,7 @@ local function DrawInfoWindow()
                         ['Key Items'] = Simple('Key Items', function(dd) DrawKeyItems(dd) end),
                         ['Quests'] = LogTab('Quests', 'quests', QuestAreas),
                         ['Missions'] = LogTab('Missions', 'missions', MissionAreas),
-                        ['Items'] = function()
+                        ['Items'] = (function() info.tabContent['Items'] = function() Items.Draw() end; return nil end)() or function()
                             -- /find selects this tab on the frame after it is typed.
                             local itemsFlags = info.selectItemsTab and (ImGuiTabItemFlags_SetSelected or 2) or 0
                             info.selectItemsTab = false
@@ -6396,7 +6400,14 @@ local function DrawInfoWindow()
                 for _, name in ipairs(info.settings.TopOrder()) do
                     local g = (name:sub(1, 6) == 'group:') and info.TabGroupByKey(name) or nil
                     if (g ~= nil) then
-                        if (info.settings.Shown(name)) then info.DrawTabGroup(g, name, DrawOne) end
+                        if (info.settings.Shown(name)) then
+                            info.DrawTabGroup(g, name, DrawOne, function(m)
+                                local fn = (modByName[m] ~= nil) and modByName[m].draw or (info.tabContent and info.tabContent[m])
+                                if (fn == nil) then return end
+                                local okT, errT = pcall(fn, d)
+                                if (not okT) then imgui.TextColored({ 1, 0.4, 0.4, 1 }, 'Error: ' .. tostring(errT)) end
+                            end)
+                        end
                     else
                         DrawOne(name)
                     end
@@ -7837,7 +7848,8 @@ function info.TabGroupsWith(tab)
     end
     return out
 end
-function info.DrawTabGroup(g, key, DrawOne)
+-- g.style 'sections': the tabs show one under another, each under its own header (in the group's order).
+function info.DrawTabGroup(g, key, DrawOne, DrawContent)
     local vis = g.tabs
     if (#vis == 0) then return end
     local sel = (info.selectTab == key)
@@ -7850,7 +7862,20 @@ function info.DrawTabGroup(g, key, DrawOne)
     if (sel) then open = imgui.BeginTabItem(g.name .. '##' .. key, nil, ImGuiTabItemFlags_SetSelected or 2)
     else open = imgui.BeginTabItem(g.name .. '##' .. key) end
     if (open) then
-        if (imgui.BeginTabBar('##tg' .. key)) then
+        info.curTabFrame = key
+        if (g.style == 'sections') then
+            for _, m in ipairs(vis) do
+                if (info.selectTab == m) then info.selectTab = nil end
+                if (m == 'Items') then info.selectItemsTab = false end
+                imgui.PushID('tgs' .. m)
+                if (imgui.CollapsingHeader(m, ImGuiTreeNodeFlags_DefaultOpen or 32)) then
+                    if (m == 'Metrics') then info.curTabFrame = 'Metrics' end
+                    DrawContent(m)
+                    imgui.Spacing()
+                end
+                imgui.PopID()
+            end
+        elseif (imgui.BeginTabBar('##tg' .. key)) then
             for _, m in ipairs(vis) do DrawOne(m, true) end
             imgui.EndTabBar()
         end

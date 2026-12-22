@@ -16,7 +16,7 @@ return function(info, ctx)
 local C = info.C
 local M = {}
 
-local F = { newName = { '' }, rename = {}, msg = nil }
+local F = { newName = { '' }, newStyle = 'subtabs', rename = {}, msg = nil }
 
 local function WS()
     info.windowSettings = info.windowSettings or {}
@@ -135,8 +135,14 @@ end
 
 local function DrawGroups(locked)
     imgui.Text('Combined tabs')
-    imgui.TextDisabled('A combined tab holds other tabs: they show as a row of tabs inside it.')
+    imgui.TextDisabled('A combined tab holds other tabs, either as a row of tabs inside it (subtabs) or all on one page,')
+    imgui.TextDisabled('one under another, each with its tab name as a header (sections). Either way you set the order.')
     if (not locked) then
+        imgui.Text('Show the tabs in it as:')
+        imgui.SameLine()
+        if (imgui.RadioButton('Subtabs##arrns', F.newStyle == 'subtabs')) then F.newStyle = 'subtabs' end
+        imgui.SameLine()
+        if (imgui.RadioButton('Sections on one page##arrnc', F.newStyle == 'sections')) then F.newStyle = 'sections' end
         imgui.SetNextItemWidth(180)
         imgui.InputText('##arrnew', F.newName, 40)
         imgui.SameLine()
@@ -147,7 +153,7 @@ local function DrawGroups(locked)
             elseif (NameTaken(nm)) then F.msg = 'There is already a tab called ' .. nm .. '.'
             else
                 local gs = Groups()
-                gs[#gs + 1] = { name = nm, tabs = {} }
+                gs[#gs + 1] = { name = nm, tabs = {}, style = (F.newStyle == 'sections') and 'sections' or nil }
                 F.newName[1] = ''
                 F.msg = 'Made ' .. nm .. '. Now add tabs to it below.'
                 Save()
@@ -161,10 +167,21 @@ local function DrawGroups(locked)
     for gi, g in ipairs(gs) do
         g.tabs = (type(g.tabs) == 'table') and g.tabs or {}
         imgui.PushID('arrg' .. gi)
-        local head = g.name .. ((#g.tabs == 0) and '  (empty: not shown yet)' or ('  (' .. #g.tabs .. ' tabs)'))
+        local kind = (g.style == 'sections') and 'sections' or 'subtabs'
+        local head = g.name .. ((#g.tabs == 0) and '  (empty: not shown yet)' or ('  (' .. #g.tabs .. ' tabs as ' .. kind .. ')'))
         if (imgui.CollapsingHeader(head .. '###arrgh' .. gi)) then
             imgui.Indent(10)
             if (#g.tabs == 0) then imgui.TextDisabled('Add a tab to show it in the tab bar.') end
+            if (locked) then
+                imgui.TextDisabled('Shown as ' .. kind .. '.')
+            else
+                imgui.Text('Show as:')
+                imgui.SameLine()
+                if (imgui.RadioButton('Subtabs##arrgs', g.style ~= 'sections')) then g.style = nil; Save() end
+                imgui.SameLine()
+                if (imgui.RadioButton('Sections on one page##arrgc', g.style == 'sections')) then g.style = 'sections'; Save() end
+                C.Tip('Sections: every tab in it shows on one page under a header with its name\n(click a header to fold it). The order below is the order of the sections.')
+            end
             local to, from, out = nil, nil, nil
             for i, t in ipairs(g.tabs) do
                 imgui.Text(i .. '. ' .. t)
@@ -221,6 +238,7 @@ end
 
 local function DrawSectionOrder(locked)
     imgui.Text('Order inside tabs')
+    imgui.TextDisabled('(The order of the sections in a combined tab is set in that combined tab above.)')
     imgui.TextDisabled('Put the parts of a tab in the order you like. Combined or not, it works the same.')
     for li, l in ipairs(info.SECTIONS or {}) do
         imgui.PushID('arrs' .. li)
