@@ -160,6 +160,68 @@ local function Eligible(d, need, quests, missions, cop)
     return false
 end
 
+-- HAAP.I rewards and their point prices (HorizonXI wiki, HAAP.I page). The mounts are left out:
+-- they aren't inventory items we can count.
+local HAAP_SHOP = {
+    { "Beastmen's Seal", 1 }, { "Kindred's Seal", 2 }, { "Ginuva's Theory", 1 }, { 'Schultz Stratagems', 2 },
+    { 'Dragon Chronicles', 2 }, { "Miratete's Memoirs", 4 }, { 'Aern Axe II', 250 }, { 'Aern Spear II', 250 },
+    { 'Aern Dagger II', 250 }, { 'Aern Staff II', 250 }, { 'Aern Sword II', 250 }, { 'Carbie Cap', 1500 },
+}
+-- After HAAP.I tells you your total, watch the inventory for a few minutes: each reward that shows up
+-- takes its price off your points.
+local shop = { untilT = 0, counts = nil, checkAt = 0, ids = nil }
+local function ShopIds()
+    if (shop.ids ~= nil) then return shop.ids end
+    local ids = {}
+    for _, r in ipairs(HAAP_SHOP) do
+        local it = C.ItemByName(r[1])
+        if (it ~= nil) then ids[it.Id] = r end
+    end
+    shop.ids = ids
+    return ids
+end
+local function ShopCounts()
+    local ids, out = ShopIds(), {}
+    local ok = pcall(function()
+        local inv = C.Mem():GetInventory()
+        for j = 0, inv:GetContainerCountMax(0) do
+            local e = inv:GetContainerItem(0, j)
+            if (e ~= nil and ids[e.Id] ~= nil) then
+                out[e.Id] = (out[e.Id] or 0) + ((e.Count ~= nil and e.Count > 0) and e.Count or 1)
+            end
+        end
+    end)
+    return ok and out or nil
+end
+local function ShopStart()
+    shop.counts = ShopCounts()
+    shop.untilT = os.clock() + 300
+end
+M.present = function()
+    if (shop.counts == nil or os.clock() > shop.untilT or os.clock() - shop.checkAt < 1) then return end
+    shop.checkAt = os.clock()
+    if (not C.InGame()) then shop.counts = nil; return end
+    local now = ShopCounts()
+    if (now == nil) then return end
+    local me = C.PlayerName()
+    local spent, bought = 0, {}
+    for id, r in pairs(ShopIds()) do
+        local d = (now[id] or 0) - (shop.counts[id] or 0)
+        if (d > 0) then
+            spent = spent + d * r[2]
+            bought[#bought + 1] = (d > 1) and (d .. ' ' .. r[1]) or r[1]
+        end
+    end
+    shop.counts = now
+    if (spent == 0 or me == nil or H[me] == nil or H[me].points == nil) then return end
+    local old = H[me].points
+    H[me].points = math.max(0, old - spent)
+    H[me].seen = os.time()
+    SaveH()
+    ctx.say(string.format('HAAP points updated: %d (was %d, bought %s for %d).', H[me].points, old, table.concat(bought, ', '), spent))
+    shop.untilT = os.clock() + 300
+end
+
 M.text_in = function(e)
     local line = C.CleanText(e.message_modified or e.message or '')
     -- Talking to HAAP.I in Selbina: "HAAP.I : You currently have 4 Points!" is your total.
@@ -178,6 +240,7 @@ M.text_in = function(e)
         else
             ctx.say(string.format('HAAP points updated: %d (was %d).', total, old))
         end
+        ShopStart()
         return
     end
     local n = line:match('(%d[%d,]*)%s+HAAP [Pp]oints?') or line:match('HAAP [Pp]oints?[^%d]*(%d[%d,]*)')
