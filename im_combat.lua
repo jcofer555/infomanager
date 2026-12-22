@@ -33,6 +33,7 @@ end
 
 function M.packet_in(e)
     if (e.id ~= 0x028) then return end
+    if (not info.settings.Tab('Status')) then return end -- last mob is shown on the Status tab
     local me = C.MyServerId()
     if (me == 0) then return end
     local ok, a = pcall(C.ParseAction, e.data)

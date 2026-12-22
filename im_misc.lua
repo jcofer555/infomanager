@@ -240,6 +240,7 @@ local function EcoItem(msg)
 end
 
 function M.text_in(e)
+    if (not info.settings.Tab('Resets')) then return end -- Eco Warrior is on the Resets tab
     local msg = e.message_modified or e.message
     if (type(msg) == 'string' and msg:lower():find('indigested', 1, true)) then pcall(EcoItem, msg); return end
     if (type(msg) ~= 'string' or not msg:find('Eeko%-Weeko')) then return end

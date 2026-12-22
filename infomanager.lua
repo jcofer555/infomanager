@@ -2346,6 +2346,7 @@ end
 -- direction of the Windurst Consulate and Bastok Consulate."). `done` = { nation = true } from that
 -- line: the nation list is set to match, and the Eco timer is stamped if it wasn't running.
 function info.EcoSync(done)
+    if (not info.settings.Tab('Resets')) then return end
     local name = AshitaCore:GetMemoryManager():GetParty():GetMemberName(0)
     if (name == nil or name == '' or next(done) == nil) then return end
     LoadInfo()
@@ -2376,6 +2377,10 @@ end
 
 local lastResetCmd = 0
 function info.RecordReset(key, force, nation)
+    if (not info.settings.Tab('Resets')) then -- Resets tab turned off: nothing is recorded
+        if (not force) then print(chat.header('InfoManager'):append(chat.message('The Resets tab is turned off, so resets are not recorded.'))) end
+        return
+    end
     -- Ignore a second identical command arriving within 0.4s (the same double-fire /info guards against).
     local now = os.clock()
     if (now - lastResetCmd < 0.4) then return end
@@ -5397,6 +5402,21 @@ local TAB_WORK = {
     ['Items'] = 'saving bag contents for the Items tab and /find',
     ['History'] = 'recording gil, EXP and item changes',
     ['Metrics'] = 'the damage parser running in the background',
+    ['Currencies'] = 'saving currencies from the Currencies menus',
+    ['Key Items'] = 'saving key items (unless Resets, To-Do, Trials or Battlefields is still on)',
+    ['Quests'] = 'saving the quest log (unless Missions, Jobs, Trials or Battlefields is still on)',
+    ['Missions'] = 'saving the mission log (unless Quests, Jobs, Trials or Battlefields is still on)',
+    ['Skills'] = 'reading skill-ups from chat',
+    ['Rank'] = 'reading fame from chat (unless Skills is still on)',
+    ['Status'] = 'the auto /checkparam and last-mob tracking',
+    ['Resets'] = 'recording resets (ENM, Eco, Highwind), ENM chat lines, Highwind alerts and timers, and the Highwind clipboard helper',
+    ['Timers'] = 'the timers overlay, timer alerts and timer chat lines',
+    ['Friends'] = 'friend location sharing (the helper stops) and the Zone column scan',
+    ['Blacklist'] = 'blocking tells and invites from blacklisted players and the auto-reply',
+    ['Bindings'] = 'your button and key bindings',
+    ['HAAP'] = 'reading your HAAP points and purchases',
+    ['Trials'] = 'reading trial progress from the quest log',
+    ['Lookup'] = 'the /lookup command',
 }
 local CHECKS = {
     { 'tally', 'Gil and Items windows', 'The small Gil window (Gil, Total gil, session) and Items window on screen. Each also has its own Show / Hide on the Show / Hide bar. Item rows are set on the Items window panel page.' },
@@ -5436,6 +5456,28 @@ end
 local function On(key)
     local o = WS().off
     return not (o and o[key])
+end
+
+-- True when at least one of these tabs is in use (shown on its own or inside a shown combined tab).
+local function Any(...)
+    for _, n in ipairs({ ... }) do if (Tab(n)) then return true end end
+    return false
+end
+-- Background checks that only feed some tabs: they stop when none of those tabs is in use.
+-- (Shared data keeps coming in while any tab that reads it is on.)
+local CHECK_TABS = {
+    currency = { 'Currencies' },
+    keyitems = { 'Key Items', 'Resets', 'To-Do', 'Trials', 'Battlefields' },
+    log = { 'Quests', 'Missions', 'Jobs', 'Trials', 'Battlefields' },
+    fame = { 'Rank', 'Skills' },
+    skillups = { 'Skills' },
+    cpauto = { 'Status' },
+}
+-- A check is on and, if it only feeds some tabs, one of them is in use.
+local function Run(key)
+    if (not On(key)) then return false end
+    local t = CHECK_TABS[key]
+    return t == nil or Any(unpack(t))
 end
 
 -- Every tab name in the order chosen on Settings > General > Window & checks (new tabs go at the end).
@@ -5599,7 +5641,7 @@ local function Draw()
     end
 end
 
-return { Tab = Tab, On = On, Draw = Draw, Order = Order, Set = Set, TopOrder = TopOrder, SetTopOrder = SetTopOrder, Shown = Shown, TAB_WORK = TAB_WORK }
+return { Tab = Tab, On = On, Run = Run, Any = Any, CHECK_TABS = CHECK_TABS, Draw = Draw, Order = Order, Set = Set, TopOrder = TopOrder, SetTopOrder = SetTopOrder, Shown = Shown, TAB_WORK = TAB_WORK }
 end)()
 -- ===== end Settings tab =====
 -- ===== Abilities tab =====
@@ -6233,7 +6275,7 @@ local function DrawInfoWindow()
     if (nowClock - lastAutoRefresh >= AUTO_REFRESH_SECONDS) then
         lastAutoRefresh = nowClock
         pcall(info.CollectInfo)
-        if (checkparam_on_info and not info.windowHidden and info.settings.On('cpauto')) then
+        if (checkparam_on_info and not info.windowHidden and info.settings.Run('cpauto')) then
             pcall(BeginCapture, true, checkparam_hide_on_refresh)
         end
     end
@@ -8239,10 +8281,10 @@ ashita.events.register('mouse', 'infomanager_mouse_cb', function(e)
 end)
 ashita.events.register('d3d_present', 'infomanager_aggro_cb', function() info.aggro.Present() end)
 ashita.events.register('packet_in', 'infomanager_expboost_cb', function(e) if (info.settings.On('expboost')) then return OnExpBoostPacket(e) end end)
-ashita.events.register('packet_in', 'infomanager_packet_cb', function(e) if (info.settings.On('currency')) then return OnCurrencyPacket(e) end end)
+ashita.events.register('packet_in', 'infomanager_packet_cb', function(e) if (info.settings.Run('currency')) then return OnCurrencyPacket(e) end end)
 ashita.events.register('packet_in', 'infomanager_conquest_cb', function(e) if (info.settings.On('conquest')) then return OnConquestPacket(e) end end)
-ashita.events.register('packet_in', 'infomanager_keyitems_cb', function(e) if (info.settings.On('keyitems')) then return OnKeyItemPacket(e) end end)
-ashita.events.register('packet_in', 'infomanager_log_cb', function(e) if (info.settings.On('log')) then return OnLogPacket(e) end end)
+ashita.events.register('packet_in', 'infomanager_keyitems_cb', function(e) if (info.settings.Run('keyitems')) then return OnKeyItemPacket(e) end end)
+ashita.events.register('packet_in', 'infomanager_log_cb', function(e) if (info.settings.Run('log')) then return OnLogPacket(e) end end)
 ashita.events.register('packet_in', 'infomanager_items_cb', function(e) if (info.settings.Tab('Items')) then return Items.OnPacket(e) end end)
 ashita.events.register('packet_in', 'infomanager_metricspkt_cb', function(e) if (info.settings.Tab('Metrics')) then info.metrics.OnPacket(e) end end)
 ashita.events.register('d3d_present', 'infomanager_itemsave_cb', function() if (info.settings.Tab('Items')) then Items.Tick() end end)
@@ -8252,8 +8294,8 @@ ashita.events.register('packet_in', 'infomanager_cpzone_cb', function(e)
     if (e.id == 0x00B) then info.cpZoning = true
     elseif (e.id == 0x00A) then info.cpZoning = false; info.cpZoneAt = os.clock() end
 end)
-ashita.events.register('text_in', 'infomanager_skills_cb', function(e) if (info.settings.On('skillups')) then pcall(info.skills.OnText, e) end end)
-ashita.events.register('text_in', 'infomanager_fame_cb', function(e) if (info.settings.On('fame')) then return OnFameText(e) end end)
+ashita.events.register('text_in', 'infomanager_skills_cb', function(e) if (info.settings.Run('skillups')) then pcall(info.skills.OnText, e) end end)
+ashita.events.register('text_in', 'infomanager_fame_cb', function(e) if (info.settings.Run('fame')) then return OnFameText(e) end end)
 ashita.events.register('text_in', 'infomanager_exphist_text_cb', function(e) if (info.settings.Tab('History')) then pcall(info.exphist.OnText, e) end end)
 ashita.events.register('d3d_present', 'infomanager_exphist_cb', function() pcall(info.exphist.Tick) end)
 ashita.events.register('unload', 'infomanager_exphist_unload_cb', function() if (info.exphist.X.dirty) then pcall(info.exphist.Save) end end)

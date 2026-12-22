@@ -439,11 +439,25 @@ local function SyncHighwindTimers()
         else info.timers.Remove('hw:' .. a) end
     end
 end
+local resetsWas = nil
 M.present = function()
     DrawClock()
-    if (M.CheckHighwindFile) then pcall(M.CheckHighwindFile) end
-    pcall(HighwindAlerts)
-    pcall(SyncHighwindTimers)
+    -- Highwind belongs to the Resets tab: with it off, no imports, alerts, timers or clipboard helper.
+    local on = info.settings.Tab('Resets')
+    if (on ~= resetsWas) then
+        if (resetsWas ~= nil) then
+            if (not on and M.StopWatch ~= nil) then pcall(function() if (M.WatchAlive()) then M.StopWatch() end end)
+            elseif (on and S.hwWatchAuto and M.StartWatch ~= nil) then pcall(function() if (not M.WatchAlive()) then M.StartWatch() end end) end
+        elseif (not on and M.StopWatch ~= nil) then
+            pcall(function() if (M.WatchAlive()) then M.StopWatch() end end) -- started with the addon, but the tab is off
+        end
+        resetsWas = on
+    end
+    if (on) then
+        if (M.CheckHighwindFile) then pcall(M.CheckHighwindFile) end
+        pcall(HighwindAlerts)
+        pcall(SyncHighwindTimers)
+    end
     pcall(C.AlertPresent)
 end
 
@@ -978,6 +992,7 @@ local function WatchAlive()
     hwWatch.alive = t ~= nil and math.abs(os.time() - t) <= 6
     return hwWatch.alive
 end
+
 M.WatchAlive = WatchAlive
 local function ScriptPath()
     for _, d in ipairs({ (addon ~= nil and type(addon.path) == 'string') and addon.path or nil, AshitaCore:GetInstallPath() .. 'addons\\infomanager\\' }) do
@@ -1015,6 +1030,7 @@ if (S.hwWatchAuto) then pcall(function() if (not WatchAlive()) then M.StartWatch
 -- airships, that airship's kill time (same as its Killed button).
 local hwSeen = 0
 M.text_in = function(e)
+    if (not info.settings.Tab('Resets')) then return end
     local msg = e.message_modified or e.message
     if (type(msg) ~= 'string' or not msg:find('defeats the Highwind', 1, true)) then return end
     local low = msg:gsub('[\30\31].', '')
@@ -1031,6 +1047,10 @@ M.text_in = function(e)
     end
 end
 M.command = function(cmd, args)
+    if ((cmd == 'hwshare' or cmd == 'hwwatch') and not info.settings.Tab('Resets')) then
+        ctx.say('The Resets tab is turned off, so Highwind is off too.')
+        return true
+    end
     if (cmd == 'hwshare') then
         -- /hwshare [channel] [name]: share every airship's Highwind spawn time in chat.
         local ch = nil

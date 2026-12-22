@@ -198,6 +198,7 @@ local function ShopStart()
     shop.untilT = os.clock() + 60
 end
 M.present = function()
+    if (not info.settings.Tab('HAAP')) then shop.counts = nil; return end
     if (shop.counts == nil or os.clock() > shop.untilT or os.clock() - shop.checkAt < 1) then return end
     shop.checkAt = os.clock()
     if (not C.InGame()) then shop.counts = nil; return end
@@ -223,6 +224,7 @@ M.present = function()
 end
 
 M.text_in = function(e)
+    if (not info.settings.Tab('HAAP')) then return end
     local line = C.CleanText(e.message_modified or e.message or '')
     -- Talking to HAAP.I in Selbina: "HAAP.I : You currently have 4 Points!" is your total.
     local total = line:find('HAAP', 1, true) and line:match('[Yy]ou currently have%s+(%d[%d,]*)%s+[Pp]oints?')

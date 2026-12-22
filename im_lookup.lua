@@ -190,6 +190,7 @@ end
 -- Open the lookup on an item: /lookup <name>
 function M.command(cmd, args)
     if (cmd ~= 'lookup') then return false end
+    if (not info.settings.Tab('Lookup')) then ctx.say('The Lookup tab is turned off.'); return true end
     local q = table.concat(args, ' ', 2)
     L.search[1] = q
     info.lookupKind = 'Items'

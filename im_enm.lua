@@ -72,6 +72,7 @@ local function FloridReminder()
 end
 
 M.packet_in = function(e)
+    if (not info.settings.Tab('Resets')) then return end
     if (e.id == 0x055) then
         local data = e.data_modified or e.data
         local t = data:byte(0x84 + 1)
@@ -96,6 +97,7 @@ end
 
 local lastBoss = {}
 M.text_in = function(e)
+    if (not info.settings.Tab('Resets')) then return end
     local msg = e.message_modified or e.message
     if (type(msg) ~= 'string' or not msg:find('defeats the ', 1, true)) then return end
     local line = C.CleanText(msg)
@@ -110,6 +112,7 @@ M.text_in = function(e)
 end
 
 M.present = function()
+    if (not info.settings.Tab('Resets')) then return end
     if (floridTold or not C.InGame() or os.clock() - (M.checkAt or -10) < 5) then return end
     M.checkAt = os.clock() -- check every 5 seconds
     if (FloridReminder()) then

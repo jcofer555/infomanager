@@ -75,6 +75,7 @@ info.timers = {
 
 -- Repeating timers roll over; "tell me in chat" timers say so once when they finish.
 function M.present()
+    if (not info.settings.Tab('Timers')) then return end -- Timers tab off: no overlay, alerts or chat lines
     local now = os.time()
     local changed = false
     for _, t in ipairs(S.list) do

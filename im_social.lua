@@ -87,7 +87,10 @@ local function ReplyPass(name)
     local t = replyPass[Norm(name)]
     return t ~= nil and os.clock() < t
 end
-local function Blocked(name) return InList(S.black, name) ~= nil and not ReplyPass(name) end
+local function Blocked(name)
+    if (not info.settings.Tab('Blacklist')) then return false end -- Blacklist tab off: nothing is blocked
+    return InList(S.black, name) ~= nil and not ReplyPass(name)
+end
 local function MaybeReply(from)
     if (not S.blackReply or from == nil or from == '') then return end
     local k = Norm(from)
@@ -102,6 +105,10 @@ local function Cap(n) n = (n or ''):gsub('[^%a]', ''); return n:sub(1, 1):upper(
 
 -- ----- blocking -----
 M.command = function(cmd, args, e)
+    if (cmd == 'friendshare' and not info.settings.Tab('Friends')) then
+        ctx.say('The Friends tab is turned off, so location sharing is off too.')
+        return true
+    end
     if (cmd == 'friendshare') then
         if (M.ToggleHelper) then M.ToggleHelper() end
         return true
@@ -487,6 +494,7 @@ end
 -- A friend's tell "InfoManager location key: <key>" fills in their row (friends list only).
 -- Called from packet_in for incoming tells (chat mode 3), so the sender name is the real one.
 function M.OnKeyTell(from, msg)
+    if (not info.settings.Tab('Friends')) then return end
     local k = C.CleanText(msg):match('^%s*InfoManager location key:%s*(%S+)%s*$')
     if (k == nil) then return end
     local fi = InList(S.friends, from)
@@ -498,7 +506,21 @@ function M.OnKeyTell(from, msg)
         ctx.say('Location key from ' .. S.friends[fi].name .. ' saved on their Friends row.')
     end
 end
-M.present = function() pcall(ScanWhere); pcall(ShareTick) end
+local friendsWas = nil
+M.present = function()
+    local on = info.settings.Tab('Friends')
+    if (on ~= friendsWas) then
+        if (not on) then
+            -- Friends tab off: tell the server you stopped sharing, then stop the helper.
+            pcall(WriteOut, false); share.sentOff = true
+            pcall(function() if (C.HelperAlive(SHARE_HELPER)) then C.StopHelper(SHARE_HELPER) end end)
+        elseif (friendsWas ~= nil and S.share.auto and S.share.on) then
+            pcall(function() if (not C.HelperAlive(SHARE_HELPER)) then C.StartHelper('friend_share.ps1', SHARE_HELPER) end end)
+        end
+        friendsWas = on
+    end
+    if (on) then pcall(ScanWhere); pcall(ShareTick) end
+end
 local function DrawBlacklist()
     imgui.SetNextItemWidth(140)
     imgui.InputText('Name##bladd', F.badd, 32)

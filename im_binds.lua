@@ -123,6 +123,7 @@ local function Typing()
 end
 
 M.key = function(e)
+    if (not info.settings.Tab('Bindings')) then return end
     local vk = SAME[e.wparam] or e.wparam
     local lp = tonumber(e.lparam) or 0
     if (lp < 0) then lp = lp + 4294967296 end
@@ -135,6 +136,7 @@ M.key = function(e)
     held.key[vk] = true
 end
 M.xinput_button = function(e)
+    if (not info.settings.Tab('Bindings')) then return end
     local b, down = e.button, (e.state == 1)
     if (not down) then held.pad[b] = nil; return end
     if (held.pad[b]) then return end
@@ -146,6 +148,7 @@ local DBTN = { [48] = 12, [49] = 13, [50] = 14, [51] = 15, [52] = 8, [53] = 9, [
 local DPAD = { [0] = 0, [9000] = 3, [18000] = 1, [27000] = 2 }
 local dpad = nil
 M.dinput_button = function(e)
+    if (not info.settings.Tab('Bindings')) then return end
     if (e.button == 32) then
         local dir = DPAD[e.state]
         if (dpad ~= nil and dpad ~= dir) then M.xinput_button({ button = dpad, state = 0 }) end
@@ -155,7 +158,7 @@ M.dinput_button = function(e)
     end
     if (DBTN[e.button] ~= nil) then M.xinput_button({ button = DBTN[e.button], state = (e.state == 128) and 1 or 0 }) end
 end
-M.present = function() pcall(Tick) end
+M.present = function() if (info.settings.Tab('Bindings')) then pcall(Tick) end end
 
 -- ----- tab -----
 local function DrawTab()

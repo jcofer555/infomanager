@@ -82,6 +82,7 @@ end
 
 local lastMelee = {} -- [target server id] = true when my last action on it was a melee swing
 M.packet_in = function(e)
+    if (not info.settings.Tab('Trials')) then return end
     if (e.id == 0x028) then
         local me = C.MyServerId()
         if (me == 0) then return end
