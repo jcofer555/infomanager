@@ -381,6 +381,45 @@ if (C.DataTip == nil) then
         return rawTip(...)
     end
 end
+-- Table columns (user's ask): every column is as wide as the widest text in it. Tables that don't
+-- pick a sizing get SizingFixedFit, fixed widths given in code are dropped so columns fit their
+-- content, and the last column fills the rest of the row (so long text like a chat line or a guide's
+-- text gets the room that's left instead of making the table wider than the window).
+if (C.rawBeginTable == nil and imgui.BeginTable ~= nil) then
+    C.rawBeginTable, C.rawEndTable, C.rawSetupColumn = imgui.BeginTable, imgui.EndTable, imgui.TableSetupColumn
+    local FIXEDFIT = ImGuiTableFlags_SizingFixedFit or 0x2000
+    local SIZING = 0xE000 -- ImGuiTableFlags_SizingMask_
+    local WFIX = ImGuiTableColumnFlags_WidthFixed or 16
+    local WSTR = ImGuiTableColumnFlags_WidthStretch or 8
+    local stack = {} -- { cols, n, stretched } for each open table (tables can be nested)
+    imgui.BeginTable = function(id, cols, flags, ...)
+        flags = tonumber(flags) or 0
+        if (bit.band(flags, SIZING) == 0) then flags = bit.bor(flags, FIXEDFIT) end
+        local r = C.rawBeginTable(id, cols, flags, ...)
+        if (r) then stack[#stack + 1] = { cols = tonumber(cols) or 0, n = 0 } end
+        return r
+    end
+    imgui.EndTable = function(...)
+        stack[#stack] = nil
+        return C.rawEndTable(...)
+    end
+    imgui.TableSetupColumn = function(label, flags, width, ...)
+        local t = stack[#stack]
+        flags = tonumber(flags) or 0
+        if (t ~= nil) then
+            t.n = t.n + 1
+            if (bit.band(flags, WSTR) ~= 0) then t.stretched = true end
+            if (bit.band(flags, WSTR) == 0 and t.n == t.cols and not t.stretched) then
+                if (bit.band(flags, WFIX) ~= 0) then flags = flags - WFIX end
+                flags, width = bit.bor(flags, WSTR), nil -- last column: the rest of the row
+            elseif (bit.band(flags, WFIX) ~= 0) then
+                width = nil -- fit the widest text, not a guessed width
+            end
+        end
+        if (width ~= nil) then return C.rawSetupColumn(label, flags, width, ...) end
+        return C.rawSetupColumn(label, flags)
+    end
+end
 -- Every number slider in the addon (user's ask): - and + buttons step it, drag the slider to slide
 -- it, Ctrl+click the slider to type a number. It stays inside the slider's range.
 if (C.rawSliderInt == nil) then
