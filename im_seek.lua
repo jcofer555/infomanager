@@ -1,0 +1,69 @@
+-- InfoManager: who near you has the Seeking party flag up (shown on the LFP tab).
+-- The game only sends other players' details while they are near you (the players your client
+-- draws), and each player's update packet (0x00D) carries their flags: byte 0x21, bit 0x08 is the
+-- Seeking party flag (the same flag that puts the icon by their name). Nothing is sent; this only
+-- reads what the game already received. Players elsewhere in the zone, or found with /sea, can't
+-- be seen this way.
+return function(info, ctx)
+local imgui = require('imgui')
+local C = info.C
+local M = {}
+
+local seek = {} -- [index] = { id, name, at }
+
+local function U32(d, off)
+    local a, b, c, e = d:byte(off + 1, off + 4)
+    return (a or 0) + (b or 0) * 256 + (c or 0) * 65536 + (e or 0) * 16777216
+end
+
+M.packet_in = function(e)
+    if (e.id == 0x00A or e.id == 0x00B) then seek = {}; return end -- zoned
+    if (e.id ~= 0x00D) then return end
+    if (not info.settings.Tab('LFP')) then return end
+    local d = e.data_modified or e.data
+    local mask = d:byte(0x0A + 1) or 0
+    local idx = (d:byte(0x08 + 1) or 0) + (d:byte(0x08 + 2) or 0) * 256
+    if (bit.band(mask, 0x20) ~= 0) then seek[idx] = nil; return end -- went out of range
+    if (bit.band(mask, 0x04) == 0) then return end                  -- no flags in this update
+    local flags = d:byte(0x21 + 1) or 0
+    if (bit.band(flags, 0x08) ~= 0) then
+        seek[idx] = { id = U32(d, 0x04), at = os.time() }
+    else
+        seek[idx] = nil
+    end
+end
+
+local function Rows()
+    local out = {}
+    local ok, ent = pcall(function() return C.Mem():GetEntity() end)
+    if (not ok or ent == nil) then return out end
+    for idx, s in pairs(seek) do
+        local okN, name = pcall(function() return ent:GetName(idx) end)
+        local okI, sid = pcall(function() return ent:GetServerId(idx) end)
+        if (okN and type(name) == 'string' and name ~= '' and (not okI or sid == s.id)) then
+            local okD, d2 = pcall(function() return ent:GetDistance(idx) end)
+            out[#out + 1] = { name = name, dist = (okD and type(d2) == 'number') and math.sqrt(d2) or nil }
+        else
+            seek[idx] = nil -- gone, or that slot is someone else now
+        end
+    end
+    table.sort(out, function(a, b) return a.name:lower() < b.name:lower() end)
+    return out
+end
+
+function info.DrawSeekers()
+    local rows = Rows()
+    local title = string.format('Seeking a party near you (%d)###lfpseek', #rows)
+    if (not imgui.CollapsingHeader(title)) then return end
+    imgui.TextDisabled('Players near you with the Seeking party flag up. Only players close enough for your')
+    imgui.TextDisabled('game to show them count, not the whole zone or /sea results.')
+    if (#rows == 0) then imgui.TextDisabled('Nobody near you has it up right now.'); return end
+    for _, r in ipairs(rows) do
+        imgui.Text(r.name)
+        if (r.dist ~= nil) then imgui.SameLine(160); imgui.TextDisabled(string.format('%.0f yalms', r.dist)) end
+    end
+    imgui.Separator()
+end
+
+return M
+end

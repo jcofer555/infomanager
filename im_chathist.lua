@@ -37,11 +37,6 @@ function M.Tidy(s)
     s = s:gsub('^<([^>%s]+)>%s*', '%1: ') -- linkshell / linkshell 2: "Name: hi", not "<Name> hi"
     return s
 end
--- The words without who said them, for pasting into the game's chat box.
-local function MessageOnly(s)
-    return s:match('^<[^>]+>%s*(.*)') or s:match('^%([^)]+%)%s*(.*)') or s:match('^>>[^:]+:%s*(.*)')
-        or s:match('^[^%s:>]+>>%s*(.*)') or s:match('^[^%s:]+:%s*(.*)') or s
-end
 local function Load()
     H.all = C.Load('chat_history.lua') or {}
     -- Lines saved before names were cleaned: clean them now.
@@ -138,6 +133,7 @@ end
 
 function M.Draw()
     if (H.all == nil) then Load() end
+    H.fChar = info.HistChar and info.HistChar() or nil -- the character picked at the top of the window
     local gh = info.gilhist
     local rows, chars, months = {}, {}, {}
     for char, e in pairs(H.all) do
@@ -151,14 +147,7 @@ function M.Draw()
     end
 
     local LX = 110
-    local p
-    imgui.Text('Character:'); imgui.SameLine(LX)
-    local list = { { 'All characters' } }
-    for _, c in ipairs(gh.SortedSet(chars)) do list[#list + 1] = { c, c } end
-    local cn = {}
-    for _, v in ipairs(list) do cn[#cn + 1] = v[1] end
-    p = gh.Combo('##chchar', 'Character', H.fChar or 'All characters', list, info.NameWidth(cn))
-    if (p) then H.fChar = p[2] end
+    local p, list
     imgui.Text('Channel:'); imgui.SameLine(LX)
     list = { { 'All channels' } }
     for _, c in ipairs(CHANNELS) do list[#list + 1] = { c, c } end
@@ -186,9 +175,7 @@ function M.Draw()
     if (#shown > 1500) then imgui.SameLine(); imgui.TextDisabled('(the newest 1500 are listed; search or filter to find older lines)') end
     if (#rows == 0) then imgui.TextDisabled('No chat saved yet. Say, tell, party, linkshell, shout and yell lines are saved from now on while the addon runs.') end
 
-    imgui.TextDisabled('Copy puts the words on the clipboard (Shift+click: the whole line with the name) to paste in the game\'s chat box with Ctrl+V.')
-    if (H.copied ~= nil and os.clock() - H.copied < 2) then imgui.SameLine(); C.Green('Copied.') end
-    local cols = { '', 'Date and time', 'Channel', 'Line' }
+    local cols = { 'Date and time', 'Channel', 'Line' }
     local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable)
     if (imgui.BeginTable('##chathist', #cols, flags, { 0, -4 })) then
         imgui.TableSetupScrollFreeze(0, 1)
@@ -197,7 +184,6 @@ function M.Draw()
         end
         local st = info.SortHeader('chathist', cols)
         info.SortRows(shown, st, {
-            function(x) return 0 end,
             function(x) return x.r.t or 0 end,
             function(x) return x.r.c end,
             function(x) return x.r.m end,
@@ -207,15 +193,9 @@ function M.Draw()
             local x = shown[i]
             local r = x.r
             imgui.TableNextRow()
-            imgui.TableSetColumnIndex(0)
-            if (imgui.SmallButton('Copy##chc' .. i)) then
-                local whole = imgui.GetIO().KeyShift
-                pcall(imgui.SetClipboardText, whole and (r.m or '') or MessageOnly(r.m or ''))
-                H.copied = os.clock()
-            end
-            imgui.TableSetColumnIndex(1); imgui.Text(os.date('%Y-%m-%d %H:%M:%S', r.t or 0))
-            imgui.TableSetColumnIndex(2); imgui.TextColored(COLORS[r.c] or { 1, 1, 1, 1 }, r.c or '?')
-            imgui.TableSetColumnIndex(3); DrawLine(r.m or '')
+            imgui.TableSetColumnIndex(0); imgui.Text(os.date('%Y-%m-%d %H:%M:%S', r.t or 0))
+            imgui.TableSetColumnIndex(1); imgui.TextColored(COLORS[r.c] or { 1, 1, 1, 1 }, r.c or '?')
+            imgui.TableSetColumnIndex(2); DrawLine(r.m or '')
         end
         imgui.EndTable()
     end

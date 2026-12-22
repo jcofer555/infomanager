@@ -127,6 +127,7 @@ end
 -- ---------- drawing ----------
 function M.Draw()
     if (H.all == nil) then Load() end
+    H.fChar = info.HistChar and info.HistChar() or nil -- the character picked at the top of the window
     local gh = info.gilhist
     local rows, chars, srcs, months = {}, {}, {}, {}
     for char, e in pairs(H.all) do
@@ -142,14 +143,7 @@ function M.Draw()
     table.sort(rows, function(a, b) return (a.r.t or 0) > (b.r.t or 0) end)
 
     local LX = 110
-    local p
-    imgui.Text('Character:'); imgui.SameLine(LX)
-    local list = { { 'All characters' } }
-    for _, c in ipairs(gh.SortedSet(chars)) do list[#list + 1] = { c, c } end
-    local cn = {}
-    for _, v in ipairs(list) do cn[#cn + 1] = v[1] end
-    p = gh.Combo('##ihchar', 'Character', H.fChar or 'All characters', list, info.NameWidth(cn))
-    if (p) then H.fChar = p[2] end
+    local p, list
     imgui.Text('Direction:'); imgui.SameLine(LX)
     local DIRS = { 'All', 'Came in', 'Went out' }
     list = {}

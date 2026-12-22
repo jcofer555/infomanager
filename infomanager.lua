@@ -2827,6 +2827,13 @@ local LogFilter = { quests = { status = 1, area = 1 }, missions = { status = 1, 
 local LogSearch = { quests = { '' }, missions = { '' } }
 local StatusOptions = { 'All', 'Current', 'Completed', 'Not started' }
 
+-- History shows the character picked at the top of the Character Info window (else the one logged in).
+function info.HistChar()
+    if (infoSelected ~= nil and infoSelected ~= '') then return infoSelected end
+    local ok, n = pcall(function() return AshitaCore:GetMemoryManager():GetParty():GetMemberName(0) end)
+    return (ok and n ~= '' and n) or nil
+end
+
 -- Window positions kept per character (im_winpos.lua swaps them on a character change).
 -- info.RegisterPos(key, get, set): get() returns a table of numbers, set(t) puts them back and
 -- makes that window move there.
@@ -4381,6 +4388,7 @@ local function Draw()
     local name = CharName()
     if (name == nil) then imgui.Text('Log in to use this tab.'); return end
     local levels, mainId = Levels()
+    if (info.DrawSeekers ~= nil) then pcall(info.DrawSeekers) end -- players near you with the Seeking party flag (im_seek.lua)
 
     local function JobGrid(lvOf, picks, tag)
         local col = 0
@@ -5043,6 +5051,7 @@ end
 
 local function Draw()
     if (H.all == nil) then Load() end
+    H.fChar = info.HistChar() -- the character picked at the top of the window
     local rows = AllRows()
 
     -- Choices for the dropdowns come from the history itself.
@@ -5055,14 +5064,7 @@ local function Draw()
     end
 
     local LX = 110
-    local p
-    imgui.Text('Character:'); imgui.SameLine(LX)
-    local list = { { 'All characters' } }
-    for _, c in ipairs(SortedSet(chars)) do list[#list + 1] = { c, c } end
-    local cn = {}
-    for _, v in ipairs(list) do cn[#cn + 1] = v[1] end
-    p = Combo('##ghchar', 'Character', H.fChar or 'All characters', list, info.NameWidth(cn))
-    if (p) then H.fChar = p[2] end
+    local p, list
 
     imgui.Text('Direction:'); imgui.SameLine(LX)
     list = {}
@@ -5293,6 +5295,7 @@ local function IsLevel(k) return k == 'Level up' or k == 'Level down' end
 
 local function Draw()
     if (X.all == nil) then Load() end
+    X.fChar = info.HistChar() -- the character picked at the top of the window
     local rows = {}
     local chars, srcs, jobs, months = {}, {}, {}, {}
     for char, e in pairs(X.all) do
@@ -5310,13 +5313,6 @@ local function Draw()
 
     local LX = 110
     local p, list
-    imgui.Text('Character:'); imgui.SameLine(LX)
-    list = { { 'All characters' } }
-    for _, c in ipairs(G.SortedSet(chars)) do list[#list + 1] = { c, c } end
-    local cn = {}
-    for _, v in ipairs(list) do cn[#cn + 1] = v[1] end
-    p = G.Combo('##xhchar', 'Character', X.fChar or 'All characters', list, info.NameWidth(cn))
-    if (p) then X.fChar = p[2] end
 
     imgui.Text('Type:'); imgui.SameLine(LX)
     list = { { 'All types' } }
@@ -5437,6 +5433,7 @@ local TAB_WORK = {
     ['HAAP'] = 'reading your HAAP points and purchases',
     ['Trials'] = 'reading trial progress from the quest log',
     ['Lookup'] = 'the /lookup command',
+    ['LFP'] = 'watching for players near you with the Seeking party flag',
 }
 local CHECKS = {
     { 'tally', 'Gil and Items windows', 'The small Gil window (Gil, Total gil, session) and Items window on screen. Each also has its own Show / Hide on the Show / Hide bar. Item rows are set on the Items window panel page.' },
@@ -8106,7 +8103,7 @@ function info.DrawModTab(t, d)
 end
 function info.LoadMods()
     local files = { 'im_common.lua', 'im_items.lua', 'im_fame.lua', 'im_combat.lua', 'im_history.lua', 'im_social.lua', 'im_chathist.lua',
-        'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_timers.lua', 'im_lists.lua', 'im_enm.lua', 'im_binds.lua', 'im_misc.lua', 'im_arrange.lua', 'im_sync.lua', 'im_winpos.lua' }
+        'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_timers.lua', 'im_lists.lua', 'im_enm.lua', 'im_binds.lua', 'im_misc.lua', 'im_arrange.lua', 'im_sync.lua', 'im_seek.lua', 'im_winpos.lua' }
     local base = (addon ~= nil and type(addon.path) == 'string') and addon.path or (AshitaCore:GetInstallPath() .. 'addons\\infomanager\\')
     for _, f in ipairs(files) do
         local chunk, err = loadfile(base .. f)
