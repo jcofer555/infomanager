@@ -34,7 +34,7 @@ local function BtnName(dev, b) return (dev == 'pad') and (PAD[b] or ('Button ' .
 
 local WINDOWS = { { 'main', 'Character Info window (/info)' }, { 'metrics', 'Metrics window' }, { 'gil', 'Gil window' },
     { 'bags', 'Bags window' }, { 'items', 'Items window' }, { 'timers', 'Timers window' }, { 'clock', 'Clock' },
-    { 'efparty', 'Send the wore-off party message (Food & effect reminders)' } }
+    { 'efparty', 'Send the wore-off party message (Effects Reminders)' } }
 local function WinName(k) for _, w in ipairs(WINDOWS) do if (w[1] == k) then return w[2] end end return k end
 
 -- Built-in shortcuts, to warn about clashes.

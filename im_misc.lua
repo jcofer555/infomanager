@@ -307,6 +307,15 @@ end
 -- An ability, spell or anything else that puts a status effect on you: pick the effect by name
 -- (the game's own list), and it is reminded the same way as food when that effect isn't on.
 S.effects = S.effects or {}
+-- Food used to have its own section; it is now the first entry of the same list (user's ask).
+if (not S.food.inList) then
+    table.insert(S.effects, 1, { name = 'Food', ids = { C.BUFF_FOOD }, on = S.food.on ~= false, wait = S.food.wait or 3,
+        again = S.food.again or 0, before = S.food.before or 0, zoneReset = S.food.zoneReset ~= false, town = S.food.town == true,
+        alert = S.food.alert })
+    S.food.inList = true
+    S.food.on = false -- the old food check stays off; the list entry does the work
+    pcall(Save)
+end
 for _, ef in ipairs(S.effects) do ef.alert = C.AlertDefaults(ef.alert) end
 local buffNames = nil -- { { id, name } } from the game's resources
 local function BuffNames()
@@ -408,9 +417,7 @@ local function EffectsTick()
 end
 local EF = { add = { '' } }
 local function DrawEffects()
-    imgui.Separator()
-    imgui.Text('Other effects to keep up')
-    imgui.TextDisabled('Any ability or spell that puts an effect on you (Protect, Haste, Berserk, Reraise...): same reminders as food.')
+    imgui.TextWrapped('Reminds you when an effect isn\'t on: food, or anything an ability or spell puts on you (Protect, Haste, Berserk, Reraise...). Add one by name below.')
     local del = nil
     for i, ef in ipairs(S.effects) do
         local v = { ef.on ~= false }
@@ -474,26 +481,7 @@ local function DrawEffects()
     end
 end
 
-local function DrawFood()
-    local v = { S.food.on == true }
-    if (imgui.Checkbox('Remind me when I have no food effect##foodon', v)) then S.food.on = v[1]; Save() end
-    if (not S.food.on) then DrawEffects(); return end
-    imgui.PushItemWidth(160)
-    local w = { tonumber(S.food.wait) or 3 }
-    if (imgui.SliderInt('Minutes without food before the first reminder##foodwait', w, 0, 30)) then S.food.wait = w[1]; Save() end
-    local ag = { tonumber(S.food.again) or 0 }
-    if (imgui.SliderInt('Remind again every (minutes, 0 = only once)##foodagain', ag, 0, 30)) then S.food.again = ag[1]; Save() end
-    local bf = { tonumber(S.food.before) or 0 }
-    if (imgui.SliderInt('Warn before my food wears off (minutes, 0 = off)##foodbefore', bf, 0, 10)) then S.food.before = bf[1]; Save() end
-    imgui.PopItemWidth()
-    local zr = { S.food.zoneReset == true }
-    if (imgui.Checkbox('Zoning starts the count again##foodzone', zr)) then S.food.zoneReset = zr[1]; Save() end
-    local tw = { S.food.town == true }
-    if (imgui.Checkbox('Remind me in town too##foodtown', tw)) then S.food.town = tw[1]; Save() end
-    imgui.TextDisabled('Besides the chat line:')
-    if (C.AlertSettings(S.food.alert, 'food')) then Save() end
-    DrawEffects()
-end
+local function DrawFood() DrawEffects() end
 
 -- ----- outpost warp helper -----
 -- Talking to an outpost teleporter (Jeanvirgaud in Northern San d'Oria, Conrad in Metalworks,
@@ -783,7 +771,6 @@ info.SleepPacket = SleepPacket
 local cursorSet = false
 function M.present()
     pcall(DrawQuit)
-    pcall(FoodTick)
     pcall(EffectsTick)
     pcall(DrawEffectPending)
     pcall(OutpostTick)
@@ -1129,7 +1116,7 @@ M.settings = {
     { name = 'Mouse & quick logout', draw = DrawPad },
     { name = 'TrueFont', draw = DrawTrueFont },
     { name = 'TrueFPS', draw = DrawTrueFPS },
-    { name = 'Food & effect reminders', draw = DrawFood },
+    { name = 'Effects Reminders', draw = DrawFood },
     { name = 'Window layers', draw = function() C.LayerSettings() end },
     { name = 'Outpost warps', draw = function()
         local v = { S.outpost == true }

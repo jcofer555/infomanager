@@ -187,11 +187,9 @@ The **Theme** dropdown above the tabs recolors the Character Info window, the Sh
 and the Gil, Items and Bags windows. Choices: Default, Midnight, Crimson, Forest, Amethyst, Ocean, Gold, Slate and
 Light. Your pick is saved in `window_settings.lua`.
 
-## Food & effect reminders
+## Effects Reminders
 
-Settings > **Food & effect reminders** (on by default): when you've been outside town for 3 minutes in a row (zoning starts the count again) and no food effect is on, it says so in chat once, plus an optional screen flash and/or beep. After you eat, it reminds you again when the food wears off. Options: how many minutes outside town before it reminds you, remind again every N minutes (0 = once), warn N minutes before food wears off, whether zoning restarts the count, and whether to remind in town too.
-
-**Other effects to keep up** (same page): add any effect an ability or spell puts on you (Protect, Haste, Berserk, Reraise, Signet...; type part of the name and pick it from the game's list) and it's reminded the same way as food when it isn't on, with its own options (minutes before the first reminder, remind again, warn before it wears off, zoning, town, flash / beep). Each can be ticked off or removed. **When it wears off, offer a "Tell party" button** (off by default) pops up a small window with a **Tell party** button ("Protect wore off." in /p); nothing is said unless you click it or press a Bindings shortcut set to *Send the wore-off party message*, so it stays within HorizonXI's no-automation rule.
+Settings > **Effects Reminders**: one list of effects to keep up. **Food** is the first entry (on by default); add anything an ability or spell puts on you (Protect, Haste, Berserk, Reraise, Signet...; type part of the name and pick it from the game's list). When an effect isn't on, outside town, it says so in chat (plus an optional screen flash and/or beep). Each entry has the same options: minutes without it before the first reminder, remind again every N minutes (0 = once), warn N minutes before it wears off, whether zoning restarts the count, and whether to remind in town too. Each can be ticked off or removed. **When it wears off, offer a "Tell party" button** (off by default) pops up a small window with a **Tell party** button ("Protect wore off." in /p); nothing is said unless you click it or press a Bindings shortcut set to *Send the wore-off party message*, so it stays within HorizonXI's no-automation rule.
 
 ## Aggro warning tint
 
@@ -254,7 +252,7 @@ Each EXP or limit point gain in chat ("You gain 120 experience points", includin
 
 ## Settings tab
 
-The Settings tab has these pages: Tabs and checks, Items window panel, Bags & reminders, Clock, Mouse & quick logout, TrueFont, TrueFPS, Food reminder, Window layers, Outpost warps, Gil goal, Show / Hide bar and Credits.
+The Settings tab has these pages: Tabs and checks, Items window panel, Bags & reminders, Clock, Mouse & quick logout, TrueFont, TrueFPS, Effects Reminders, Window layers, Outpost warps, Gil goal, Show / Hide bar and Credits.
 
 **Controller tabs** (Tabs and checks, on by default): while the Character Info window is showing, D-pad Left / Right moves a highlight over the tabs (shown at the top of the window) and A opens that tab. Only those presses are kept from the game, and A only while the highlight is up (4 seconds after your last press). B x3 / X x3 still hide / show the window.
 
