@@ -98,6 +98,7 @@ local function MenuShort()
     local n = ashita.memory.read_string(hdr + 0x46, 16):gsub('%z', ''):gsub('%s+$', '')
     return n:match('^menu%s+(.+)') or n
 end
+info.MenuShort = function() local ok, m = pcall(MenuShort); return ok and m or '' end
 local function GameUiUp()
     local ok, r = pcall(function()
         local m = MenuShort()

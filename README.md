@@ -165,6 +165,10 @@ Metrics commands such as `/met reset` and `/met nano` still work. If the tab sho
 - There is one Walkthrough window and one Key item window; opening another quest or key item shows it in the same window. Both can be resized by dragging an edge or the bottom-right corner.
 - In the **Key Items** tab, double-click a key item to see every quest and mission that names it, with Completed / Current / Not started. Click one to jump to it in the Quests or Missions tab (it's highlighted and its walkthrough opens).
 
+## Bindings tab
+
+Your own shortcuts. Click **Record a button or key** and press it (hold another button or key first for a combination like *Hold LB + A*), pick how many quick presses (1 to 5), then choose what it does: **run a command** (any slash command; several separated by `;`) or **show / hide a window** (Character Info, Metrics, Gil, Bags, Items, Timers, Clock). Works with Xbox controllers (XInput or DirectInput) and the keyboard. Presses still reach the game, so pick ones the game and xmacro don't need; the tab warns when a pattern clashes with a built-in one (B x3, X x3, Esc x3, LB / RB x3, Ctrl / Alt x3) or with xmacro's LB / RB. Keyboard bindings don't fire while you're typing in chat. **Test** runs one, **Delete** removes it, and **Max time between presses** sets how quick the presses must be. Saved for all characters in `binds.lua`.
+
 ## Resets from key items
 
 **Test Your Mite**, **Pulling the Strings** and **Pulling the Plug** read your key items (from the list the server sends when you zone): the Resets tab shows each as **ready** when you hold its entry key item (Astral Covenant, Shaft Gate Operating Dial, Censer of Acrimony). If you hold a **Florid Stone** but not the Astral Covenant, it reminds you in chat and on the Resets tab to trade it to Ghebi Damomohe in Lower Jeuno (I-7). The fight is recorded as done (same as `/testyourmite` etc.) when chat says its boss was defeated (Pasuk, Fantoccini, Memory Receptacle) or when the key item gets used up.
