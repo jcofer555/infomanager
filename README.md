@@ -252,7 +252,7 @@ Each EXP or limit point gain in chat ("You gain 120 experience points", includin
 
 ## Settings tab
 
-The Settings tab has these pages: **General** (with its own tabs: Reminders, Gil, ENM messages, Effects Reminders, Window & checks, Helpers, Mouse & quick logout, Window layers and Outpost warps, plus Aggro warning), Items window panel, Bags, Clock, TrueFont, TrueFPS, Arrange tabs, Show / Hide bar and Credits.
+The Settings tab has these pages: **General** (with its own tabs: Reminders, Gil, ENM messages, Effects Reminders, Window & checks, Helpers, Window layers and Outpost warps, plus Aggro warning), Items window panel, Bags, Clock, TrueFont, TrueFPS, Arrange tabs, Show / Hide bar and Credits.
 
 **Aggro warning** (Settings > General > Aggro warning): the tint on / off, **Off while on a chocobo** (back on with 1 minute left) and **Ignore monsters this many yalms above / below** (0 = every height). The Aggro checkbox above the tabs still turns the tint on or off.
 
@@ -294,7 +294,7 @@ XIUI (and similar overlays) draws on a layer that is always above every window, 
 
 **Clock:** a Vana'diel clock window that shows the time and day (in its element color), and optionally the Vana'diel date, the day's element, moon phase, on Lightsday when **Movalpolos Water** gives Refresh (on its own rows under the rest, while your MP is below the moon phase number, per the HorizonXI wiki; on by default) with a small **Use** button that shows only when you have one in your inventory, your MP is below that number and no food effect is on (it can't be clicked while the clock is locked), your local time (12 or 24 hour, with or without seconds), zone name, your **map grid square** like `(J-5)` (the same square the game's `<pos>` and map show; raw X / Y / Z is a separate option) and a **compass** (which way you face). It shows at character select too. Options: stacked or one-line layout, compass style (a ring with N / E / S / W and an arrow, a heading strip, the old needle, or text only), **North up** (the arrow turns) or **Turn with me** (the ring turns so where you face is always up), compass size and colors, text color and size, background, and locking it in place. It never pulls itself in front of other windows, and it hides while a game menu, the map or a cutscene is up, including small menus like the target menu (Chat, Magic, Abilities) unless you untick **Small menus too**; only typing in chat keeps it showing (addon windows are always drawn above the game's own windows, so stepping aside is the only way to stay behind them). It never turns off Ashita's own "clock" addon. The time shown in the game's own main menu is part of the game and can't be removed. `/clock` toggles it.
 
-**Mouse & quick logout:** **Draw a mouse pointer over addon windows** stops the pointer from disappearing over addon windows.
+**Mouse & quick logout** (at the bottom of the **Bindings** tab): **Draw a mouse pointer over addon windows** stops the pointer from disappearing over addon windows.
 
 **Quick logout / shutdown** (off by default): press **LB** or **Ctrl three times quickly** for a "Log out?" prompt, or **RB** or **Alt three times quickly** for "Shut down?". Nothing is sent until you pick **Yes** (click it or press **Start**); **No**, B or Back cancels. A isn't used, because with xmacro the bumper presses leave its macro palette open and A would also run the highlighted macro. It works whether the game's gamepad setting uses XInput or DirectInput.
 

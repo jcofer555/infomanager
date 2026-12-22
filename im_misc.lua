@@ -1,6 +1,6 @@
 -- InfoManager: odds and ends.
 --  * Mouse pointer: draws a pointer while the mouse is over any addon window, so it doesn't vanish.
---  * Quick logout / shutdown (off by default, Settings > Mouse & quick logout): LB three times
+--  * Quick logout / shutdown (off by default, Bindings tab > Mouse & quick logout): LB three times
 --    quickly or Ctrl three times quickly asks "Log out?"; RB or Alt three times quickly asks
 --    "Shut down?". Nothing is sent until you pick Yes (click it, or press Start; B, Back or No
 --    cancels). A is left alone: xmacro's palette (opened by the same bumper) runs its macro on A.
@@ -1188,11 +1188,12 @@ local function DrawBarSettings()
     C.Tip('Puts back the built-in buttons and their order. Buttons you made stay (Remove deletes them).')
 end
 
+-- Mouse & quick logout is drawn at the bottom of the Bindings tab (im_binds).
+info.DrawPadSettings = function()
+    DrawPad()
+    C.ResetButton('pad', function() S.cursor, S.quit = true, false; Save() end, 'the mouse and quick logout options')
+end
 M.settings = {
-    { name = 'Mouse & quick logout', draw = function()
-        DrawPad()
-        C.ResetButton('pad', function() S.cursor, S.quit = true, false; Save() end)
-    end },
     { name = 'TrueFont', draw = function()
         DrawTrueFont()
         C.ResetButton('tfont', function() S.tfont = {}; Save() end, 'InfoManager\'s TrueFont option (TrueFont\'s own settings are untouched)')

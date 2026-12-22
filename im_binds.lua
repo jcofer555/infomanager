@@ -237,6 +237,15 @@ local function DrawTab()
     C.Tip('Presses closer together than this count as one pattern. The binding runs this long after your last press.')
 end
 
-M.tabs = { { name = 'Bindings', draw = DrawTab } }
+M.tabs = { { name = 'Bindings', draw = function()
+    DrawTab()
+    if (info.DrawPadSettings ~= nil) then
+        imgui.Spacing()
+        if (imgui.CollapsingHeader('Mouse & quick logout##bindpad', ImGuiTreeNodeFlags_DefaultOpen or 32)) then
+            local ok, err = pcall(info.DrawPadSettings)
+            if (not ok) then imgui.TextDisabled(tostring(err)) end
+        end
+    end
+end } }
 return M
 end

@@ -5553,7 +5553,7 @@ local function Draw()
     info.selectSettings = nil
     -- Pages shown as tabs inside General (in this order); every other page has its own tab.
     local GENERAL = { 'Reminders', 'Gil', 'ENM messages', 'Effects Reminders', 'Aggro warning', 'Window & checks',
-        'Helpers', 'Mouse & quick logout', 'Window layers', 'Outpost warps' }
+        'Helpers', 'Window layers', 'Outpost warps' }
     local pages, inGeneral = { ['Window & checks'] = DrawGeneral, ['Aggro warning'] = function() info.aggro.DrawSettings() end }, {}
     for _, n in ipairs(GENERAL) do inGeneral[n] = true end
     for _, m in ipairs(info.mods) do
