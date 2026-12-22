@@ -28,12 +28,22 @@ local COLORS = {
 local H = { all = nil, dirty = false, saveAt = 0, fChar = nil, fCh = nil, fDate = 0, fMonth = nil, search = { '' } }
 
 local LineText
+-- After an auto-translate phrase the game's closing mark left a stray "(" ("{Selbina}("), and
+-- linkshell lines start with [1] / [2] (the channel column already says which).
+function M.Tidy(s)
+    s = s:gsub('}%(', '}')
+    s = s:gsub('^%[[12]%]%s*', '')
+    return s
+end
 local function Load()
     H.all = C.Load('chat_history.lua') or {}
     -- Lines saved before names were cleaned: clean them now.
     for _, e in pairs(H.all) do
         for _, r in ipairs(e.rows or {}) do
-            if (r.m ~= nil and r.m:find('[\127-\255]')) then r.m = r.m:gsub('[\127-\255]', ''); H.dirty = true end
+            if (r.m ~= nil) then
+                local m = M.Tidy((r.m:gsub('[\127-\255]', '')))
+                if (m ~= r.m) then r.m = m; H.dirty = true end
+            end
         end
     end
 end
@@ -55,7 +65,7 @@ function LineText(s)
     -- The game marks player names (and some symbols) with bytes that aren't text: they showed as
     -- ?? around names like <??Zenshi??>. Keep plain text only.
     s = s:gsub('[\127-\255]', '')
-    return s
+    return M.Tidy(s)
 end
 M.LineText = LineText
 
