@@ -19,7 +19,7 @@ Use the **Character** box at the top to pick which saved character to look at. T
 | Tab | What it shows |
 |---|---|
 | Status | Stats and resistances, plus details from `/checkparam` and a **hit rates** column: your melee and ranged hit and crit rates against the last monster you attacked and for the session, and how many of its attacks you avoided. **Share to chat** (at the bottom) sends any of Stats, Details, Resistances and Last mob (the hit rates column) to Say, Tell, Party, Linkshell, Linkshell2, Shout or Yell: one click sends it once, split into lines 2 seconds apart |
-| Jobs | The level of every job, in alphabetical order |
+| Jobs | The level of every job, in alphabetical order. **Share** says your jobs and levels (highest first) in a channel you pick |
 | Skills | Combat, Magic and Crafting skills in one tab, each in a section you can open or close, with the job they were captured on. Levels show decimals (like 6.1) counted from your skill-up messages (~ means the starting decimal was a guess until the next level). Combat and Magic have a **Highest** column: the best level seen on any job or level sync, gold when it's above your current level (hover for the job). Crafting lists HorizonXI's Clamming skill too, and a **Per hour** column: tick a craft to count its skill-ups per hour (counts restart when the addon reloads) |
 | Rank | Nation rank and fame. Type a fame level you already know; talking to the fame NPC or a fame achievement line in chat ("Achieve a fame level of 9 with the Tenshodo") replaces it |
 | Currencies | Every currency that isn't 0, with gil listed last |

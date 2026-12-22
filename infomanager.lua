@@ -6288,6 +6288,32 @@ local function DrawInfoWindow()
                     info.tabEntries = {
                         ['Status'] = Simple('Status', function(dd) DrawStatus(dd) end),
                         ['Jobs'] = Simple('Jobs', function(dd)
+                            if (info.C ~= nil and info.C.ShareButton ~= nil) then
+                                -- Share: unlocked jobs with levels, highest first, e.g. "Jobs (Name): WAR75 NIN37 ...".
+                                info.C.ShareButton('Share', 'jobsshare', function(prefix)
+                                    local ids = {}
+                                    for id, lv in pairs(dd.jobs or {}) do if ((tonumber(lv) or 0) > 0 and JobNames[id]) then ids[#ids + 1] = id end end
+                                    table.sort(ids, function(x, y)
+                                        local lx, ly = tonumber(dd.jobs[x]) or 0, tonumber(dd.jobs[y]) or 0
+                                        if (lx ~= ly) then return lx > ly end
+                                        return JobNames[x] < JobNames[y]
+                                    end)
+                                    local who = infoSelected or ''
+                                    local head = 'Jobs' .. ((who ~= '') and (' (' .. who .. ')') or '') .. ':'
+                                    local lines, line = {}, head
+                                    for _, id in ipairs(ids) do
+                                        local it = ' ' .. JobNames[id] .. tostring(dd.jobs[id])
+                                        if (#line + #it > 110 and line ~= head) then lines[#lines + 1] = line; line = head .. it else line = line .. it end
+                                    end
+                                    if (line ~= head) then lines[#lines + 1] = line end
+                                    if (#lines == 0) then lines[1] = head .. ' none unlocked yet' end
+                                    for i, l in ipairs(lines) do
+                                        if (i == 1) then info.C.Queue(prefix .. ' ' .. l)
+                                        else (function() info.C.Queue(prefix .. ' ' .. l) end):once((i - 1) * 2) end
+                                    end
+                                end)
+                                if (imgui.IsItemHovered()) then imgui.SetTooltip('Say your jobs and levels (highest first) in a chat channel you pick.') end
+                            end
                             if (imgui.BeginTable('jobs', 2, ImGuiTableFlags_RowBg)) then
                                 imgui.TableSetupColumn('Job')
                                 imgui.TableSetupColumn('Level')
