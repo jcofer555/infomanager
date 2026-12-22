@@ -102,6 +102,18 @@ local function MaybeReply(from)
     C.Queue('/t ' .. from .. ' ' .. txt)
 end
 local function Cap(n) n = (n or ''):gsub('[^%a]', ''); return n:sub(1, 1):upper() .. n:sub(2):lower() end
+-- For other tabs (LFP's "seeking a party near you"): is this name a friend, and add one.
+function info.IsFriend(name) return InList(S.friends, name) ~= nil end
+function info.AddFriend(name, note)
+    local n = Cap(name)
+    if (#n < 3 or InList(S.friends, n)) then return false end
+    local o = InList(S.black, n)
+    if (o) then table.remove(S.black, o) end
+    S.friends[#S.friends + 1] = { name = n, note = note or '' }
+    table.sort(S.friends, function(a, b) return a.name < b.name end)
+    Save()
+    return true
+end
 
 -- ----- blocking -----
 M.command = function(cmd, args, e)

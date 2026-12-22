@@ -10,6 +10,7 @@ local C = info.C
 local M = {}
 
 local seek = {} -- [index] = { id, name, at }
+local tell = { to = nil, msg = { '' } }
 
 local function U32(d, off)
     local a, b, c, e = d:byte(off + 1, off + 4)
@@ -66,9 +67,35 @@ function info.DrawSeekers()
     imgui.TextDisabled('Players near you with the Seeking party flag up. Only players close enough for your')
     imgui.TextDisabled('game to show them count, not the whole zone or /sea results.')
     if (#rows == 0) then imgui.TextDisabled('Nobody near you has it up right now.'); return end
-    for _, r in ipairs(rows) do
+    for i, r in ipairs(rows) do
         imgui.Text(r.name)
-        if (r.dist ~= nil) then imgui.SameLine(160); imgui.TextDisabled(string.format('%.0f yalms', r.dist)) end
+        if (r.dist ~= nil) then imgui.SameLine(130); imgui.TextDisabled(string.format('%.0f yalms', r.dist)) end
+        imgui.SameLine(210)
+        if (imgui.SmallButton('Tell##sktell' .. i)) then tell.to, tell.msg[1] = r.name, ''; imgui.OpenPopup('##sktellpop') end
+        C.Tip('Type a /tell to ' .. r.name .. ' and send it.')
+        imgui.SameLine()
+        if (imgui.SmallButton('Invite##skinv' .. i)) then C.Queue('/pcmd add ' .. r.name) end
+        C.Tip('Invites ' .. r.name .. ' to your party (/pcmd add).')
+        imgui.SameLine()
+        if (info.IsFriend ~= nil and info.IsFriend(r.name)) then
+            imgui.TextDisabled('Friend')
+        elseif (info.AddFriend ~= nil and imgui.SmallButton('Add friend##skfr' .. i)) then
+            if (info.AddFriend(r.name)) then ctx.say(r.name .. ' added to your Friends list.') end
+        end
+        C.Tip('Adds ' .. r.name .. ' to the Friends tab (Lists > Friends).')
+    end
+    if (imgui.BeginPopup('##sktellpop')) then
+        imgui.Text('Tell ' .. (tell.to or '?') .. ':')
+        imgui.SetNextItemWidth(320)
+        if (imgui.IsWindowAppearing()) then imgui.SetKeyboardFocusHere() end
+        local enter = imgui.InputText('##sktellmsg', tell.msg, 120, ImGuiInputTextFlags_EnterReturnsTrue or 32)
+        if ((enter or imgui.Button('Send##sktellsend')) and tell.to ~= nil and tell.msg[1]:gsub('%s', '') ~= '') then
+            C.Queue('/tell ' .. tell.to .. ' ' .. tell.msg[1])
+            imgui.CloseCurrentPopup()
+        end
+        imgui.SameLine()
+        if (imgui.Button('Cancel##sktellno')) then imgui.CloseCurrentPopup() end
+        imgui.EndPopup()
     end
     imgui.Separator()
 end
