@@ -318,38 +318,84 @@ local function OutpostNpc(index)
     if (not ok or type(n) ~= 'string') then return nil end
     return TELEPORTERS[n:lower()]
 end
+-- Drawn to look like the game's own menus (dark blue glass, light frame, white text), with no title
+-- bar, next to the teleporter's menu. You still pick the warp in the game's menu; this only shows
+-- what each choice is. Drag it once to where you like it and it stays there (S.outpostPos).
 local function DrawOutpost()
     if (not op.open) then return end
     if (os.clock() - op.at > 180 or not C.InGame()) then op.open = false; return end
     if (info.OutpostRows == nil) then return end
-    local open = { true }
-    imgui.SetNextWindowSize({ 560, 0 }, ImGuiCond_FirstUseEver or 4)
-    if (C.Begin('Outpost warps##imoutpost', open, 0)) then
-        if (imgui.RadioButton('From my nation##opfrom', not op.jeuno)) then op.jeuno = false end
+    local io = imgui.GetIO()
+    local okD, dw, dh = pcall(function() local d = io.DisplaySize; return d.x or d[1], d.y or d[2] end)
+    if (not okD or dw == nil) then dw, dh = 1920, 1080 end
+    local pos = S.outpostPos
+    if (pos ~= nil) then imgui.SetNextWindowPos({ pos[1], pos[2] }, op.placed and (ImGuiCond_FirstUseEver or 4) or (ImGuiCond_Always or 1))
+    else imgui.SetNextWindowPos({ dw * 0.5 + 170, dh * 0.5 }, op.placed and (ImGuiCond_FirstUseEver or 4) or (ImGuiCond_Always or 1), { 0, 0.5 }) end
+    op.placed = true
+    local GOLD = { 0.93, 0.85, 0.62, 1 }
+    local GREY = { 0.62, 0.64, 0.72, 1 }
+    imgui.PushStyleColor(ImGuiCol_WindowBg, { 0.03, 0.06, 0.20, 0.86 })
+    imgui.PushStyleColor(ImGuiCol_Border, { 0.80, 0.82, 0.92, 0.85 })
+    imgui.PushStyleColor(ImGuiCol_Text, { 1, 1, 1, 1 })
+    imgui.PushStyleColor(ImGuiCol_TableRowBg, { 0, 0, 0, 0 })
+    imgui.PushStyleColor(ImGuiCol_TableRowBgAlt, { 1, 1, 1, 0.04 })
+    imgui.PushStyleColor(ImGuiCol_TableBorderLight, { 1, 1, 1, 0.08 })
+    imgui.PushStyleColor(ImGuiCol_Button, { 0.15, 0.20, 0.42, 0.9 })
+    imgui.PushStyleColor(ImGuiCol_ButtonHovered, { 0.25, 0.32, 0.60, 0.9 })
+    imgui.PushStyleColor(ImGuiCol_ButtonActive, { 0.30, 0.40, 0.70, 0.9 })
+    imgui.PushStyleVar(ImGuiStyleVar_WindowRounding, 7)
+    imgui.PushStyleVar(ImGuiStyleVar_WindowBorderSize, 2)
+    imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, { 10, 8 })
+    local flags = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_AlwaysAutoResize, ImGuiWindowFlags_NoCollapse,
+        ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoFocusOnAppearing)
+    if (imgui.Begin('Outpost warps##imoutpost', { true }, flags)) then
+        imgui.PushStyleColor(ImGuiCol_Text, GOLD)
+        imgui.Text(op.jeuno and 'Outpost Teleport (Jeuno)' or 'Outpost Teleport')
+        imgui.PopStyleColor(1)
         imgui.SameLine()
-        if (imgui.RadioButton('From Jeuno##opfrom', op.jeuno)) then op.jeuno = true end
-        imgui.TextDisabled(op.jeuno and 'Jeuno teleporters (Twinkstix, Burnstix, Sprinkstix): lower levels, need rank 3.' or 'Your nation\'s teleporter.')
-        imgui.TextDisabled('Price: the lower one where your nation is in control. Prices from the HorizonXI wiki. CP = conquest points.')
-        if (imgui.BeginTable('##optbl', 6, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders))) then
-            for _, h in ipairs({ 'Region', 'Zone', 'Level', 'Control', 'Gil', 'CP' }) do imgui.TableSetupColumn(h) end
-            imgui.TableHeadersRow()
+        if (imgui.SmallButton(op.jeuno and 'Nation prices##opsw' or 'Jeuno prices##opsw')) then op.jeuno = not op.jeuno end
+        imgui.SameLine()
+        if (imgui.SmallButton('x##opx')) then op.open = false end
+        if (imgui.BeginTable('##optbl', 5, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_BordersInnerH))) then
+            imgui.TableSetupColumn('Region'); imgui.TableSetupColumn('Zone'); imgui.TableSetupColumn('Lv')
+            imgui.TableSetupColumn('Gil'); imgui.TableSetupColumn('CP')
+            imgui.PushStyleColor(ImGuiCol_Text, GOLD)
+            imgui.TableNextRow()
+            for _, h in ipairs({ 'Region', 'Zone', 'Lv', 'Gil', 'CP' }) do imgui.TableNextColumn(); imgui.Text(h) end
+            imgui.PopStyleColor(1)
             for _, r in ipairs(info.OutpostRows(op.jeuno)) do
                 imgui.TableNextRow()
                 imgui.TableNextColumn()
-                if (r.have) then C.Green(r.region) else imgui.TextDisabled(r.region .. ' (no warp)') end
-                imgui.TableNextColumn(); imgui.Text(r.zone)
+                if (r.have) then imgui.Text(r.region) else imgui.TextColored(GREY, r.region) end
+                if (imgui.IsItemHovered()) then
+                    imgui.SetTooltip(r.region .. ': held by ' .. r.owner .. (r.mine and ' (your nation)' or '') ..
+                        (r.have and '' or '\nNot marked as unlocked on the Warps tab.'))
+                end
+                imgui.TableNextColumn(); if (r.have) then imgui.Text(r.zone) else imgui.TextColored(GREY, r.zone) end
                 imgui.TableNextColumn(); imgui.Text(r.level)
                 imgui.TableNextColumn()
-                if (r.mine) then C.Green(r.owner) else imgui.Text(r.owner) end
-                imgui.TableNextColumn(); imgui.Text(r.known and tostring(r.gil) or (r.own .. ' / ' .. r.other))
+                if (r.known) then
+                    if (r.mine) then imgui.TextColored({ 0.55, 0.95, 0.55, 1 }, tostring(r.gil)) else imgui.Text(tostring(r.gil)) end
+                else imgui.Text(r.own .. '/' .. r.other) end
                 imgui.TableNextColumn(); imgui.Text(r.known and tostring(r.cp) or '?')
             end
             imgui.EndTable()
         end
-        imgui.TextDisabled('Control comes from the region map (open the map once after the weekly tally). "no warp" = not marked on the Warps tab.')
+        imgui.TextColored(GREY, 'Green = your nation holds it (lower price). Grey = no warp yet.')
+        -- Remember where it was dragged to.
+        if (imgui.IsMouseDown(0) and imgui.IsWindowHovered()) then op.drag = true end
+        if (op.drag and not imgui.IsMouseDown(0)) then
+            op.drag = false
+            local okP, wx, wy = pcall(imgui.GetWindowPos)
+            if (okP) then
+                if (type(wx) == 'table') then wx, wy = wx.x or wx[1], wx.y or wx[2] end
+                if (wx ~= nil) then S.outpostPos = { math.floor(wx), math.floor(wy) }; Save() end
+            end
+        end
     end
-    C.End()
-    if (not open[1]) then op.open = false end
+    imgui.End()
+    imgui.PopStyleVar(3)
+    imgui.PopStyleColor(9)
 end
 function M.packet_in(e)
     if (not S.outpost) then return end
@@ -360,7 +406,7 @@ function M.packet_in(e)
         if (e.id == 0x034) then lo, hi = data:byte(0x28 + 1), data:byte(0x28 + 2) else lo, hi = data:byte(0x08 + 1), data:byte(0x08 + 2) end
         idx = (lo or 0) + (hi or 0) * 256
         local kind = OutpostNpc(idx)
-        if (kind ~= nil) then op.open, op.at, op.jeuno = true, os.clock(), (kind == 'jeuno') end
+        if (kind ~= nil) then op.open, op.at, op.jeuno, op.placed = true, os.clock(), (kind == 'jeuno'), false end
     elseif (e.id == 0x052 or e.id == 0x00A) then
         op.open = false -- the event ended or you zoned
     end
@@ -641,7 +687,10 @@ M.settings = {
         if (imgui.Checkbox('Show regions, zones and prices when I talk to an outpost teleporter##opon', v)) then S.outpost = v[1]; Save() end
         imgui.TextDisabled('Jeanvirgaud (Northern San d\'Oria), Conrad (Metalworks), Rottata (Port Windurst),')
         imgui.TextDisabled('and the Jeuno ones: Twinkstix (Lower Jeuno), Burnstix (Port Jeuno), Sprinkstix (Upper Jeuno).')
-        if (imgui.SmallButton('Show it now##opnow')) then op.open, op.at = true, os.clock() end
+        if (imgui.SmallButton('Show it now##opnow')) then op.open, op.at, op.placed = true, os.clock(), false end
+        imgui.SameLine()
+        if (imgui.SmallButton('Put it back next to the menu##oppos')) then S.outpostPos = nil; op.placed = false; Save() end
+        imgui.TextDisabled('It looks like the game\'s menus and sits beside the teleporter\'s menu. Drag it once to move it; it stays there.')
     end },
     { name = 'Show / Hide bar', draw = DrawBarSettings },
     { name = 'Credits', draw = DrawCredits },
