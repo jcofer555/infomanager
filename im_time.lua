@@ -962,7 +962,20 @@ local function DrawHwHelperSettings()
     if (imgui.Checkbox('Start it with the addon##hwwauto', au)) then S.hwWatchAuto = au[1] == true; Save() end
     if (HW.msg) then imgui.TextDisabled(HW.msg) end
 end
-M.settings = { { name = 'Clock', draw = DrawSettings }, { name = 'Highwind clipboard helper', draw = DrawHwHelperSettings } }
+local function DrawClockR()
+    DrawSettings()
+    C.ResetButton('clock', function()
+        for k, v in pairs(CDEF) do
+            if (type(v) == 'table') then local t = {}; for i, x in ipairs(v) do t[i] = x end; S.clock[k] = t else S.clock[k] = v end
+        end
+        Save()
+    end, 'the clock\'s look and options')
+end
+local function DrawHwHelperR()
+    DrawHwHelperSettings()
+    C.ResetButton('hwhelp', function() S.hwWatchAuto = true; Save() end)
+end
+M.settings = { { name = 'Clock', draw = DrawClockR }, { name = 'Highwind clipboard helper', draw = DrawHwHelperR } }
 -- ----- Highwind helper: start / stop tools\highwind_import.ps1 from the game -----
 -- It runs hidden, saves any copied Highwind TOD Bot reply for the import above, and stops when the
 -- game closes or on /hwwatch again. It only reads the clipboard; it never touches Discord.

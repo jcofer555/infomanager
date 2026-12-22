@@ -1178,11 +1178,38 @@ local function DrawBarSettings()
 end
 
 M.settings = {
-    { name = 'Mouse & quick logout', draw = DrawPad },
-    { name = 'TrueFont', draw = DrawTrueFont },
-    { name = 'TrueFPS', draw = DrawTrueFPS },
-    { name = 'Effects Reminders', draw = DrawFood },
-    { name = 'Window layers', draw = function() C.LayerSettings() end },
+    { name = 'Mouse & quick logout', draw = function()
+        DrawPad()
+        C.ResetButton('pad', function() S.cursor, S.quit = true, false; Save() end)
+    end },
+    { name = 'TrueFont', draw = function()
+        DrawTrueFont()
+        C.ResetButton('tfont', function() S.tfont = {}; Save() end, 'InfoManager\'s TrueFont option (TrueFont\'s own settings are untouched)')
+    end },
+    { name = 'TrueFPS', draw = function()
+        DrawTrueFPS()
+        C.ResetButton('tfps', function() S.tfps = {}; Save() end, 'InfoManager\'s TrueFPS option (TrueFPS\'s own settings are untouched)')
+    end },
+    { name = 'Effects Reminders', draw = function()
+        DrawFood()
+        C.ResetButton('effects', function()
+            for _, ef in ipairs(S.effects) do
+                ef.on, ef.wait, ef.again, ef.before, ef.zoneReset, ef.town = true, (ef.name == 'Food') and 3 or 1, 0, 0, true, false
+                ef.secs, ef.instant, ef.party, ef.alert = nil, nil, nil, C.AlertDefaults(nil)
+            end
+            S.efPos = nil; efPlaced = false
+            Save()
+        end, 'every effect\'s options (the effects in your list are kept)')
+    end },
+    { name = 'Window layers', draw = function()
+        C.LayerSettings()
+        C.ResetButton('layers', function()
+            local ws = info.windowSettings or {}
+            ws.layer, ws.onTop = nil, nil
+            info.windowSettings = ws
+            info.SaveWindowSettings()
+        end)
+    end },
     { name = 'Outpost warps', draw = function()
         local v = { S.outpost == true }
         if (imgui.Checkbox('Show regions, zones and prices when I talk to an outpost teleporter##opon', v)) then S.outpost = v[1]; Save() end
@@ -1195,6 +1222,7 @@ M.settings = {
         C.Tip('Counted from your Up / Down / Enter (A) presses, since the game doesn\'t share where the cursor is.\nMouse clicks can\'t be followed: click the row you\'re on in the window to get back in step.')
         if (imgui.SmallButton('Put it back next to the menu##oppos')) then S.outpostPos = nil; op.placed = false; Save() end
         imgui.TextDisabled('It looks like the game\'s menus and sits beside the teleporter\'s menu. Drag it once to move it; it stays there.')
+        C.ResetButton('outpost', function() S.outpost, S.outpostFollow, S.outpostPos = true, nil, nil; op.placed = false; Save() end)
     end },
     { name = 'Show / Hide bar', draw = DrawBarSettings },
     { name = 'Credits', draw = DrawCredits },

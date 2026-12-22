@@ -590,6 +590,26 @@ local function DrawSettings()
 
 end
 
-M.settings = { { name = 'Bags & reminders', draw = DrawSettings }, { name = 'Gil goal', draw = DrawGilGoal } }
+local function DrawSettingsR()
+    DrawSettings()
+    C.ResetButton('bagsrem', function()
+        local b = S.bags
+        b.on, b.show, b.t1, b.t2, b.free, b.order = true, { [0] = true, [5] = true, [6] = true, [7] = true, [8] = true }, 75, 90, false, nil
+        b.c0, b.c1, b.c2 = { 1, 1, 1, 1 }, { 1.0, 0.75, 0.3, 1 }, { 1.0, 0.35, 0.35, 1 }
+        S.gil.on, S.gil.perHour, S.gil.resetOnLoad = true, true, false
+        S.remind.icons, S.remind.stay = true, 0
+        Save()
+    end, 'the Bags window, gil session and reminder options (your reminders are kept)')
+end
+local function DrawGilGoalR()
+    DrawGilGoal()
+    C.ResetButton('gilgoal', function()
+        local g = S.gilGoal
+        g.on, g.amount, g.chat, g.text, g.told = false, 1000000, true, 'Gil goal reached: {gil} gil!', {}
+        g.alert = C.AlertDefaults(nil)
+        Save()
+    end)
+end
+M.settings = { { name = 'Bags & reminders', draw = DrawSettingsR }, { name = 'Gil goal', draw = DrawGilGoalR } }
 return M
 end

@@ -352,6 +352,23 @@ function C.Tip(text) if (imgui.IsItemHovered()) then imgui.SetTooltip(text) end 
 C.SHARE_CHANNELS = { { 'Party', '/p' }, { 'Linkshell', '/l' }, { 'Linkshell 2', '/l2' }, { 'Say', '/s' },
     { 'Shout', '/sh' }, { 'Yell', '/yell' } }
 local shareTo = { '' }
+-- "Reset to defaults" for a settings page: asks first, then calls reset(). Only settings are reset,
+-- never your own data (lists, friends, history...).
+function C.ResetButton(id, reset, what)
+    imgui.Spacing()
+    imgui.Separator()
+    local pid = 'imresetpop##' .. id
+    if (imgui.SmallButton('Reset to defaults##' .. id)) then imgui.OpenPopup(pid) end
+    if (imgui.BeginPopup(pid)) then
+        imgui.Text('Reset ' .. (what or 'this page\'s settings') .. ' to their defaults?')
+        imgui.TextDisabled('Your own lists and data are kept.')
+        if (imgui.Button('Yes, reset##' .. id)) then pcall(reset); imgui.CloseCurrentPopup() end
+        imgui.SameLine()
+        if (imgui.Button('No##' .. id)) then imgui.CloseCurrentPopup() end
+        imgui.EndPopup()
+    end
+end
+
 function C.ShareButton(label, id, send)
     local pid = 'imsharepop##' .. id
     if (imgui.SmallButton(label .. '##' .. id)) then imgui.OpenPopup(pid) end

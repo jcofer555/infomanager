@@ -588,6 +588,14 @@ local function DrawShareSettings()
     end
 end
 M.tabs = { { name = 'Friends', draw = DrawFriends }, { name = 'Blacklist', draw = DrawBlacklist } }
-M.settings = { { name = 'Share locations with friends', draw = DrawShareSettings } }
+local function DrawShareR()
+    DrawShareSettings()
+    C.ResetButton('share', function()
+        S.share.on, S.share.url, S.share.auto = true, 'https://infomanager.jonshome.us', true
+        share.sentOff = false; share.outAt = -100
+        Save()
+    end, 'location sharing (server address, sharing, helper) - friends\' keys are kept')
+end
+M.settings = { { name = 'Share locations with friends', draw = DrawShareR } }
 return M
 end

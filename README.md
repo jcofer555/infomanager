@@ -254,6 +254,8 @@ Each EXP or limit point gain in chat ("You gain 120 experience points", includin
 
 The Settings tab has these pages: Tabs and checks, Items window panel, Bags & reminders, Clock, Mouse & quick logout, TrueFont, TrueFPS, Effects Reminders, Window layers, Outpost warps, Gil goal, Show / Hide bar and Credits.
 
+**Reset to defaults:** most Settings pages have a **Reset to defaults** button at the bottom (it asks first). It resets only that page's settings, never your own data: lists, friends and their keys, the blacklist, reminders, effects in your list, history and so on are kept. The Items window panel and the Show / Hide bar keep their own reset buttons.
+
 **Controller tabs** (Tabs and checks, on by default): while the Character Info window is showing, D-pad Left / Right moves a highlight over the tabs (shown at the top of the window) and A opens that tab. Only those presses are kept from the game, and A only while the highlight is up (4 seconds after your last press). B x3 / X x3 still hide / show the window.
 
 **Window layers:** for each window (Character Info, Show / Hide bar, Bags, Timers, Clock, Bottom bar) pick Normal, **Always on top** or **Always behind**. The Clock is behind by default. The Gil and Items windows are drawn on the screen itself, so they're always behind.

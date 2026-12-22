@@ -5503,6 +5503,14 @@ local function DrawGeneral()
     end
     imgui.Spacing()
     imgui.TextDisabled('Saved for next time. Changes take effect right away.')
+    if (info.C ~= nil and info.C.ResetButton ~= nil) then
+        info.C.ResetButton('general', function()
+            local ws = info.windowSettings or {}
+            ws.onTop, ws.hideOverlays, ws.hiddenTabs, ws.tabOrder, ws.aggroTint, ws.off = nil, nil, nil, nil, nil, nil
+            info.windowSettings = ws
+            info.SaveWindowSettings()
+        end, 'the window, tab and background check settings')
+    end
 end
 
 -- Gil panel: whether it shows, then which item rows it lists (the Item options controls).
