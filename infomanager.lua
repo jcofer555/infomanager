@@ -7047,6 +7047,7 @@ info.tallycfg = (function()
         S = (type(saved) == 'table') and saved or {}
         S.items = S.items or {}
         S.custom = S.custom or {}
+        S.removed = S.removed or {} -- built-in rows you removed (key = true); Restore brings them back
         S.size = tonumber(S.size) or 1.0
         return S
     end
@@ -7073,7 +7074,11 @@ info.tallycfg = (function()
     local function Defs()
         Load()
         local out, food = {}, {}
-        for _, d in ipairs(BUILTIN) do if (d.food) then food[#food + 1] = d else out[#out + 1] = d end end
+        for _, d in ipairs(BUILTIN) do
+            if (not S.removed[d.key]) then
+                if (d.food) then food[#food + 1] = d else out[#out + 1] = d end
+            end
+        end
         for _, c in ipairs(S.custom) do
             if (c.food == nil) then
                 -- Added before food could be marked: guess from the name, and show it only on the
@@ -7202,14 +7207,19 @@ info.tallycfg = (function()
             for _, x in ipairs(S.custom) do if (x.key == def.key) then cu = x end end
             local fv = { cu ~= nil and cu.food == true }
             if (cu ~= nil and imgui.Checkbox('Food (listed at the bottom with the other food)##fd' .. def.key, fv)) then cu.food = fv[1]; Save() end
-            if (imgui.Button('Remove this item##rm' .. def.key)) then
+        end
+        if (imgui.Button('Remove this item##rm' .. def.key)) then
+            if (def.custom) then
                 for i, cu in ipairs(S.custom) do
                     if (cu.key == def.key) then table.remove(S.custom, i) break end
                 end
                 S.items[def.key] = nil
-                Save()
+            else
+                S.removed[def.key] = true -- built-in: listed under "Removed items" to restore
             end
+            Save()
         end
+        imgui.SameLine()
         if (imgui.Button('Reset this row##rs' .. def.key)) then S.items[def.key] = Default(def); Save() end
         imgui.Unindent(10)
         imgui.Spacing()
@@ -7260,9 +7270,20 @@ info.tallycfg = (function()
                     end
                 end
                 if (W.newMsg) then imgui.TextDisabled(W.newMsg) end
+                local gone = {}
+                for _, d in ipairs(BUILTIN) do if (S.removed[d.key]) then gone[#gone + 1] = d end end
+                if (#gone > 0) then
+                    imgui.Spacing()
+                    imgui.Text('Removed items')
+                    for _, d in ipairs(gone) do
+                        if (imgui.SmallButton('Restore##rst' .. d.key)) then S.removed[d.key] = nil; Save() end
+                        imgui.SameLine()
+                        imgui.Text(d.label)
+                    end
+                end
                 imgui.Spacing()
                 if (imgui.Button('Reset everything to defaults')) then
-                    S.items, S.custom, S.size, S.includeSub = {}, {}, 1.0, nil
+                    S.items, S.custom, S.size, S.includeSub, S.removed = {}, {}, 1.0, nil, {}
                     Save()
                 end
             end)
