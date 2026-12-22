@@ -21,6 +21,7 @@ local function WS()
     info.windowSettings = info.windowSettings or {}
     return info.windowSettings
 end
+local function L(n) return info.TabLabel and info.TabLabel(n) or n end
 local function Save() info.SaveWindowSettings(); if (info.TabsChanged ~= nil) then info.TabsChanged() end end
 
 local function Groups()
@@ -41,7 +42,7 @@ end
 local function NameTaken(name, except)
     local low = name:lower()
     if (low == 'settings') then return true end
-    for _, n in ipairs(AllTabs()) do if (n:lower() == low) then return true end end
+    for _, n in ipairs(AllTabs()) do if (L(n):lower() == low) then return true end end
     for _, g in ipairs(Groups()) do if (g ~= except and g.name:lower() == low) then return true end end
     return false
 end
@@ -90,6 +91,13 @@ local function DeleteGroup(gi)
         for i = #ws.tabOrder, 1, -1 do if (ws.tabOrder[i] == key) then table.remove(ws.tabOrder, i) end end
     end
     table.remove(gs, gi)
+    -- Its tabs come back on their own if no other combined tab holds them (so none goes missing).
+    for _, t in ipairs(g.tabs or {}) do
+        local elsewhere = false
+        for _, o in ipairs(gs) do for _, x in ipairs(o.tabs or {}) do if (x == t) then elsewhere = true end end end
+        if (not elsewhere and ws.hiddenTabs) then ws.hiddenTabs[t] = nil end
+    end
+    if (ws.hiddenTabs and next(ws.hiddenTabs) == nil) then ws.hiddenTabs = nil end
     F.rename = {}
     Save()
 end
@@ -108,7 +116,9 @@ local function DrawTabs(locked)
             imgui.TableNextRow()
             imgui.TableNextColumn()
             local g = (name:sub(1, 6) == 'group:') and info.TabGroupByKey(name) or nil
-            local label = (g ~= nil) and (g.name .. '  (combined: ' .. table.concat(g.tabs, ', ') .. ')') or name
+            local shownNames = {}
+            if (g ~= nil) then for _, t in ipairs(g.tabs) do shownNames[#shownNames + 1] = L(t) end end
+            local label = (g ~= nil) and (g.name .. '  (holds: ' .. table.concat(shownNames, ', ') .. ')') or L(name)
             local v = { info.settings.Shown(name) }
             if (imgui.Checkbox(label .. '##arrshow' .. name, v)) then info.settings.Set('hiddenTabs', name, v[1]) end
             if (g == nil and work[name] and imgui.IsItemHovered()) then
@@ -180,25 +190,46 @@ local function DrawGroups(locked)
                 if (imgui.RadioButton('Sections on one page##arrgc', g.style == 'sections')) then g.style = 'sections'; Save() end
                 C.Tip('Sections: every tab in it shows on one page under a header with its name\n(click a header to fold it). The order below is the order of the sections.')
             end
-            local to, from, out = nil, nil, nil
+            local to, from, out, moveTo = nil, nil, nil, nil
             for i, t in ipairs(g.tabs) do
-                imgui.Text(i .. '. ' .. t)
+                imgui.Text(i .. '. ' .. L(t))
                 if (not locked) then
                     imgui.SameLine(200)
                     local m = C.MoveButtons(i, #g.tabs, 'g' .. i)
                     if (m) then to, from = m, i end
                     imgui.SameLine()
                     if (imgui.SmallButton('Take out##go' .. i)) then out = i end
-                    C.Tip('Takes ' .. t .. ' out of this combined tab.')
+                    C.Tip('Takes ' .. L(t) .. ' out of this combined tab (it goes back on the tab bar on its own).')
+                    if (#gs > 1) then
+                        imgui.SameLine()
+                        imgui.SetNextItemWidth(130)
+                        if (imgui.BeginCombo('##gmv' .. i, 'Move to...')) then
+                            for _, og in ipairs(gs) do
+                                if (og ~= g and not InGroup(og, t) and imgui.Selectable(og.name .. '##gmvt' .. og.name)) then moveTo = { i, og } end
+                            end
+                            imgui.EndCombo()
+                        end
+                    end
                 end
             end
             if (to ~= nil and C.MoveTo(g.tabs, from, to)) then Save() end
-            if (out) then table.remove(g.tabs, out); Save() end
+            if (out) then
+                local t = table.remove(g.tabs, out)
+                local inOther = false
+                for _, og in ipairs(gs) do if (InGroup(og, t)) then inOther = true end end
+                if (not inOther) then info.settings.Set('hiddenTabs', t, true) end
+                Save()
+            end
+            if (moveTo) then
+                local t = table.remove(g.tabs, moveTo[1])
+                AddToGroup(moveTo[2], t)
+                Save()
+            end
             if (not locked) then
                 imgui.SetNextItemWidth(180)
                 if (imgui.BeginCombo('##arradd', 'Add a tab...')) then
                     for _, t in ipairs(AllTabs()) do
-                        if (not InGroup(g, t) and imgui.Selectable(t .. '##arra' .. t)) then AddToGroup(g, t) end
+                        if (not InGroup(g, t) and imgui.Selectable(L(t) .. '##arra' .. t)) then AddToGroup(g, t) end
                     end
                     imgui.EndCombo()
                 end

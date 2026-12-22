@@ -112,7 +112,10 @@ local function PadTabs()
     out[#out + 1] = 'Settings'
     return out
 end
-local function PadLabel(n) return (type(n) == 'string' and n:sub(1, 6) == 'group:') and n:sub(7) or n end
+local function PadLabel(n)
+    if (type(n) == 'string' and n:sub(1, 6) == 'group:') then return n:sub(7) end
+    return info.TabLabel and info.TabLabel(n) or n
+end
 local function MainShown()
     if (info.WindowBarStates == nil) then return false end
     local ok, st = pcall(info.WindowBarStates)

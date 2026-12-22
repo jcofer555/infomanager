@@ -222,30 +222,6 @@ local function Draw(d)
     if (del ~= nil) then table.remove(L.items, del); F.edit = nil; Save() end
 end
 
--- The Lists tab: To-Do (the lists above), Friends and Blacklist (im_social) as subtabs.
--- info.selectTab = 'To-Do' / 'Friends' / 'Blacklist' opens that one.
-local SUBS = { { 'To-Do', function(d) Draw(d) end },
-    { 'Friends', function(d) if (info.DrawFriendsTab) then info.DrawFriendsTab(d) end end },
-    { 'Blacklist', function(d) if (info.DrawBlacklistTab) then info.DrawBlacklistTab(d) end end } }
-local function DrawLists(d)
-    if (imgui.BeginTabBar('##liststabs')) then
-        for _, sub in ipairs(SUBS) do
-            local open
-            if (info.selectTab == sub[1]) then
-                info.selectTab = nil
-                open = imgui.BeginTabItem(sub[1] .. '##lsub', nil, ImGuiTabItemFlags_SetSelected or 2)
-            else
-                open = imgui.BeginTabItem(sub[1] .. '##lsub')
-            end
-            if (open) then
-                local ok, err = pcall(sub[2], d)
-                if (not ok) then imgui.TextColored({ 1, 0.4, 0.4, 1 }, 'Error: ' .. tostring(err)) end
-                imgui.EndTabItem()
-            end
-        end
-        imgui.EndTabBar()
-    end
-end
-M.tabs = { { name = 'Lists', draw = DrawLists, subs = { 'To-Do', 'Friends', 'Blacklist' } } }
+M.tabs = { { name = 'To-Do', draw = Draw } } -- shown inside the Lists combined tab (Settings > Arrange tabs)
 return M
 end

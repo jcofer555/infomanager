@@ -6438,7 +6438,8 @@ local function DrawInfoWindow()
                             local itemsFlags = info.selectItemsTab and (ImGuiTabItemFlags_SetSelected or 2) or 0
                             info.selectItemsTab = false
                             local itemsOpen
-                            if (itemsFlags ~= 0) then itemsOpen = imgui.BeginTabItem('Items', nil, itemsFlags) else itemsOpen = imgui.BeginTabItem('Items') end
+                            local lbl = info.TabLabel('Items') .. '###Items'
+                            if (itemsFlags ~= 0) then itemsOpen = imgui.BeginTabItem(lbl, nil, itemsFlags) else itemsOpen = imgui.BeginTabItem(lbl) end
                             if (itemsOpen) then
                                 Items.Draw()
                                 imgui.EndTabItem()
@@ -7887,6 +7888,46 @@ function info.ModCommand(cmd, args, e)
     return false
 end
 -- ----- Arrange tabs (Settings > Arrange tabs, im_arrange.lua) -----
+-- Names shown for tabs whose saved name differs (the old Items tab is Bag Search inside Items).
+info.TAB_LABELS = { ['Items'] = 'Bag Search' }
+function info.TabLabel(n) return info.TAB_LABELS[n] or n end
+
+-- Built-in combined tabs, made once (window_settings defaultGroups = 1):
+--   Lists = To-Do, Friends, Blacklist; Items = Bag Search (the old Items tab), Lookup.
+-- They take the old Lists / Items places, and their tabs are only shown inside them.
+function info.DefaultGroups()
+    local ws = info.windowSettings
+    if (ws == nil or (tonumber(ws.defaultGroups) or 0) >= 1) then return end
+    ws.tabGroups = (type(ws.tabGroups) == 'table') and ws.tabGroups or {}
+    local have = {}
+    for _, g in ipairs(ws.tabGroups) do if (type(g) == 'table' and g.name) then have[g.name] = true end end
+    local made = {}
+    for _, def in ipairs({ { 'Lists', { 'To-Do', 'Friends', 'Blacklist' } }, { 'Items', { 'Items', 'Lookup' } } }) do
+        if (not have[def[1]]) then
+            ws.tabGroups[#ws.tabGroups + 1] = { name = def[1], tabs = def[2] }
+            made[def[1]] = true
+            ws.hiddenTabs = ws.hiddenTabs or {}
+            for _, t in ipairs(def[2]) do ws.hiddenTabs[t] = true end
+        end
+    end
+    -- Place them: Lists where the old Lists tab was (or before To-Do), Items before the old Items tab.
+    local src = (type(ws.tabOrder) == 'table') and ws.tabOrder or info.settings.Order()
+    local o, used = {}, {}
+    local function add(n) if (not used[n]) then o[#o + 1] = n; used[n] = true end end
+    for _, n in ipairs(src) do
+        if (n == 'Lists') then
+            if (made.Lists) then add('group:Lists') end
+        else
+            if (made.Lists and n == 'To-Do') then add('group:Lists') end
+            if (made.Items and n == 'Items') then add('group:Items') end
+            add(n)
+        end
+    end
+    ws.tabOrder = o
+    ws.defaultGroups = 1
+    if (ws.hiddenTabs and ws.hiddenTabs['Lists']) then ws.hiddenTabs['Lists'] = nil; ws.hiddenTabs['group:Lists'] = true end
+end
+
 -- A new tab order needs a fresh tab bar (see infotabs); stay on Settings > Arrange tabs meanwhile.
 function info.TabsChanged()
     info.tabBarGen = (info.tabBarGen or 0) + 1
@@ -7939,7 +7980,7 @@ function info.DrawTabGroup(g, key, DrawOne, DrawContent)
                 if (info.selectTab == m) then info.selectTab = nil end
                 if (m == 'Items') then info.selectItemsTab = false end
                 imgui.PushID('tgs' .. m)
-                if (imgui.CollapsingHeader(m, ImGuiTreeNodeFlags_DefaultOpen or 32)) then
+                if (imgui.CollapsingHeader(info.TabLabel(m), ImGuiTreeNodeFlags_DefaultOpen or 32)) then
                     if (m == 'Metrics') then info.curTabFrame = 'Metrics' end
                     DrawContent(m)
                     imgui.Spacing()
@@ -8048,6 +8089,7 @@ ashita.events.register('load', 'infomanager_load_cb', function()
     -- Write the full tab order on every load, so every tab (new ones too) has its saved place.
     pcall(function()
         if (not info.windowLoaded) then return end
+        pcall(info.DefaultGroups)
         info.windowSettings.tabOrder = info.settings.Order()
         info.SaveWindowSettings()
     end)
