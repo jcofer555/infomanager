@@ -383,7 +383,7 @@ local function EffectTick(ef, st)
     st.wasOn = (activeId ~= nil)
     if (activeId ~= nil) then
         st.since, st.lastTold = os.clock(), nil
-        local before = (tonumber(ef.before) or 0) * 60
+        local before = (tonumber(ef.before) or 0) * (ef.secs and 1 or 60)
         if (before > 0 and C.BuffSeconds ~= nil) then
             local left = C.BuffSeconds(activeId)
             if (left ~= nil and left >= 0 and left <= before) then
@@ -397,8 +397,9 @@ local function EffectTick(ef, st)
     end
     st.warnedEnd = false
     if (st.since == nil) then st.since = os.clock() end
-    local wait = (tonumber(ef.wait) or 1) * 60
-    local again = (tonumber(ef.again) or 0) * 60
+    local unit = ef.secs and 1 or 60 -- times are in seconds or minutes, per entry
+    local wait = (tonumber(ef.wait) or 1) * unit
+    local again = (tonumber(ef.again) or 0) * unit
     if (st.lastTold == nil) then
         if (os.clock() - st.since >= wait) then st.lastTold = os.clock(); Tell(ef.name .. ' is not on.') end
     elseif (again > 0 and os.clock() - st.lastTold >= again) then
@@ -427,14 +428,29 @@ local function DrawEffects()
         imgui.SameLine()
         if (imgui.SmallButton('Remove##efdel' .. i)) then del = i end
         if (open) then
+            imgui.Text('Times in:')
+            imgui.SameLine()
+            if (imgui.RadioButton('minutes##efum' .. i, not ef.secs) and ef.secs) then
+                ef.secs = nil
+                ef.wait = math.floor((tonumber(ef.wait) or 0) / 60 + 0.5); ef.again = math.floor((tonumber(ef.again) or 0) / 60 + 0.5)
+                ef.before = math.floor((tonumber(ef.before) or 0) / 60 + 0.5); Save()
+            end
+            imgui.SameLine()
+            if (imgui.RadioButton('seconds##efus' .. i, ef.secs == true) and not ef.secs) then
+                ef.secs = true
+                ef.wait = (tonumber(ef.wait) or 0) * 60; ef.again = (tonumber(ef.again) or 0) * 60; ef.before = (tonumber(ef.before) or 0) * 60; Save()
+            end
+            local un = ef.secs and 'seconds' or 'minutes'
+            local mx, mxb = ef.secs and 600 or 30, ef.secs and 300 or 10
             imgui.PushItemWidth(160)
             local w = { tonumber(ef.wait) or 1 }
-            if (imgui.SliderInt('Minutes without it before the first reminder##efw' .. i, w, 0, 30)) then ef.wait = w[1]; Save() end
+            if (imgui.SliderInt(un:gsub('^%l', string.upper) .. ' without it before the first reminder##efw' .. i, w, 0, mx)) then ef.wait = w[1]; Save() end
             local ag = { tonumber(ef.again) or 0 }
-            if (imgui.SliderInt('Remind again every (minutes, 0 = only once)##efa' .. i, ag, 0, 30)) then ef.again = ag[1]; Save() end
+            if (imgui.SliderInt('Remind again every (' .. un .. ', 0 = only once)##efa' .. i, ag, 0, mx)) then ef.again = ag[1]; Save() end
             local bf = { tonumber(ef.before) or 0 }
-            if (imgui.SliderInt('Warn before it wears off (minutes, 0 = off)##efb' .. i, bf, 0, 10)) then ef.before = bf[1]; Save() end
+            if (imgui.SliderInt('Warn before it wears off (' .. un .. ', 0 = off)##efb' .. i, bf, 0, mxb)) then ef.before = bf[1]; Save() end
             imgui.PopItemWidth()
+            C.Tip('Ctrl+click a slider to type an exact number.')
             local zr = { ef.zoneReset ~= false }
             if (imgui.Checkbox('Zoning starts the count again##efz' .. i, zr)) then ef.zoneReset = zr[1]; Save() end
             local tw = { ef.town == true }
