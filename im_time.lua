@@ -850,7 +850,7 @@ function info.DrawResetsExtra(d)
         end
     end
     if (HW.msg) then imgui.TextDisabled(HW.msg) end
-    imgui.TextDisabled('Clipboard helper (auto import from Discord): Settings > Share Locations & Highwind.')
+    imgui.TextDisabled('Clipboard helper (auto import from Discord): Settings > Helpers.')
     if (imgui.CollapsingHeader('Alert when Highwind can spawn##hwalert')) then
         local v = { S.hwAlert.on == true }
         if (imgui.Checkbox('Alert me when an airship\'s Highwind can spawn again##hwaon', v)) then S.hwAlert.on = v[1]; Save() end
@@ -971,7 +971,7 @@ local function DrawClockR()
         Save()
     end, 'the clock\'s look and options')
 end
--- The clipboard helper's settings are drawn on the Share Locations & Highwind page (im_social).
+-- The clipboard helper's settings are drawn on the Helpers page (im_social).
 info.DrawHwHelperSettings = DrawHwHelperSettings
 info.ResetHwHelper = function() S.hwWatchAuto = true; Save() end
 M.settings = { { name = 'Clock', draw = DrawClockR } }

@@ -420,7 +420,7 @@ local function DrawFriends()
     -- Location server problems, shown at the top while sharing is on.
     if (S.share.on) then
         if (not C.HelperAlive(SHARE_HELPER)) then
-            C.Orange('Location sharing is on but its helper isn\'t running (Settings > Share Locations & Highwind > Start helper).')
+            C.Orange('Location sharing is on but its helper isn\'t running (Settings > Helpers > Start helper).')
         elseif (share.status) then
             C.Orange('Location server can\'t be reached' .. (share.downSince and (' since ' .. os.date('%H:%M', share.downSince)) or '') .. ': ' .. share.status)
         end
@@ -468,7 +468,7 @@ local function DrawFriends()
     imgui.SetNextItemWidth(300)
     imgui.InputText('Message for Tell##frmsg', F.msg, 120)
     DrawList(S.friends, true)
-    imgui.TextDisabled('Location sharing (server, helper): Settings > Share Locations & Highwind.')
+    imgui.TextDisabled('Location sharing (server, helper): Settings > Helpers.')
 
 end
 
@@ -606,6 +606,6 @@ local function DrawShareR()
         if (info.ResetHwHelper ~= nil) then info.ResetHwHelper() end
     end, 'location sharing (server address, sharing, helper) and the Highwind helper - friends\' keys are kept')
 end
-M.settings = { { name = 'Share Locations & Highwind', draw = DrawShareR } }
+M.settings = { { name = 'Helpers', draw = DrawShareR } }
 return M
 end
