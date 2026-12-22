@@ -28,7 +28,7 @@ Everything here runs as plain Unraid Docker containers from templates (no Docker
 
 ## 3. In the game
 
-Friends tab > **Share locations with friends**: tick sharing, enter the server address and click **Start helper** (or tick **Start it with the addon**, or type `/friendshare`). Then give each friend their own location key: **Key** on their row > **Make one** > **Save and tell it to them**. Their InfoManager fills it in on your row for them (if you're on their friends list), or they paste it into **Key** on your row. You see each other only when both rows have the same key. If the server can't be reached, the Friends tab and chat say so.
+Settings > **Share Locations**: tick sharing, enter the server address and click **Start helper** (or tick **Start it with the addon**, or type `/friendshare`). Then give each friend their own location key: **Key** on their row > **Make one** > **Save and tell it to them**. Their InfoManager fills it in on your row for them (if you're on their friends list), or they paste it into **Key** on your row. You see each other only when both rows have the same key. If the server can't be reached, the Friends tab and chat say so.
 
 ## Notes
 
