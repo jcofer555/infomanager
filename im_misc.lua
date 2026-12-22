@@ -623,8 +623,10 @@ local function MenuMove(what)
     end
     if (op.pages == nil or S.outpostFollow == false) then return end
     local pg = op.pages[op.page] or op.pages[1]
-    if (what == 'up') then op.line = op.line - 1; if (op.line < 1) then op.line = #pg end
-    elseif (what == 'down') then op.line = op.line + 1; if (op.line > #pg) then op.line = 1 end
+    -- Like the game's cursor: it stops at the first and last option of the page (no wrapping).
+    -- Each page has its regions (3, fewer on a short last page) plus Next Page / Go Back.
+    if (what == 'up') then op.line = math.max(1, op.line - 1)
+    elseif (what == 'down') then op.line = math.min(#pg, op.line + 1)
     elseif (what == 'ok') then
         local cur = pg[op.line]
         if (cur == '#next') then op.page, op.line = math.min(op.page + 1, #op.pages), 1
