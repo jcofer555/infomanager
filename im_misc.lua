@@ -397,18 +397,57 @@ local function DrawOutpost()
     imgui.PopStyleVar(3)
     imgui.PopStyleColor(9)
 end
+-- Opening: the outgoing "talk" action (0x01A, category 0) names the NPC you clicked; the incoming
+-- event packets (0x034 / 0x032) and your current target are checked too, in case one is missed.
+-- Closing: when your character leaves the event state (status 4) after being in it, when you zone,
+-- or after 3 minutes. (0x052 isn't used: the server sends it at the start of some menus too.)
+local function OpenFor(kind, idx)
+    if (kind == nil) then return end
+    op.npc = idx
+    if (op.open and not op.manual and os.clock() - op.at < 2) then return end
+    op.open, op.at, op.jeuno, op.placed, op.manual, op.inEvent = true, os.clock(), (kind == 'jeuno'), false, false, false
+end
+local function TargetKind()
+    local ok, idx = pcall(function() return C.Mem():GetTarget():GetTargetIndex(0) end)
+    if (ok) then return OutpostNpc(idx) end
+    return nil
+end
+function M.packet_out(e)
+    if (not S.outpost or e.id ~= 0x01A) then return end
+    local data = e.data_modified or e.data
+    local cat = (data:byte(0x0A + 1) or 255) + (data:byte(0x0A + 2) or 0) * 256
+    if (cat ~= 0) then return end
+    local idx = (data:byte(0x08 + 1) or 0) + (data:byte(0x08 + 2) or 0) * 256
+    local k = OutpostNpc(idx)
+    if (k ~= nil) then OpenFor(k, idx) else OpenFor(TargetKind(), nil) end
+end
 function M.packet_in(e)
     if (not S.outpost) then return end
     local data = e.data_modified or e.data
     if (e.id == 0x034 or e.id == 0x032) then
-        local idx
         local lo, hi
         if (e.id == 0x034) then lo, hi = data:byte(0x28 + 1), data:byte(0x28 + 2) else lo, hi = data:byte(0x08 + 1), data:byte(0x08 + 2) end
-        idx = (lo or 0) + (hi or 0) * 256
+        local idx = (lo or 0) + (hi or 0) * 256
         local kind = OutpostNpc(idx)
-        if (kind ~= nil) then op.open, op.at, op.jeuno, op.placed = true, os.clock(), (kind == 'jeuno'), false end
-    elseif (e.id == 0x052 or e.id == 0x00A) then
-        op.open = false -- the event ended or you zoned
+        if (kind == nil) then kind, idx = TargetKind(), nil end
+        if (kind ~= nil and not (op.open and not op.manual)) then OpenFor(kind, idx) end
+    elseif (e.id == 0x00A) then
+        op.open = false -- zoned
+    end
+end
+local function OutpostTick()
+    if (not op.open or op.manual) then return end
+    local ok, st = pcall(function()
+        local idx = C.Mem():GetParty():GetMemberTargetIndex(0)
+        return C.Mem():GetEntity():GetStatus(idx)
+    end)
+    if (not ok or st == nil) then return end
+    if (st == 4) then op.inEvent = true
+    elseif (op.inEvent) then op.open = false end -- the menu closed
+    -- Walked away from the teleporter (covers a game where the event state isn't seen).
+    if (op.npc ~= nil and op.npc > 0) then
+        local okD, d2 = pcall(function() return C.Mem():GetEntity():GetDistance(op.npc) end)
+        if (okD and type(d2) == 'number' and d2 > 100) then op.open = false end -- squared yalms: 10 yalms
     end
 end
 
@@ -417,6 +456,7 @@ local cursorSet = false
 function M.present()
     pcall(DrawQuit)
     pcall(FoodTick)
+    pcall(OutpostTick)
     pcall(DrawOutpost)
     local io = imgui.GetIO()
     local want = false
@@ -687,7 +727,7 @@ M.settings = {
         if (imgui.Checkbox('Show regions, zones and prices when I talk to an outpost teleporter##opon', v)) then S.outpost = v[1]; Save() end
         imgui.TextDisabled('Jeanvirgaud (Northern San d\'Oria), Conrad (Metalworks), Rottata (Port Windurst),')
         imgui.TextDisabled('and the Jeuno ones: Twinkstix (Lower Jeuno), Burnstix (Port Jeuno), Sprinkstix (Upper Jeuno).')
-        if (imgui.SmallButton('Show it now##opnow')) then op.open, op.at, op.placed = true, os.clock(), false end
+        if (imgui.SmallButton('Show it now##opnow')) then op.open, op.at, op.placed, op.manual = true, os.clock(), false, true end
         imgui.SameLine()
         if (imgui.SmallButton('Put it back next to the menu##oppos')) then S.outpostPos = nil; op.placed = false; Save() end
         imgui.TextDisabled('It looks like the game\'s menus and sits beside the teleporter\'s menu. Drag it once to move it; it stays there.')
