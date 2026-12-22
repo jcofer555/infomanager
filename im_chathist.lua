@@ -34,6 +34,7 @@ function M.Tidy(s)
     s = s:gsub('}%(', '}')
     s = s:gsub('^%[[12]%]%s*', '')
     s = s:gsub('^(%S+) : ', '%1: ') -- say / shout: "Name: hi", not "Name : hi"
+    s = s:gsub('^<([^>%s]+)>%s*', '%1: ') -- linkshell / linkshell 2: "Name: hi", not "<Name> hi"
     return s
 end
 -- The words without who said them, for pasting into the game's chat box.
