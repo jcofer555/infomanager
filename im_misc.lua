@@ -330,10 +330,25 @@ local function BuffNames()
     end)
     return buffNames
 end
+-- Effects that come in variants count as one: "Copy Image", "Copy Image (2)", "Copy Image (3)",
+-- "Copy Image (4+)" are all Copy Image, so it's only reminded when none of them is on.
+local function BaseName(n) return ((n or ''):gsub('%s*%b()%s*$', '')) end
 local function IdsFor(name)
-    local want, ids = (name or ''):lower(), {}
-    for _, b in ipairs(BuffNames()) do if (b[2]:lower() == want) then ids[#ids + 1] = b[1] end end
+    local want, ids = BaseName(name):lower(), {}
+    for _, b in ipairs(BuffNames()) do if (BaseName(b[2]):lower() == want) then ids[#ids + 1] = b[1] end end
     return ids
+end
+-- Entries added before variants were merged: pick up the other variants too.
+local efMerged = false
+local function MergeVariants()
+    if (efMerged) then return end
+    efMerged = true
+    for _, ef in ipairs(S.effects) do
+        if (ef.name ~= 'Food') then
+            local ids = IdsFor(ef.name)
+            if (#ids > 0) then ef.ids, ef.name = ids, BaseName(ef.name) end
+        end
+    end
 end
 local efState = {}
 local efPending = {} -- effects that just wore off with "offer a party message" on: { name, at }
@@ -409,6 +424,7 @@ end
 local efCheckAt = -10
 local function EffectsTick()
     if (#S.effects == 0 or os.clock() - efCheckAt < 1) then return end
+    pcall(MergeVariants)
     efCheckAt = os.clock()
     if (not C.InGame()) then efState = {}; return end
     for i, ef in ipairs(S.effects) do
@@ -470,7 +486,7 @@ local function DrawEffects()
     local function Add(name)
         local ids = IdsFor(name)
         local nm = name
-        for _, b in ipairs(BuffNames()) do if (b[1] == ids[1]) then nm = b[2] end end
+        for _, b in ipairs(BuffNames()) do if (b[1] == ids[1]) then nm = BaseName(b[2]) end end
         S.effects[#S.effects + 1] = { name = nm, ids = ids, on = true, wait = 1, again = 0, before = 0, zoneReset = true, town = false,
             alert = C.AlertDefaults(nil) }
         EF.add[1] = ''
@@ -483,10 +499,12 @@ local function DrawEffects()
     -- Suggestions from the game's effect names while typing.
     local q = (EF.add[1] or ''):lower()
     if (#q >= 2) then
-        local shown = 0
+        local shown, seen = 0, {}
         for _, b in ipairs(BuffNames()) do
-            if (b[2]:lower():find(q, 1, true)) then
-                if (imgui.SmallButton(b[2] .. '##efsug' .. b[1])) then Add(b[2]) end
+            local bn = BaseName(b[2])
+            if (bn:lower():find(q, 1, true) and not seen[bn:lower()]) then
+                seen[bn:lower()] = true
+                if (imgui.SmallButton(bn .. '##efsug' .. b[1])) then Add(bn) end
                 shown = shown + 1
                 if (shown % 4 ~= 0) then imgui.SameLine() end
                 if (shown >= 12) then break end
