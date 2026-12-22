@@ -28,7 +28,7 @@ Use the **Character** box at the top to pick which saved character to look at. T
 | Key Items | Temporary and permanent key items, with a search box. Gift tokens count as temporary. **Have it** marks a key item you own that the server list doesn't show yet |
 | Quests / Missions | Your quest and mission log by area, with a search box. **Mark done** marks one completed by hand until the log shows it |
 | Items > Owned | Searches the bags of every saved character, like the Find addon (storage slips included), with job, equipment slot, item level and bag filters |
-| History | Gil, EXP, Item and Chat history in one tab, picked with a dropdown (see below). **Chat** keeps your say, tell, party, linkshell, linkshell 2, shout and yell lines (yours and other players', 5000 per character, saved only on your PC in `chat_history.lua`), searchable by name or words and filterable by character, channel and date |
+| History | Gil, EXP, Item, Chat, Parties and Combat history in one tab, picked with a dropdown (see below). **Chat** keeps your say, tell, party, linkshell, linkshell 2, shout and yell lines (yours and other players', 5000 per character, saved only on your PC in `chat_history.lua`), searchable by name or words and filterable by character, channel and date |
 | Items > Lookup | Look up any item (details, jobs with yours in green, how many you and your other characters own) or any ability, spell or weapon skill (see below) |
 | Trials | Weapon skill quest points for each "of Trials" weapon (1 per weapon skill, +1 / +2 / +4 for level 1 / 2 / 3 skillchains, 300 needed) and the Blade of Darkness count (100 kills with Chaosbringer). A trial turns green and shows **[Done]** once it reaches its points, its quest shows as completed in your log, or you tick **Done**, and it stays done even if the points are reset |
 | Battlefields | Every BCNM and KSNM from the wiki: zone, level cap, members, time, orb and rewards with drop rates. Search by name, zone or **an item it drops**, and show only ones with rewards you own |
@@ -226,6 +226,10 @@ The LFP (looking for party) tab helps you advertise for a party:
 To keep a setup, type a name and click **Save set**. Saved sets are kept per character, and each one in the list has **Send** (sends that set's message once, to its channels), **Load** and **Delete** buttons.
 
 ## History tab
+
+**Parties:** every player who joins or leaves your party or alliance, with the date and time, their job and level, and which party they were in (My party, Party 2 or Party 3). **Show: People** lists each player once with how many times they joined, the time spent together, last job and last seen. Filter by event, party, date or a name (saved in `party_history.lua`, 5000 per character).
+
+**Combat:** your and your party / alliance members' (and their pets') melee rounds, ranged attacks, weapon skills, spells, abilities and items, with the target and the result (damage, hits / crits / misses, healing), plus damage and healing totals for what the filters show. Filter by who, type, target, date or search (saved in `combat_log.lua`, the newest 8000 actions per character).
 
 Pick **Gil**, **EXP** or **Items** in the History dropdown.
 
