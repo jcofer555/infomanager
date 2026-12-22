@@ -5896,6 +5896,7 @@ local BUFF_INVISIBLE, BUFF_SNEAK = 69, 71
 
 local function Load()
     A.data = {}
+    A.zones = nil
     local paths = {}
     if (addon ~= nil and type(addon.path) == 'string') then paths[#paths + 1] = addon.path .. 'aggro_mobs.lua' end
     paths[#paths + 1] = AshitaCore:GetInstallPath() .. 'addons\\infomanager\\aggro_mobs.lua'
@@ -5928,17 +5929,26 @@ local function TooWeakGap(lvl)
 end
 
 -- The wiki row for this monster in this zone (or its first row if the zone isn't listed).
+-- A monster with no row for a zone the bestiary does list (Clipper, Seeker Bats, the big Greater
+-- Pugils in Qufim Island: not aggressive there) doesn't count; another zone's row is used only
+-- when the bestiary has nothing for this zone at all.
 local function Row(name, zoneName)
     local rows = A.data[(name:lower():gsub("^%s+", ""):gsub("%s+$", ""))]
     if (rows == nil) then return nil end
     for _, r in ipairs(rows) do
         if (r[1] == zoneName) then return r end
     end
+    if (A.zones == nil) then
+        A.zones = {}
+        for _, rs in pairs(A.data) do for _, r in ipairs(rs) do A.zones[r[1]] = true end end
+    end
+    if (A.zones[zoneName]) then return nil end
     return rows[1]
 end
 
 local function Scan()
     A.sound, A.sight = false, false
+    A.soundWho, A.sightWho = nil, nil
     local mem = AshitaCore:GetMemoryManager()
     local player = mem:GetPlayer()
     local ent = mem:GetEntity()
@@ -5986,8 +5996,9 @@ local function Scan()
                 if (r ~= nil and info.MobAsleep ~= nil and info.MobAsleep(ent:GetServerId(i))) then r = nil end
                 if (r ~= nil and r[3] >= minLvl and r[4]:find('a', 1, true)) then
                     local f = r[4]
-                    if (dist <= SOUND_RANGE and f:find('h', 1, true) and (not sneak or f:find('u', 1, true))) then A.sound = true end
-                    if (f:find('s', 1, true) and (not invis or f:find('t', 1, true))) then A.sight = true end
+                    local who = string.format('%s (%.0f yalms)', ent:GetName(i) or '?', dist)
+                    if (dist <= SOUND_RANGE and f:find('h', 1, true) and (not sneak or f:find('u', 1, true))) then A.sound = true; A.soundWho = A.soundWho or who end
+                    if (f:find('s', 1, true) and (not invis or f:find('t', 1, true))) then A.sight = true; A.sightWho = A.sightWho or who end
                 end
             end
         end
@@ -6010,6 +6021,20 @@ local function Present()
     local dl = imgui.GetBackgroundDrawList()
     if (A.sound) then dl:AddRectFilled({ 0, 0 }, { w, h }, imgui.GetColorU32({ 0.3, 0.55, 1.0, 0.14 })) end
     if (A.sight) then dl:AddRectFilled({ 0, 0 }, { w, h }, imgui.GetColorU32({ 1.0, 0.3, 0.3, 0.14 })) end
+    -- Which monster is causing it, at the top of the screen (option, on by default).
+    if ((info.windowSettings or {}).aggroNames ~= false) then
+        local y = 6
+        for _, t in ipairs({ { A.sound and A.soundWho, 'Sound: ', { 0.55, 0.75, 1, 1 } }, { A.sight and A.sightWho, 'Sight: ', { 1, 0.6, 0.6, 1 } } }) do
+            if (t[1]) then
+                local txt = t[2] .. t[1]
+                local tw = imgui.CalcTextSize(txt)
+                local x = (w - (type(tw) == 'table' and tw.x or tonumber(tw) or 0)) / 2
+                dl:AddText({ x + 1, y + 1 }, imgui.GetColorU32({ 0, 0, 0, 0.9 }), txt)
+                dl:AddText({ x, y }, imgui.GetColorU32(t[3]), txt)
+                y = y + 16
+            end
+        end
+    end
 end
 
 -- Checkbox for the Status tab.
@@ -6036,6 +6061,10 @@ local function DrawAggroSettings()
     imgui.TextDisabled('Light red tint: within 20 yalms of one that aggros you by sight. Sleeping monsters don\'t count.')
     do
         local ws = info.windowSettings or {}
+        local an = { ws.aggroNames ~= false }
+        if (imgui.Checkbox('Show which monster causes the tint (top of the screen)##aggronm', an)) then
+            info.windowSettings = ws; ws.aggroNames = an[1] and nil or false; info.SaveWindowSettings()
+        end
         local ch = { ws.aggroChoco ~= false }
         if (imgui.Checkbox('Off while on a chocobo (back on with 1 minute left)##aggroch', ch)) then
             info.windowSettings = ws; ws.aggroChoco = ch[1] and nil or false; info.SaveWindowSettings()
