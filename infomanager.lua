@@ -7852,12 +7852,12 @@ function info.ModCommand(cmd, args, e)
     return false
 end
 -- ----- Arrange tabs (Settings > Arrange tabs, im_arrange.lua) -----
--- Names shown for tabs whose saved name differs (the old Items tab is Bag Search inside Items).
-info.TAB_LABELS = { ['Items'] = 'Bag Search' }
+-- Names shown for tabs whose saved name differs (the old Items tab is Owned inside Items).
+info.TAB_LABELS = { ['Items'] = 'Owned' }
 function info.TabLabel(n) return info.TAB_LABELS[n] or n end
 
 -- Built-in combined tabs, made once (window_settings defaultGroups = 1):
---   Lists = To-Do, Friends, Blacklist; Items = Bag Search (the old Items tab), Lookup.
+--   Lists = To-Do, Friends, Blacklist; Items = Owned (the old Items tab), Lookup.
 -- They take the old Lists / Items places, and their tabs are only shown inside them.
 function info.DefaultGroups()
     local ws = info.windowSettings
