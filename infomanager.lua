@@ -6995,14 +6995,47 @@ info.tallycfg = (function()
         return S
     end
 
-    -- Every row definition: built-ins, then custom items (counted by name).
+    -- Food names (a guess from the name, user can change it per item): sushi, cookies, jerky...
+    local FOOD_WORDS = { 'sushi', 'gunkan', 'cookie', 'jerky', 'milk', 'cracker', 'pie', 'steak', 'soup', 'stew', 'juice',
+        'rice ball', 'kebab', 'sandwich', 'risotto', 'tart', 'cake', 'bread', 'muffin', 'salad', 'omelet', 'roll', 'sub',
+        'sautee', 'saute', 'kabob', 'pudding', 'crepe', 'pizza', 'dumpling', 'meuniere', 'pasta', 'spaghetti', 'stewpot',
+        'mithkabob', 'popoto', 'carbonara', 'au lait', 'tea', 'cocktail', 'drink', 'cookie', 'biscuit', 'donut', 'doughnut',
+        'candy', 'jelly', 'egg', 'bagel', 'porridge', 'curry', 'sole', 'herring', 'trout', 'bass', 'carp', 'eel', 'crab',
+        'rarab', 'tortilla', 'shortbread', 'apple', 'orange', 'pamama', 'grape', 'yogurt' }
+    local function LooksLikeFood(name)
+        local n = ' ' .. (name or ''):lower() .. ' '
+        for _, w in ipairs(FOOD_WORDS) do if (n:find('%f[%a]' .. w .. '%f[%A]')) then return true end end -- whole words only
+        return false
+    end
+    local function MainJob()
+        local ok, j = pcall(function() return AshitaCore:GetMemoryManager():GetPlayer():GetMainJob() end)
+        return (ok and tonumber(j) and j > 0) and j or nil
+    end
+
+    -- Every row definition: built-ins, then custom items (counted by name). Food rows (built-in or
+    -- your own marked as food) come last, like on the panel.
     local function Defs()
         Load()
-        local out = {}
-        for _, d in ipairs(BUILTIN) do out[#out + 1] = d end
+        local out, food = {}, {}
+        for _, d in ipairs(BUILTIN) do if (d.food) then food[#food + 1] = d else out[#out + 1] = d end end
         for _, c in ipairs(S.custom) do
-            out[#out + 1] = { key = c.key, label = c.label, kind = 'name', name = c.name, scheme = 'stock', custom = true }
+            if (c.food == nil) then
+                -- Added before food could be marked: guess from the name, and show it only on the
+                -- job you're on now (like the other food), which the row's job picks can change.
+                c.food = LooksLikeFood(c.name)
+                local it = S.items[c.key]
+                local mj = MainJob()
+                if (c.food and mj ~= nil and (it == nil or next(it.jobs or {}) == nil)) then
+                    S.items[c.key] = it or {}
+                    S.items[c.key].jobs = { [mj] = true }
+                    S.items[c.key].pickJobs = true
+                end
+                Save()
+            end
+            local d = { key = c.key, label = c.label, kind = 'name', name = c.name, scheme = 'stock', custom = true, food = c.food == true }
+            if (d.food) then food[#food + 1] = d else out[#out + 1] = d end
         end
+        for _, d in ipairs(food) do out[#out + 1] = d end
         return out
     end
 
@@ -7109,6 +7142,10 @@ info.tallycfg = (function()
         if (imgui.SliderFloat('Text size (0 = panel size)##sz' .. def.key, sz, 0, 2.5, '%.2f')) then c.size = sz[1]; Save() end
         imgui.PopItemWidth()
         if (def.custom) then
+            local cu = nil
+            for _, x in ipairs(S.custom) do if (x.key == def.key) then cu = x end end
+            local fv = { cu ~= nil and cu.food == true }
+            if (cu ~= nil and imgui.Checkbox('Food (listed at the bottom with the other food)##fd' .. def.key, fv)) then cu.food = fv[1]; Save() end
             if (imgui.Button('Remove this item##rm' .. def.key)) then
                 for i, cu in ipairs(S.custom) do
                     if (cu.key == def.key) then table.remove(S.custom, i) break end
@@ -7153,9 +7190,15 @@ info.tallycfg = (function()
                         if (exists) then
                             W.newMsg = n .. ' is already in the list.'
                         else
-                            S.custom[#S.custom + 1] = { key = key, label = n, name = n:lower() }
+                            local food = LooksLikeFood(n)
+                            S.custom[#S.custom + 1] = { key = key, label = n, name = n:lower(), food = food }
+                            local mj = MainJob()
+                            if (food and mj ~= nil) then
+                                -- Food shows only on the job you're on now, like the built-in food.
+                                S.items[key] = { jobs = { [mj] = true }, pickJobs = true }
+                            end
                             W.newName[1] = ''
-                            W.newMsg = 'Added ' .. n .. '.'
+                            W.newMsg = 'Added ' .. n .. (food and (' as food for ' .. (JobNames[mj] or 'this job') .. ' (change it in its row).') or '.')
                             Save()
                         end
                     end

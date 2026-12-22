@@ -606,15 +606,22 @@ local function DrawReminderSettings()
     end
     imgui.TextDisabled('Reminders are saved per character. These are for ' .. (C.PlayerName() or 'the logged in character') .. '.')
     local any = false
-    local keys = {}
-    for key, on in pairs(R().items) do if (on) then keys[#keys + 1] = key end end
-    table.sort(keys)
+    -- Every row of the Items window panel, in its order (food last); tick one to be reminded.
+    local defs = (info.tallycfg ~= nil) and info.tallycfg.Defs() or {}
     local MODES = { { 'row', 'Same jobs as the panel row' }, { 'any', 'Every job' }, { 'pick', 'Jobs I pick' } }
-    for _, key in ipairs(keys) do
-        local d = DefByKey(key)
+    for _, d in ipairs(defs) do
+        local key = d.key
         any = true
+        local on = { R().items[key] == true }
+        if (imgui.Checkbox((d.label or key) .. '##ron' .. key, on)) then R().items[key] = on[1] or nil; Save(); cache.t = 0 end
+        C.Tip('Remind me when I have none of these.')
+    end
+    imgui.Separator()
+    for _, d in ipairs(defs) do
+      local key = d.key
+      if (R().items[key]) then
         local j = JobMode(key)
-        imgui.BulletText(d and d.label or key)
+        imgui.BulletText(d.label or key)
         imgui.SameLine()
         local cur = 1
         for i, m in ipairs(MODES) do if (m[1] == j.mode) then cur = i end end
@@ -638,8 +645,9 @@ local function DrawReminderSettings()
             imgui.TextDisabled('Main or sub job counts. None ticked = every job.')
             imgui.Unindent(24)
         end
+      end
     end
-    if (not any) then imgui.TextDisabled('No reminders on.') end
+    if (not any) then imgui.TextDisabled('No items on the Items window panel yet.') end
 
 end
 
