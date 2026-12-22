@@ -306,7 +306,7 @@ local function DrawWhere(name)
 end
 
 -- ----- tabs -----
-local F = { add = { '' }, note = { '' }, msg = { '' }, list = 1, key = { '' }, keyFor = nil }
+local F = { add = { '' }, note = { '' }, msg = { '' }, list = 1, key = { '' }, keyFor = nil, badd = { '' }, bnote = { '' } }
 local function EventTracker()
     return ashita.fs.exists(AshitaCore:GetInstallPath() .. 'addons\\eventtracker\\eventtracker.lua')
 end
@@ -318,7 +318,7 @@ local function DrawList(list, isFriends)
         if (isFriends) then imgui.TableSetupColumn('Zone') end
         imgui.TableSetupColumn('Note'); imgui.TableSetupColumn('')
         imgui.TableHeadersRow()
-        local remove, blockFriend = nil, nil
+        local remove, blockFriend, makeFriend = nil, nil, nil
         for i, e in ipairs(list) do
             imgui.TableNextRow()
             imgui.TableNextColumn(); imgui.Text(e.name)
@@ -350,11 +350,25 @@ local function DrawList(list, isFriends)
                     C.Tip('Adds them to the event open in eventtracker (/et add)')
                 end
                 imgui.SameLine()
+                if (imgui.SmallButton('Remove##' .. id)) then remove = i end
+            else
+                if (imgui.SmallButton('Unblacklist##' .. id)) then remove = i end
+                C.Tip('Takes them off the blacklist')
+                imgui.SameLine()
+                if (imgui.SmallButton('Make friend##' .. id)) then makeFriend = i end
+                C.Tip('Takes them off the blacklist and adds them to your friends')
             end
-            if (imgui.SmallButton('Remove##' .. id)) then remove = i end
         end
         imgui.EndTable()
         if (remove) then table.remove(list, remove); Save() end
+        if (makeFriend) then
+            local b = table.remove(S.black, makeFriend)
+            if (b and not InList(S.friends, b.name)) then
+                S.friends[#S.friends + 1] = { name = b.name, note = b.note }
+                table.sort(S.friends, function(x, y) return x.name < y.name end)
+            end
+            Save()
+        end
         if (blockFriend) then
             local fr = table.remove(S.friends, blockFriend)
             if (fr and not InList(S.black, fr.name)) then
@@ -431,6 +445,15 @@ local function DrawFriends()
     if (imgui.Button('Add friend')) then add(S.friends, S.black) end
     imgui.SameLine()
     if (imgui.Button('Blacklist')) then add(S.black, S.friends) end
+    C.Tip('Puts the name typed here on the blacklist (Blacklist tab)')
+    imgui.SameLine()
+    if (imgui.Button('Unblacklist')) then
+        local n = Cap(F.add[1])
+        local bi = InList(S.black, n)
+        if (bi) then table.remove(S.black, bi); F.add[1], F.note[1] = '', ''; Save(); ctx.say(n .. ' is off the blacklist.')
+        else ctx.say((n ~= '' and n or 'That name') .. ' isn\'t on the blacklist.') end
+    end
+    C.Tip('Takes the name typed here off the blacklist')
     imgui.SameLine()
     if (imgui.Button('Use target')) then
         pcall(function()
@@ -446,39 +469,7 @@ local function DrawFriends()
     imgui.InputText('Message for Tell##frmsg', F.msg, 120)
     DrawList(S.friends, true)
     imgui.TextDisabled('Location sharing (server, helper): Settings > Share locations with friends.')
-    imgui.Spacing()
-    imgui.Text('Blacklist')
-    imgui.TextDisabled('Their tells are hidden, their party invites are declined, and your /tell and invites to them are blocked.')
-    DrawList(S.black, false)
-    local rep = { S.blackReply == true }
-    if (imgui.Checkbox('Tell them they are blacklisted##frblrep', rep)) then S.blackReply = rep[1]; Save() end
-    C.Tip('When someone on your blacklist sends you a tell, send this back once\n(at most once every 30 minutes per person). Off by default.')
-    if (S.blackReply) then
-        imgui.SameLine()
-        local bt = { S.blackReplyText or '' }
-        imgui.SetNextItemWidth(260)
-        if (imgui.InputText('##frblreptxt', bt, 120)) then S.blackReplyText = bt[1]; Save() end
-    end
-    -- What the blacklist stopped, newest first (kept up to 200).
-    if (imgui.CollapsingHeader('Blocked tells and declined invites (' .. #S.blockLog .. ')##frblog')) then
-        if (#S.blockLog == 0) then imgui.TextDisabled('Nothing blocked yet.')
-        else
-            if (imgui.SmallButton('Clear##frblclear')) then S.blockLog = {}; Save() end
-            if (imgui.BeginTable('##frbltbl', 4, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders))) then
-                imgui.TableSetupColumn('When'); imgui.TableSetupColumn('From'); imgui.TableSetupColumn('What'); imgui.TableSetupColumn('Message')
-                imgui.TableHeadersRow()
-                for _, b in ipairs(S.blockLog) do
-                    imgui.TableNextRow()
-                    imgui.TableNextColumn(); imgui.Text(os.date('%m/%d %H:%M', b.t or 0))
-                    imgui.TableNextColumn(); imgui.Text(b.from or '?')
-                    local inv = (b.kind == 'invite') or (b.msg or ''):find('invite', 1, true) ~= nil and (b.msg or ''):sub(1, 1) == '('
-                    imgui.TableNextColumn(); imgui.Text(inv and 'Invite' or 'Tell')
-                    imgui.TableNextColumn(); imgui.TextWrapped(inv and (b.kind == 'invite' and b.msg or 'Declined party invite') or (b.msg or ''))
-                end
-                imgui.EndTable()
-            end
-        end
-    end
+
 end
 
 -- Keep "last seen" current even while the tab is closed.
@@ -508,6 +499,68 @@ function M.OnKeyTell(from, msg)
     end
 end
 M.present = function() pcall(ScanWhere); pcall(ShareTick) end
+local function DrawBlacklist()
+    imgui.SetNextItemWidth(140)
+    imgui.InputText('Name##bladd', F.badd, 32)
+    imgui.SameLine()
+    imgui.SetNextItemWidth(160)
+    imgui.InputText('Note##blnote', F.bnote, 64)
+    imgui.SameLine()
+    if (imgui.Button('Blacklist##bladdbtn')) then
+        local n = Cap(F.badd[1])
+        if (#n < 3) then ctx.say('Type a character name first.')
+        elseif (not InList(S.black, n)) then
+            local o = InList(S.friends, n)
+            if (o) then table.remove(S.friends, o) end
+            S.black[#S.black + 1] = { name = n, note = F.bnote[1] }
+            table.sort(S.black, function(x, y) return x.name < y.name end)
+            F.badd[1], F.bnote[1] = '', ''
+            Save()
+        end
+    end
+    imgui.SameLine()
+    if (imgui.Button('Use target##bltarget')) then
+        pcall(function()
+            local t = C.Mem():GetTarget()
+            local idx = t:GetTargetIndex(t:GetIsSubTargetActive())
+            local n = C.Mem():GetEntity():GetName(idx)
+            if (n and n ~= '') then F.badd[1] = n end
+        end)
+    end
+    imgui.Separator()
+    imgui.TextDisabled('Their tells are hidden, their party invites are declined, and your /tell and invites to them are blocked.')
+    DrawList(S.black, false)
+    local rep = { S.blackReply == true }
+    if (imgui.Checkbox('Tell them they are blacklisted##frblrep', rep)) then S.blackReply = rep[1]; Save() end
+    C.Tip('When someone on your blacklist sends you a tell, send this back once\n(at most once every 30 minutes per person). Off by default.')
+    if (S.blackReply) then
+        imgui.SameLine()
+        local bt = { S.blackReplyText or '' }
+        imgui.SetNextItemWidth(260)
+        if (imgui.InputText('##frblreptxt', bt, 120)) then S.blackReplyText = bt[1]; Save() end
+    end
+    -- What the blacklist stopped, newest first (kept up to 200).
+    if (imgui.CollapsingHeader('Blocked tells and declined invites (' .. #S.blockLog .. ')##frblog', ImGuiTreeNodeFlags_DefaultOpen or 32)) then
+        if (#S.blockLog == 0) then imgui.TextDisabled('Nothing blocked yet.')
+        else
+            if (imgui.SmallButton('Clear##frblclear')) then S.blockLog = {}; Save() end
+            if (imgui.BeginTable('##frbltbl', 4, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders))) then
+                imgui.TableSetupColumn('When'); imgui.TableSetupColumn('From'); imgui.TableSetupColumn('What'); imgui.TableSetupColumn('Message')
+                imgui.TableHeadersRow()
+                for _, b in ipairs(S.blockLog) do
+                    imgui.TableNextRow()
+                    imgui.TableNextColumn(); imgui.Text(os.date('%m/%d %H:%M', b.t or 0))
+                    imgui.TableNextColumn(); imgui.Text(b.from or '?')
+                    local inv = (b.kind == 'invite') or (b.msg or ''):find('invite', 1, true) ~= nil and (b.msg or ''):sub(1, 1) == '('
+                    imgui.TableNextColumn(); imgui.Text(inv and 'Invite' or 'Tell')
+                    imgui.TableNextColumn(); imgui.TextWrapped(inv and (b.kind == 'invite' and b.msg or 'Declined party invite') or (b.msg or ''))
+                end
+                imgui.EndTable()
+            end
+        end
+    end
+end
+
 local function DrawShareSettings()
     imgui.TextWrapped('Friends who also run InfoManager can see each other\'s zone and map square (like J-5) here. Everyone uses the same server address. Each friend has their own key (Key on their row), so a friend only sees you if you both entered the same key on each other\'s row. The server is the InfoManager relay (server folder in the addon: Unraid Docker templates with a Cloudflare Tunnel; see the README). It keeps only character name, zone, map square and time, for 15 minutes.')
     local v = { S.share.on == true }
@@ -534,7 +587,7 @@ local function DrawShareSettings()
         if (not any) then C.Orange('Give a friend a location key (Key on their row) to share with them.') end
     end
 end
-M.tabs = { { name = 'Friends', draw = DrawFriends } }
+M.tabs = { { name = 'Friends', draw = DrawFriends }, { name = 'Blacklist', draw = DrawBlacklist } }
 M.settings = { { name = 'Share locations with friends', draw = DrawShareSettings } }
 return M
 end
