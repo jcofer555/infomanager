@@ -5511,9 +5511,6 @@ local function DrawGeneral()
         imgui.Unindent(20)
     end
     imgui.Separator()
-    imgui.Text('Tabs')
-    imgui.TextDisabled('Show, hide, order and combine the tabs on Settings > Arrange tabs.')
-    imgui.Separator()
     imgui.Text('Background checks')
     imgui.TextDisabled('Untick to stop a check from running. Hover for what each one does.')
     local aggro = { WS().aggroTint == true }
