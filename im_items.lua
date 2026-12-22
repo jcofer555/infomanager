@@ -286,6 +286,15 @@ end
 
 -- ----- Bags window (its own window; Show / Hide is on the bar in infomanager.lua) -----
 local bagsFirst = true
+if (info.RegisterPos ~= nil) then
+    info.RegisterPos('bags', function() return { S.bags.x, S.bags.y, S.bags.b or false } end, function(t)
+        if (not tonumber(t[1]) or not tonumber(t[2])) then return end
+        S.bags.x, S.bags.y = t[1], t[2]
+        S.bags.b = tonumber(t[3]) or nil
+        bagsFirst = true
+        Save()
+    end)
+end
 -- Bags in the order you set (Settings > Bags). S.bags.order = list of bag ids;
 -- bags missing from it keep their normal order after the ones you placed.
 local function BagOrder()

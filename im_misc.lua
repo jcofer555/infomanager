@@ -315,6 +315,13 @@ end
 local efState = {}
 local efPending = {} -- effects that just wore off with "offer a party message" on: { name, at }
 local efPlaced, efDrag = false, false
+if (info.RegisterPos ~= nil) then
+    info.RegisterPos('effectpopup', function() return S.efPos and { S.efPos[1], S.efPos[2] } or { false } end, function(t)
+        S.efPos = tonumber(t[1]) and { t[1], t[2] } or nil
+        efPlaced = false
+        Save()
+    end)
+end
 local function SendEffectParty()
     local p = table.remove(efPending, 1)
     if (p == nil) then return false end
@@ -519,6 +526,13 @@ if (S.outpost == nil) then S.outpost = true end
 local TELEPORTERS = { ['jeanvirgaud'] = 'home', ['conrad'] = 'home', ['rottata'] = 'home',
     ['twinkstix'] = 'jeuno', ['burnstix'] = 'jeuno', ['sprinkstix'] = 'jeuno' }
 local op = { open = false, at = 0, jeuno = false }
+if (info.RegisterPos ~= nil) then
+    info.RegisterPos('outpost', function() return S.outpostPos and { S.outpostPos[1], S.outpostPos[2] } or { false } end, function(t)
+        S.outpostPos = tonumber(t[1]) and { t[1], t[2] } or nil
+        op.placed = false
+        Save()
+    end)
+end
 local function OutpostNpc(index)
     if (index == nil or index == 0) then return false end
     local ok, n = pcall(function() return C.Mem():GetEntity():GetName(index) end)

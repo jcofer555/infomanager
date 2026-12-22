@@ -2827,6 +2827,12 @@ local LogFilter = { quests = { status = 1, area = 1 }, missions = { status = 1, 
 local LogSearch = { quests = { '' }, missions = { '' } }
 local StatusOptions = { 'All', 'Current', 'Completed', 'Not started' }
 
+-- Window positions kept per character (im_winpos.lua swaps them on a character change).
+-- info.RegisterPos(key, get, set): get() returns a table of numbers, set(t) puts them back and
+-- makes that window move there.
+info.posFields = info.posFields or {}
+function info.RegisterPos(key, get, set) info.posFields[#info.posFields + 1] = { key = key, get = get, set = set } end
+
 -- Dropdown entries in A-Z order (user's ask): returns { {index, value}, ... } sorted by label.
 -- label(v, i) gives the text (default: the string, or v[1] / v.name / v.title); keepFirst leaves
 -- entry 1 (an "All ..." choice) at the top.
@@ -7522,6 +7528,35 @@ function info.ToggleWindow(key)
     SaveTallyPos()
 end
 local barFirst = true
+-- Per-character positions: Character Info window, bottom bar, Gil / Items windows and Show / Hide bar.
+info.RegisterPos('main', function()
+    local ws = info.windowSettings or {}
+    return { ws.winX, ws.winY }
+end, function(t)
+    if (not tonumber(t[1]) or not tonumber(t[2])) then return end
+    info.windowSettings = info.windowSettings or {}
+    info.windowSettings.winX, info.windowSettings.winY = t[1], t[2]
+    info.windowApplied = false
+    info.SaveWindowSettings()
+end)
+info.RegisterPos('bottombar', function() return { bar.x, bar.y } end, function(t)
+    if (not tonumber(t[1]) or not tonumber(t[2])) then return end
+    bar.x, bar.y = t[1], t[2]
+    barApply = true
+    SaveBar()
+end)
+info.TALLY_KEYS = { 'gx', 'gy', 'gb', 'ix', 'iy', 'ib', 'bx', 'by' }
+info.RegisterPos('gilitems', function()
+    local t = {}
+    for i, k in ipairs(info.TALLY_KEYS) do t[i] = tallyPos[k] or false end
+    return t
+end, function(t)
+    for i, k in ipairs(info.TALLY_KEYS) do
+        if (tonumber(t[i])) then tallyPos[k] = t[i] elseif (t[i] == false) then tallyPos[k] = nil end
+    end
+    barFirst = true
+    SaveTallyPos()
+end)
 local function DrawWindowBar()
     info.barRects = {}
     if (not IsLoggedIn() or info.settings.On('winbar') == false) then return end
@@ -8071,7 +8106,7 @@ function info.DrawModTab(t, d)
 end
 function info.LoadMods()
     local files = { 'im_common.lua', 'im_items.lua', 'im_fame.lua', 'im_combat.lua', 'im_history.lua', 'im_social.lua', 'im_chathist.lua',
-        'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_timers.lua', 'im_lists.lua', 'im_enm.lua', 'im_binds.lua', 'im_misc.lua', 'im_arrange.lua', 'im_sync.lua' }
+        'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_timers.lua', 'im_lists.lua', 'im_enm.lua', 'im_binds.lua', 'im_misc.lua', 'im_arrange.lua', 'im_sync.lua', 'im_winpos.lua' }
     local base = (addon ~= nil and type(addon.path) == 'string') and addon.path or (AshitaCore:GetInstallPath() .. 'addons\\infomanager\\')
     for _, f in ipairs(files) do
         local chunk, err = loadfile(base .. f)

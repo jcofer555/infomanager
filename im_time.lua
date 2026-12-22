@@ -311,6 +311,14 @@ local function RestoreOtherClock()
     if (ashita.fs.exists(AshitaCore:GetInstallPath() .. 'addons\\clock\\clock.lua')) then C.Queue('/addon load clock') end
 end
 
+if (info.RegisterPos ~= nil) then
+    info.RegisterPos('clock', function() return { S.clock.x, S.clock.y } end, function(t)
+        if (not tonumber(t[1]) or not tonumber(t[2])) then return end
+        S.clock.x, S.clock.y = t[1], t[2]
+        M.clockMoved = false
+        Save()
+    end)
+end
 local function DrawClock()
     local c = S.clock
     if (not otherChecked) then pcall(RestoreOtherClock) end

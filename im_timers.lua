@@ -108,6 +108,14 @@ end
 -- Running timers on screen: every running one (and paused ones if picked), soonest first.
 -- Drag it anywhere; it keeps its spot. Turn it off in the Timers tab.
 local ovFirst = true
+if (info.RegisterPos ~= nil) then
+    info.RegisterPos('timers', function() return { S.overlay.x, S.overlay.y } end, function(t)
+        if (not tonumber(t[1]) or not tonumber(t[2])) then return end
+        S.overlay.x, S.overlay.y = t[1], t[2]
+        ovFirst = true
+        Save()
+    end)
+end
 local ovMoving = false
 local ovDirty = false
 function M.DrawOverlay()
