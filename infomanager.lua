@@ -5149,6 +5149,7 @@ info.historyKind = 'Gil'
 function info.DrawHistory()
     local kinds = { 'Gil', 'EXP' }
     if (info.itemhist ~= nil) then kinds[#kinds + 1] = 'Items' end
+    if (info.chathist ~= nil) then kinds[#kinds + 1] = 'Chat' end
     imgui.Text('History:'); imgui.SameLine(110)
     imgui.SetNextItemWidth(220)
     if (imgui.BeginCombo('##histkind', info.historyKind)) then
@@ -5160,6 +5161,7 @@ function info.DrawHistory()
     imgui.Separator()
     if (info.historyKind == 'EXP') then info.exphist.Draw()
     elseif (info.historyKind == 'Items' and info.itemhist ~= nil) then info.itemhist.Draw()
+    elseif (info.historyKind == 'Chat' and info.chathist ~= nil) then info.chathist.Draw()
     else info.gilhist.Draw() end
 end
 -- ===== Exp History tab =====
@@ -8007,7 +8009,7 @@ function info.DrawModTab(t, d)
     end
 end
 function info.LoadMods()
-    local files = { 'im_common.lua', 'im_items.lua', 'im_fame.lua', 'im_combat.lua', 'im_history.lua', 'im_social.lua',
+    local files = { 'im_common.lua', 'im_items.lua', 'im_fame.lua', 'im_combat.lua', 'im_history.lua', 'im_social.lua', 'im_chathist.lua',
         'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_timers.lua', 'im_lists.lua', 'im_enm.lua', 'im_binds.lua', 'im_misc.lua', 'im_arrange.lua', 'im_sync.lua' }
     local base = (addon ~= nil and type(addon.path) == 'string') and addon.path or (AshitaCore:GetInstallPath() .. 'addons\\infomanager\\')
     for _, f in ipairs(files) do

@@ -1,0 +1,157 @@
+-- InfoManager: Chat history (shown in the History tab, "Chat"). Say, tell, party, linkshell,
+-- linkshell 2, shout and yell lines (yours and other players') are saved as they show in your chat
+-- log: when, which character saw them, the channel and the line itself. Search and filter them by
+-- character, channel and date. Saved per character in chat_history.lua, only on this computer.
+return function(info, ctx)
+local imgui = require('imgui')
+local C = info.C
+local M = {}
+local MAX_ROWS = 5000 -- per character; the oldest lines go first
+
+-- Chat modes in text_in (incoming = other players, outgoing = you), same ids as the game's chat log.
+local MODES = {
+    [1] = 'Say', [9] = 'Say',
+    [4] = 'Tell', [12] = 'Tell',
+    [5] = 'Party', [13] = 'Party',
+    [6] = 'Linkshell', [14] = 'Linkshell',
+    [213] = 'Linkshell 2', [214] = 'Linkshell 2',
+    [2] = 'Shout', [10] = 'Shout',
+    [3] = 'Yell', [11] = 'Yell',
+}
+local CHANNELS = { 'Say', 'Tell', 'Party', 'Linkshell', 'Linkshell 2', 'Shout', 'Yell' }
+local COLORS = {
+    ['Say'] = { 1, 1, 1, 1 }, ['Tell'] = { 0.95, 0.55, 0.95, 1 }, ['Party'] = { 0.45, 0.85, 1, 1 },
+    ['Linkshell'] = { 0.55, 1, 0.55, 1 }, ['Linkshell 2'] = { 0.75, 1, 0.45, 1 },
+    ['Shout'] = { 1, 0.65, 0.35, 1 }, ['Yell'] = { 1, 0.85, 0.35, 1 },
+}
+
+local H = { all = nil, dirty = false, saveAt = 0, fChar = nil, fCh = nil, fDate = 0, fMonth = nil, search = { '' } }
+
+local function Load() H.all = C.Load('chat_history.lua') or {} end
+local function Save()
+    if (H.all == nil) then return end
+    C.Save('chat_history.lua', H.all)
+    H.dirty = false
+end
+
+-- The line as you read it: auto-translate phrases in { }, no color codes, no [hh:mm:ss] stamp.
+local function LineText(s)
+    s = (s or ''):gsub('\239\39', '{'):gsub('\239\40', '}')
+    s = C.CleanText(s)
+    s = s:gsub('^%s*%[%d+:%d+:?%d*%]%s*', ''):gsub('[\r\n]+', ' '):gsub('%s+$', '')
+    return s
+end
+
+function M.text_in(e)
+    if (not info.settings.Tab('History')) then return end
+    if (e.injected or e.blocked) then return end -- addon messages, and tells the blacklist blocked
+    local ch = MODES[(e.mode or 0) % 256]
+    if (ch == nil) then return end
+    local me = C.PlayerName()
+    if (me == nil or me == '') then return end
+    local text = LineText(e.message_modified or e.message)
+    if (text == '') then return end
+    if (H.all == nil) then Load() end
+    local box = H.all[me] or { rows = {} }
+    H.all[me] = box
+    box.rows = box.rows or {}
+    box.rows[#box.rows + 1] = { t = os.time(), c = ch, m = text }
+    if (#box.rows > MAX_ROWS) then table.remove(box.rows, 1) end
+    H.dirty = true
+end
+
+function M.present()
+    if (H.dirty and os.clock() >= H.saveAt) then
+        H.saveAt = os.clock() + 30
+        pcall(Save)
+    end
+end
+
+function M.unload()
+    if (H.dirty) then pcall(Save) end
+end
+
+-- ---------- drawing ----------
+function M.Draw()
+    if (H.all == nil) then Load() end
+    local gh = info.gilhist
+    local rows, chars, months = {}, {}, {}
+    for char, e in pairs(H.all) do
+        chars[char] = true
+        if (H.fChar == nil or H.fChar == char) then
+            for _, r in ipairs(e.rows or {}) do
+                rows[#rows + 1] = { char = char, r = r }
+                months[os.date('%Y-%m', r.t or 0)] = true
+            end
+        end
+    end
+
+    local LX = 110
+    local p
+    imgui.Text('Character:'); imgui.SameLine(LX)
+    local list = { { 'All characters' } }
+    for _, c in ipairs(gh.SortedSet(chars)) do list[#list + 1] = { c, c } end
+    local cn = {}
+    for _, v in ipairs(list) do cn[#cn + 1] = v[1] end
+    p = gh.Combo('##chchar', 'Character', H.fChar or 'All characters', list, info.NameWidth(cn))
+    if (p) then H.fChar = p[2] end
+    imgui.Text('Channel:'); imgui.SameLine(LX)
+    list = { { 'All channels' } }
+    for _, c in ipairs(CHANNELS) do list[#list + 1] = { c, c } end
+    p = gh.Combo('##chch', 'Channel', H.fCh or 'All channels', list)
+    if (p) then H.fCh = p[2] end
+    imgui.Text('Date:'); imgui.SameLine(LX)
+    gh.DateCombo('##chdate', H, months)
+    imgui.Text('Search:'); imgui.SameLine(LX)
+    imgui.SetNextItemWidth(220)
+    imgui.InputText('##chsearch', H.search, 64)
+    imgui.SameLine(); imgui.TextDisabled('a name or words')
+    if (imgui.Button('Clear filters##ch')) then H.fChar, H.fCh, H.fDate, H.fMonth, H.search[1] = nil, nil, 0, nil, '' end
+    imgui.Separator()
+
+    local q = H.search[1]:lower()
+    local shown = {}
+    for _, x in ipairs(rows) do
+        local r = x.r
+        local ok = (H.fCh == nil or r.c == H.fCh) and gh.DateOk(H, r.t or 0)
+        if (ok and q ~= '') then ok = (r.m or ''):lower():find(q, 1, true) ~= nil end
+        if (ok) then shown[#shown + 1] = x end
+    end
+    table.sort(shown, function(a, b) return (a.r.t or 0) > (b.r.t or 0) end)
+    imgui.Text(string.format('%d lines', #shown))
+    if (#shown > 1500) then imgui.SameLine(); imgui.TextDisabled('(the newest 1500 are listed; search or filter to find older lines)') end
+    if (#rows == 0) then imgui.TextDisabled('No chat saved yet. Say, tell, party, linkshell, shout and yell lines are saved from now on while the addon runs.') end
+
+    local cols = { 'Date', 'Time', 'Character', 'Channel', 'Line' }
+    local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable)
+    if (imgui.BeginTable('##chathist', #cols, flags, { 0, -4 })) then
+        imgui.TableSetupScrollFreeze(0, 1)
+        for i, c in ipairs(cols) do
+            if (i == #cols) then imgui.TableSetupColumn(c, ImGuiTableColumnFlags_WidthStretch or 0) else imgui.TableSetupColumn(c) end
+        end
+        local st = info.SortHeader('chathist', cols)
+        info.SortRows(shown, st, {
+            function(x) return x.r.t or 0 end,
+            function(x) return tonumber(os.date('%H%M%S', x.r.t or 0)) end,
+            function(x) return x.char end,
+            function(x) return x.r.c end,
+            function(x) return x.r.m end,
+        })
+        local limit = math.min(#shown, 1500)
+        for i = 1, limit do
+            local x = shown[i]
+            local r = x.r
+            imgui.TableNextRow()
+            imgui.TableSetColumnIndex(0); imgui.Text(os.date('%Y-%m-%d', r.t or 0))
+            imgui.TableSetColumnIndex(1); imgui.Text(os.date('%H:%M:%S', r.t or 0))
+            imgui.TableSetColumnIndex(2); imgui.Text(x.char)
+            imgui.TableSetColumnIndex(3); imgui.TextColored(COLORS[r.c] or { 1, 1, 1, 1 }, r.c or '?')
+            imgui.TableSetColumnIndex(4); imgui.TextWrapped(r.m or '')
+        end
+        imgui.EndTable()
+    end
+end
+
+info.chathist = M
+return M
+end
