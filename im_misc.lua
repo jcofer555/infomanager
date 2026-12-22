@@ -391,6 +391,11 @@ local function EffectTick(ef, st)
     local activeId = nil
     for _, id in ipairs(ef.ids) do if (have[id]) then activeId = id; break end end
     local function Tell(msg) ctx.say(msg); pcall(C.Alert, ef.alert) end
+    if (activeId == nil and st.wasOn and ef.instant) then
+        -- Tell right away when it drops (shadows stripped, etc.), not after the wait.
+        Tell(ef.name .. ' just wore off.')
+        st.since, st.lastTold = os.clock(), os.clock()
+    end
     if (activeId == nil and st.wasOn and ef.party) then
         -- Just wore off: offer a one-click party message (never sent on its own).
         efPending[#efPending + 1] = { name = ef.name, at = os.clock() }
@@ -471,6 +476,9 @@ local function DrawEffects()
             if (imgui.Checkbox('Zoning starts the count again##efz' .. i, zr)) then ef.zoneReset = zr[1]; Save() end
             local tw = { ef.town == true }
             if (imgui.Checkbox('Remind me in town too##eft' .. i, tw)) then ef.town = tw[1]; Save() end
+            local ins = { ef.instant == true }
+            if (imgui.Checkbox('Tell me the moment it drops##efi' .. i, ins)) then ef.instant = ins[1] or nil; Save() end
+            C.Tip('Says "' .. ef.name .. ' just wore off." (and flashes / beeps if set) as soon as it goes away,\ne.g. when all your shadows are taken at once, instead of waiting for the first reminder.')
             local pt = { ef.party == true }
             if (imgui.Checkbox('When it wears off, offer a "Tell party" button##efp' .. i, pt)) then ef.party = pt[1] or nil; Save() end
             C.Tip('A small window pops up with a Tell party button ("' .. ef.name .. ' wore off.").\nNothing is said unless you click it (or press a Bindings shortcut set to "Send the wore-off party message").')
