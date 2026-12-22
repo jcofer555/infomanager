@@ -2190,9 +2190,14 @@ end
 local function DrawResets(d)
     local resets = d.resets or {}
     local rows = 0
-    if (imgui.BeginTable('resets', 2, ImGuiTableFlags_RowBg)) then
+    -- Entries are recorded automatically (key items, chat). Each row has Clear for one added by mistake
+    -- (only on the logged-in character's page, since clearing works on that character).
+    local nmR = AshitaCore:GetMemoryManager():GetParty():GetMemberName(0)
+    local mineR = (nmR ~= nil and nmR ~= '' and infoData[nmR] == d)
+    if (imgui.BeginTable('resets', 3, ImGuiTableFlags_RowBg)) then
         imgui.TableSetupColumn('Event')
         imgui.TableSetupColumn('Available')
+        imgui.TableSetupColumn('')
         imgui.TableHeadersRow()
         for _, key in ipairs(ResetOrder) do
             local ts = resets[key]
@@ -2210,6 +2215,11 @@ local function DrawResets(d)
                 else
                     imgui.Text('No')
                 end
+                imgui.TableSetColumnIndex(2)
+                if (mineR) then
+                    if (imgui.SmallButton('Clear##rsclr' .. key)) then info.ClearReset(key) end
+                    if (imgui.IsItemHovered()) then imgui.SetTooltip('Removes this entry (if it was added by mistake).') end
+                end
             end
         end
         imgui.EndTable()
@@ -2218,18 +2228,6 @@ local function DrawResets(d)
         imgui.TextDisabled('Nothing recorded yet. Type /testyourmite, /pullingthestrings, /pullingtheplug, /ecobastok, /ecosandoria, /ecowindurst or /highwind when you do one.')
     end
 
-    -- Buttons that do the same as the slash commands (record that it was done just now).
-    imgui.Spacing()
-    imgui.Text('Mark done now:')
-    for _, key in ipairs(ResetOrder) do
-        -- Eco has no buttons here: getting the reward key item (or talking to Eeko-Weeko) records it.
-        if (key ~= 'eco') then
-            imgui.SameLine()
-            if (imgui.SmallButton(ResetEvents[key].label .. '##rsbtn' .. key)) then info.RecordReset(key, true) end
-            if (imgui.IsItemHovered()) then imgui.SetTooltip('Same as /' .. key .. ' now. Right-click to clear it.') end
-            if (imgui.IsItemClicked(1)) then info.ClearReset(key) end
-        end
-    end
 
     -- Eco Warrior nations: bright = still to do, dark = done. The moment all three are recorded
     -- they all turn bright again.

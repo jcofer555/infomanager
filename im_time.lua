@@ -780,7 +780,7 @@ end
 function info.DrawResetsExtra(d)
     imgui.Separator()
     imgui.Text('Highwind on the airships')
-    imgui.TextDisabled('Respawns 4 hours after a kill, separately on each airship. Click Killed when you see it die.')
+    imgui.TextDisabled('Respawns 4 hours after a kill, separately on each airship. Recorded from the "defeats the Highwind" chat line and imports.')
     local now = os.time()
     if (imgui.BeginTable('##hwtbl', 4, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders))) then
         imgui.TableSetupColumn('Airship'); imgui.TableSetupColumn('Can spawn'); imgui.TableSetupColumn('Next departure from Jeuno'); imgui.TableSetupColumn('')
@@ -802,10 +802,9 @@ function info.DrawResetsExtra(d)
             local s = NextEvent(r.ev[4][2], r.cycle, now)
             imgui.Text(string.format('in %s (%s)', C.FmtDuration(s), os.date('%H:%M', now + s)))
             imgui.TableNextColumn()
-            if (imgui.SmallButton('Killed##hw' .. i)) then S.highwind[a] = now; Save() end
-            imgui.SameLine()
-            if (imgui.SmallButton('Clear##hw' .. i)) then S.highwind[a] = nil; Save() end
             if (k ~= nil) then
+                if (imgui.SmallButton('Clear##hw' .. i)) then S.highwind[a] = nil; Save() end
+                C.Tip('Removes this kill time (if it was added by mistake).')
                 imgui.SameLine()
                 M.ShareButton(a, 'hwsh' .. i, function(err) HW.msg = err end)
             end
