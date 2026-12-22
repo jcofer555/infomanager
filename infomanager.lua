@@ -1747,10 +1747,8 @@ local function DrawStatus(d)
     -- Hit rates column (im_combat.lua) on the logged-in character's page.
     local nmNow = AshitaCore:GetMemoryManager():GetParty():GetMemberName(0)
     local combatCol = (info.DrawCombatCol ~= nil and nmNow ~= nil and infoData[nmNow] == d)
-    local nCols = 1 + ((#params > 0) and 1 or 0) + (combatCol and 1 or 0)
-    if (imgui.BeginTable('statuslayout', nCols)) then
-    imgui.TableNextRow()
-    imgui.TableSetColumnIndex(0)
+    local colFns = {}
+    colFns.stats = function()
     if (imgui.BeginTable('status', 2, ImGuiTableFlags_RowBg)) then
         StatRow('HP', tostring(s.hp or 0))
         StatRow('MP', tostring(s.mp or 0))
@@ -1767,9 +1765,8 @@ local function DrawStatus(d)
         StatRow('Defense', tostring(s.def or 0))
         imgui.EndTable()
     end
-
-    if (#params > 0) then
-        imgui.TableSetColumnIndex(1)
+    end
+    if (#params > 0) then colFns.details = function()
         if (imgui.BeginTable('checkparam', 2, ImGuiTableFlags_RowBg)) then
             for _, p in ipairs(params) do
                 if (p.label ~= nil and p.label ~= '' and p.value ~= nil) then
@@ -1780,16 +1777,26 @@ local function DrawStatus(d)
             end
             imgui.EndTable()
         end
-    end
-    if (combatCol) then
-        imgui.TableSetColumnIndex(nCols - 1)
+    end end
+    if (combatCol) then colFns.mob = function()
         local okC, errC = pcall(info.DrawCombatCol)
         if (not okC) then imgui.TextDisabled(tostring(errC)) end
+    end end
+    local cols = {}
+    for _, k in ipairs(info.SectionOrder('Status columns')) do if (colFns[k] ~= nil) then cols[#cols + 1] = colFns[k] end end
+    local fns = {}
+    fns.cols = function()
+        if (#cols > 0 and imgui.BeginTable('statuslayout', #cols)) then
+            imgui.TableNextRow()
+            for i, f in ipairs(cols) do
+                imgui.TableSetColumnIndex(i - 1)
+                local ok, err = pcall(f)
+                if (not ok) then imgui.TextDisabled(tostring(err)) end
+            end
+            imgui.EndTable()
+        end
     end
-    imgui.EndTable()
-    end
-
-    imgui.Spacing()
+    fns.resist = function()
     imgui.Text('Resistances')
     imgui.Separator()
     if (imgui.BeginTable('resist', 2, ImGuiTableFlags_RowBg)) then
@@ -1798,8 +1805,12 @@ local function DrawStatus(d)
         end
         imgui.EndTable()
     end
+    end
+    fns.share = function()
     local okShare, errShare = pcall(info.share.Draw, d)
     if (not okShare) then imgui.TextDisabled("Share error: " .. tostring(errShare)) end
+    end
+    info.DrawSections('Status', fns)
 end
 
 -- ===== Share Status tab to chat (info.share) =====
@@ -2032,6 +2043,8 @@ end
 local NationNames = { [0] = 'San d\'Oria', [1] = 'Bastok', [2] = 'Windurst' }
 
 local function DrawRank(d)
+    local fns = {}
+    fns.rank = function()
     local r = d.rank
     if (r == nil or (r.rank or 0) == 0) then
         imgui.TextDisabled('No rank data yet. Run /info on this character.')
@@ -2041,8 +2054,8 @@ local function DrawRank(d)
         StatRow('Rank points', tostring(r.points or 0))
         imgui.EndTable()
     end
-
-    imgui.Spacing()
+    end
+    fns.fame = function()
     imgui.Text('Reputation')
     imgui.Separator()
     local fame = d.fame or {}
@@ -2079,6 +2092,8 @@ local function DrawRank(d)
         imgui.TextDisabled('Talk to each city\'s reputation NPC to record it:')
         imgui.TextDisabled('Namonutice, Flaco, Zabirego-Hajigo, Mendi, Vaultimand')
     end
+    end
+    info.DrawSections('Rank', fns)
 end
 
 local function DrawYesNo(v)
@@ -2106,6 +2121,8 @@ local function DrawWarps(d)
         local boxClicked = imgui.Checkbox('##own' .. id, v)
         if (rowClicked or boxClicked) then Toggle(t, key) end
     end
+    local fns = {}
+    fns.tele = function()
     imgui.Text('Teleports')
     imgui.SameLine()
     if (imgui.SmallButton('All##warpall')) then for _, c in ipairs(GateCrystals) do warps[c.key] = true end; SaveInfo() end
@@ -2134,8 +2151,8 @@ local function DrawWarps(d)
         end
         imgui.EndTable()
     end
-
-    imgui.Spacing()
+    end
+    fns.outpost = function()
     imgui.Text('Outpost Warps')
     imgui.SameLine()
     d.outposts = d.outposts or {}
@@ -2185,6 +2202,8 @@ local function DrawWarps(d)
     elseif (os.time() >= ResetAvailableAt({ weekly = true }, conquest.updated)) then
         imgui.TextDisabled('Control is from before the last tally. Open Region Info to update it.')
     end
+    end
+    info.DrawSections('Warps', fns)
 end
 
 local function DrawResets(d)
@@ -2194,6 +2213,8 @@ local function DrawResets(d)
     -- (only on the logged-in character's page, since clearing works on that character).
     local nmR = AshitaCore:GetMemoryManager():GetParty():GetMemberName(0)
     local mineR = (nmR ~= nil and nmR ~= '' and infoData[nmR] == d)
+    local fns = {}
+    fns.list = function()
     if (imgui.BeginTable('resets', 3, ImGuiTableFlags_RowBg)) then
         imgui.TableSetupColumn('Event')
         imgui.TableSetupColumn('Available')
@@ -2227,13 +2248,14 @@ local function DrawResets(d)
     if (rows == 0) then
         imgui.TextDisabled('Nothing recorded yet. Type /testyourmite, /pullingthestrings, /pullingtheplug, /ecobastok, /ecosandoria, /ecowindurst or /highwind when you do one.')
     end
+    end
+    fns.eco = function()
 
 
     -- Eco Warrior nations: bright = still to do, dark = done. The moment all three are recorded
     -- they all turn bright again.
     local done = (d.eco and d.eco.done) or {}
     if (EcoAllDone(done)) then done = {} end
-    imgui.Spacing()
     imgui.Text('Eco Warrior Nations')
     imgui.Separator()
     for _, n in ipairs(EcoOrder) do
@@ -2262,8 +2284,10 @@ local function DrawResets(d)
         end
         if (imgui.IsItemHovered()) then imgui.SetTooltip('Yells: {Summoner} {Looking for Party} Eco {' .. EcoNames[n] .. '} {/tell}') end
     end
-    if (info.DrawEnmStatus ~= nil) then pcall(info.DrawEnmStatus) end
-    if (info.DrawResetsExtra ~= nil) then pcall(info.DrawResetsExtra, d) end
+    end
+    fns.enm = function() if (info.DrawEnmStatus ~= nil) then info.DrawEnmStatus() end end
+    fns.hw = function() if (info.DrawResetsExtra ~= nil) then info.DrawResetsExtra(d) end end
+    info.DrawSections('Resets', fns)
 end
 
 -- Records the time an event was done for the current character.
@@ -5395,7 +5419,10 @@ local function WS() return info.windowSettings or {} end
 
 local function Tab(name)
     local h = WS().hiddenTabs
-    return not (h and h[name])
+    if (h == nil) then return true end
+    if (h[name]) then return false end
+    local g = info.TabGroupOf(name)
+    return not (g ~= nil and h['group:' .. g.name])
 end
 
 local function On(key)
@@ -5408,6 +5435,7 @@ local function Order()
     local all, known = {}, {}
     for _, n in ipairs(TABS) do all[#all + 1] = n end
     for _, mt in ipairs(info.ModTabs()) do all[#all + 1] = mt.name end
+    for _, g in ipairs(info.TabGroups()) do all[#all + 1] = 'group:' .. g.name end
     for _, n in ipairs(all) do known[n] = true end
     local out, used = {}, {}
     for _, n in ipairs(WS().tabOrder or {}) do
@@ -5417,6 +5445,29 @@ local function Order()
         if (not used[n]) then out[#out + 1] = n; used[n] = true end
     end
     return out
+end
+
+-- The tabs as they sit in the tab bar: a combined tab ('group:<name>') stands in for the tabs inside it.
+local function TopOrder()
+    local out = {}
+    for _, n in ipairs(Order()) do
+        if (n:sub(1, 6) == 'group:') then
+            local g = info.TabGroupByKey(n)
+            if (g ~= nil and #g.tabs > 0) then out[#out + 1] = n end
+        elseif (info.TabGroupOf(n) == nil) then
+            out[#out + 1] = n
+        end
+    end
+    return out
+end
+-- Saves a new tab bar order (top-level entries); the tabs inside combined tabs follow at the end.
+local function SetTopOrder(top)
+    local o, used = {}, {}
+    for _, n in ipairs(top) do o[#o + 1] = n; used[n] = true end
+    for _, n in ipairs(Order()) do if (not used[n]) then o[#o + 1] = n end end
+    info.windowSettings = info.windowSettings or {}
+    info.windowSettings.tabOrder = o
+    info.SaveWindowSettings()
 end
 
 local function Set(field, key, value)
@@ -5454,7 +5505,10 @@ local function DrawGeneral()
     imgui.Separator()
     imgui.Text('Tabs')
     imgui.TextDisabled('Untick a tab to hide it. Use Up / Down to change the tab order. Settings always stays last.')
-    local order = Order()
+    imgui.TextDisabled('Combine tabs and order what\'s inside them on Settings > Arrange tabs.')
+    local locked = WS().layoutLock == true
+    if (locked) then imgui.TextColored({ 1.0, 0.75, 0.3, 1 }, 'The tab layout is locked (Settings > Arrange tabs): the order can\'t be changed.') end
+    local order = TopOrder()
     local moved = nil
     if (imgui.BeginTable('##settabs', 2, ImGuiTableFlags_RowBg)) then
         imgui.TableSetupColumn('Tab')
@@ -5463,13 +5517,17 @@ local function DrawGeneral()
             imgui.TableNextRow()
             imgui.TableNextColumn()
             local v = { Tab(name) }
-            if (imgui.Checkbox(name .. '##settab', v)) then Set('hiddenTabs', name, v[1]) end
+            local g = (name:sub(1, 6) == 'group:') and info.TabGroupByKey(name) or nil
+            local label = (g ~= nil) and (g.name .. '  (combined: ' .. table.concat(g.tabs, ', ') .. ')') or name
+            if (imgui.Checkbox(label .. '##settab' .. name, v)) then Set('hiddenTabs', name, v[1]) end
             if (TAB_WORK[name] and imgui.IsItemHovered()) then
                 imgui.SetTooltip('Hiding this tab also stops ' .. TAB_WORK[name] .. '.')
             end
             imgui.TableNextColumn()
-            if (i > 1 and imgui.SmallButton('Up##tu' .. i)) then moved = { i, i - 1 } end
-            if (i < #order) then
+            if (locked) then
+                imgui.TextDisabled('locked')
+            elseif (i > 1 and imgui.SmallButton('Up##tu' .. i)) then moved = { i, i - 1 } end
+            if (not locked and i < #order) then
                 if (i > 1) then imgui.SameLine() end
                 if (imgui.SmallButton('Down##td' .. i)) then moved = { i, i + 1 } end
             end
@@ -5478,11 +5536,9 @@ local function DrawGeneral()
     end
     if (moved ~= nil) then
         order[moved[1]], order[moved[2]] = order[moved[2]], order[moved[1]]
-        info.windowSettings = info.windowSettings or {}
-        info.windowSettings.tabOrder = order
-        info.SaveWindowSettings()
+        SetTopOrder(order)
     end
-    if (WS().tabOrder ~= nil and imgui.SmallButton('Default tab order')) then
+    if (not locked and WS().tabOrder ~= nil and imgui.SmallButton('Default tab order')) then
         info.windowSettings.tabOrder = nil
         info.SaveWindowSettings()
     end
@@ -5556,7 +5612,7 @@ local function Draw()
     end
 end
 
-return { Tab = Tab, On = On, Draw = Draw, Order = Order, Set = Set }
+return { Tab = Tab, On = On, Draw = Draw, Order = Order, Set = Set, TopOrder = TopOrder, SetTopOrder = SetTopOrder }
 end)()
 -- ===== end Settings tab =====
 -- ===== Abilities tab =====
@@ -6357,12 +6413,21 @@ local function DrawInfoWindow()
                 end
                 local modByName = {}
                 for _, mt in ipairs(info.ModTabs()) do modByName[mt.name] = mt end
-                for _, name in ipairs(info.settings.Order()) do
+                local function DrawOne(name)
                     if (modByName[name] ~= nil) then
                         info.DrawModTab(modByName[name], d)
                     elseif (info.tabEntries[name] ~= nil and info.settings.Tab(name)) then
                         local okT, errT = pcall(info.tabEntries[name], d)
                         if (not okT) then info.modErrors['tab:' .. name] = tostring(errT) end
+                    end
+                end
+                -- A combined tab (Settings > Arrange tabs) holds its tabs in a tab bar of its own.
+                for _, name in ipairs(info.settings.TopOrder()) do
+                    local g = (name:sub(1, 6) == 'group:') and info.TabGroupByKey(name) or nil
+                    if (g ~= nil) then
+                        if (info.settings.Tab(name)) then info.DrawTabGroup(g, name, DrawOne) end
+                    else
+                        DrawOne(name)
                     end
                 end
                 local setFlags = info.selectSettings and (ImGuiTabItemFlags_SetSelected or 2) or 0
@@ -7773,6 +7838,84 @@ function info.ModCommand(cmd, args, e)
     end
     return false
 end
+-- ----- Arrange tabs (Settings > Arrange tabs, im_arrange.lua) -----
+-- window_settings.lua: tabGroups = { { name, tabs = { tab names in order } } }, layoutLock,
+-- sectionOrder[list id] = { section keys }.
+function info.TabGroups()
+    local ws = info.windowSettings or {}
+    local out = {}
+    if (type(ws.tabGroups) ~= 'table') then return out end
+    for _, g in ipairs(ws.tabGroups) do
+        if (type(g) == 'table' and type(g.name) == 'string' and g.name ~= '') then
+            g.tabs = (type(g.tabs) == 'table') and g.tabs or {}
+            out[#out + 1] = g
+        end
+    end
+    return out
+end
+function info.TabGroupByKey(key)
+    local nm = key:sub(7)
+    for _, g in ipairs(info.TabGroups()) do if (g.name == nm) then return g end end
+    return nil
+end
+function info.TabGroupOf(tab)
+    for _, g in ipairs(info.TabGroups()) do
+        for _, t in ipairs(g.tabs) do if (t == tab) then return g end end
+    end
+    return nil
+end
+function info.DrawTabGroup(g, key, DrawOne)
+    local vis = {}
+    for _, m in ipairs(g.tabs) do if (info.settings.Tab(m)) then vis[#vis + 1] = m end end
+    if (#vis == 0) then return end
+    local sel = (info.selectTab == key)
+    if (sel) then info.selectTab = nil end
+    for _, m in ipairs(vis) do
+        if (info.selectTab == m or (m == 'Items' and info.selectItemsTab)) then sel = true end
+    end
+    local open
+    if (sel) then open = imgui.BeginTabItem(g.name .. '##' .. key, nil, ImGuiTabItemFlags_SetSelected or 2)
+    else open = imgui.BeginTabItem(g.name .. '##' .. key) end
+    if (open) then
+        if (imgui.BeginTabBar('##tg' .. key)) then
+            for _, m in ipairs(vis) do DrawOne(m) end
+            imgui.EndTabBar()
+        end
+        imgui.EndTabItem()
+    end
+end
+-- Parts of a tab that can be put in another order. Each list: id, the tab it is on, and its parts.
+info.SECTIONS = {
+    { id = 'Status', tab = 'Status', list = { { 'cols', 'Stats, details and last mob (side by side)' }, { 'resist', 'Resistances' }, { 'share', 'Share to chat' } } },
+    { id = 'Status columns', tab = 'Status', list = { { 'stats', 'Stats (HP, MP, STR...)' }, { 'details', 'Details (/checkparam)' }, { 'mob', 'Last mob' } } },
+    { id = 'Rank', tab = 'Rank', list = { { 'rank', 'Nation and rank' }, { 'fame', 'Reputation' } } },
+    { id = 'Warps', tab = 'Warps', list = { { 'tele', 'Teleports' }, { 'outpost', 'Outpost Warps' } } },
+    { id = 'Resets', tab = 'Resets', list = { { 'list', 'Reset times' }, { 'eco', 'Eco Warrior Nations' }, { 'enm', 'ENM key items' }, { 'hw', 'Highwind on the airships' } } },
+}
+function info.SectionOrder(id)
+    local def
+    for _, l in ipairs(info.SECTIONS) do if (l.id == id) then def = l end end
+    if (def == nil) then return {} end
+    local known = {}
+    for _, e in ipairs(def.list) do known[e[1]] = true end
+    local out, used = {}, {}
+    local ws = info.windowSettings or {}
+    local saved = (type(ws.sectionOrder) == 'table') and ws.sectionOrder[id] or nil
+    for _, k in ipairs(saved or {}) do if (known[k] and not used[k]) then out[#out + 1] = k; used[k] = true end end
+    for _, e in ipairs(def.list) do if (not used[e[1]]) then out[#out + 1] = e[1] end end
+    return out
+end
+-- Calls fns[key]() for each part in the chosen order; each part's error is shown, not thrown.
+function info.DrawSections(id, fns)
+    for i, k in ipairs(info.SectionOrder(id)) do
+        if (fns[k] ~= nil) then
+            if (i > 1) then imgui.Spacing() end
+            local ok, err = pcall(fns[k])
+            if (not ok) then imgui.TextDisabled(k .. ': ' .. tostring(err)) end
+        end
+    end
+end
+
 -- Draws a module tab; info.selectTab = name selects it once.
 function info.DrawModTab(t, d)
     if (not info.settings.Tab(t.name)) then return end
@@ -7791,7 +7934,7 @@ function info.DrawModTab(t, d)
 end
 function info.LoadMods()
     local files = { 'im_common.lua', 'im_items.lua', 'im_fame.lua', 'im_combat.lua', 'im_history.lua', 'im_social.lua',
-        'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_timers.lua', 'im_lists.lua', 'im_enm.lua', 'im_binds.lua', 'im_misc.lua' }
+        'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_timers.lua', 'im_lists.lua', 'im_enm.lua', 'im_binds.lua', 'im_misc.lua', 'im_arrange.lua' }
     local base = (addon ~= nil and type(addon.path) == 'string') and addon.path or (AshitaCore:GetInstallPath() .. 'addons\\infomanager\\')
     for _, f in ipairs(files) do
         local chunk, err = loadfile(base .. f)

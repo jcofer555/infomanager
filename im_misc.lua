@@ -105,12 +105,13 @@ local pad = { idx = nil, at = -10, blocked = {}, rep = nil, dpad = nil }
 local function PadTabs()
     local out = {}
     if (info.settings == nil or info.settings.Order == nil) then return out end
-    for _, n in ipairs(info.settings.Order()) do
+    for _, n in ipairs((info.settings.TopOrder or info.settings.Order)()) do
         if (info.settings.Tab == nil or info.settings.Tab(n) ~= false) then out[#out + 1] = n end
     end
     out[#out + 1] = 'Settings'
     return out
 end
+local function PadLabel(n) return (type(n) == 'string' and n:sub(1, 6) == 'group:') and n:sub(7) or n end
 local function MainShown()
     if (info.WindowBarStates == nil) then return false end
     local ok, st = pcall(info.WindowBarStates)
@@ -165,11 +166,11 @@ function info.DrawPadHint()
     PadRepeat()
     if (not PadActive() or pad.tabs == nil) then return end
     local n = #pad.tabs
-    local prev = pad.tabs[((pad.idx - 2) % n) + 1]
-    local nxt = pad.tabs[(pad.idx % n) + 1]
+    local prev = PadLabel(pad.tabs[((pad.idx - 2) % n) + 1])
+    local nxt = PadLabel(pad.tabs[(pad.idx % n) + 1])
     imgui.TextDisabled('Controller:  ' .. prev .. '  <')
     imgui.SameLine()
-    C.Green('[ ' .. pad.tabs[pad.idx] .. ' ]')
+    C.Green('[ ' .. PadLabel(pad.tabs[pad.idx]) .. ' ]')
     imgui.SameLine()
     imgui.TextDisabled('>  ' .. nxt .. '      A opens it')
 end
