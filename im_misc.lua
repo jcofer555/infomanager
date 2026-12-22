@@ -781,7 +781,36 @@ function info.BarHidden(b)
     if (b.extra) then return not (type(ws.barAdd) == 'table' and ws.barAdd[b.key]) end
     return type(ws.barHide) == 'table' and ws.barHide[b.key] == true
 end
-local barNew = { label = { '' }, cmd = { '' } }
+local barNew = { label = { '' }, cmd = { '' }, watch = { '' } }
+-- Is another addon's window up? Addons that share winsnap.lua (xmacro, eventtracker, mapnotes...)
+-- report their windows every frame in Ashita's shared config store (alias 'winsnap'): a key like
+-- 'xmacro:main' with a time stamp, gone after a second without a report. A custom button watches
+-- the keys that start with its addon name (c.watch, or the command's first word without the '/').
+-- nil = that addon never reported a window, so the button falls back to following clicks.
+local snapIdx = { t = -10, keys = {} }
+function info.BarCustomShown(c)
+    local name = (c.watch ~= nil and c.watch ~= '') and c.watch or ((c.cmd or ''):match('^/?(%S+)') or '')
+    name = name:lower()
+    if (name == '') then return nil end
+    local cfg = AshitaCore:GetConfigurationManager()
+    if (os.clock() - snapIdx.t > 2) then
+        snapIdx.t = os.clock()
+        local ok, list = pcall(function() return cfg:GetString('winsnap', 'index', 'names') end)
+        snapIdx.keys = {}
+        if (ok and type(list) == 'string') then for k in list:gmatch('[^|]+') do snapIdx.keys[#snapIdx.keys + 1] = k end end
+    end
+    local any = false
+    for _, k in ipairs(snapIdx.keys) do
+        if (k:lower():sub(1, #name + 1) == name .. ':') then
+            any = true
+            local ok, v = pcall(function() return cfg:GetString('winsnap', 'rects', k) end)
+            local t = ok and type(v) == 'string' and tonumber(v:match(',([%d%.]+)$')) or nil
+            if (t ~= nil and math.abs(os.clock() - t) < 1.0) then return true end
+        end
+    end
+    if (any) then return false end
+    return nil
+end
 local function DrawBarSettings()
     imgui.TextDisabled('Add, remove and reorder the Show / Hide bar\'s buttons. (Settings > Tabs and checks turns the whole bar off.)')
     local ws = info.windowSettings or {}
@@ -814,7 +843,9 @@ local function DrawBarSettings()
                 if (b.cmd ~= nil) then del = tonumber(b.key:sub(3)) else SetOn(b, false) end
             end
             if (b.cmd ~= nil and imgui.IsItemHovered()) then imgui.SetTooltip('Deletes this button you made (' .. b.cmd .. ').') end
-            if (b.cmd ~= nil) then
+            if (b.cmd ~= nil and b.live) then
+                imgui.SameLine(); C.Green('follows the window')
+            elseif (b.cmd ~= nil) then
                 imgui.SameLine()
                 if (imgui.SmallButton((b.shown and 'Set to Show' or 'Set to Hide') .. '##barflip' .. b.key)) then
                     local c = ws.barCustom and ws.barCustom[tonumber(b.key:sub(3))]
@@ -861,13 +892,16 @@ local function DrawBarSettings()
     imgui.PushItemWidth(120); imgui.InputText('Label##barnewl', barNew.label, 24); imgui.PopItemWidth()
     imgui.SameLine()
     imgui.PushItemWidth(200); imgui.InputText('Command##barnewc', barNew.cmd, 120); imgui.PopItemWidth()
+    imgui.PushItemWidth(120); imgui.InputText('Addon name (optional)##barneww', barNew.watch, 40); imgui.PopItemWidth()
+    C.Tip('Whose window Show / Hide should follow, if it isn\'t the command\'s name (e.g. eventtracker for /et).\nWorks for addons that report their windows the way xmacro, eventtracker and mapnotes do;\nfor others the button follows your clicks.')
     imgui.SameLine()
     if (imgui.Button('Add button##barnew')) then
         local l, c = (barNew.label[1] or ''):gsub('^%s+', ''):gsub('%s+$', ''), (barNew.cmd[1] or ''):gsub('^%s+', ''):gsub('%s+$', '')
         if (l ~= '' and c ~= '') then
             ws.barCustom = type(ws.barCustom) == 'table' and ws.barCustom or {}
-            ws.barCustom[#ws.barCustom + 1] = { label = l, cmd = c }
-            barNew.label[1], barNew.cmd[1] = '', ''
+            local w = (barNew.watch[1] or ''):gsub('%s', '')
+            ws.barCustom[#ws.barCustom + 1] = { label = l, cmd = c, watch = (w ~= '') and w or nil }
+            barNew.label[1], barNew.cmd[1], barNew.watch[1] = '', '', ''
             SaveWs()
         end
     end
