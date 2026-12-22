@@ -162,6 +162,17 @@ end
 
 M.text_in = function(e)
     local line = C.CleanText(e.message_modified or e.message or '')
+    -- Talking to HAAP.I in Selbina: "HAAP.I : You currently have 4 Points!" is your total.
+    local total = line:find('HAAP', 1, true) and line:match('[Yy]ou currently have%s+(%d[%d,]*)%s+[Pp]oints?')
+    if (total ~= nil) then
+        local me = C.PlayerName()
+        total = tonumber((total:gsub(',', '')))
+        if (me == nil or total == nil) then return end
+        H[me] = H[me] or {}
+        H[me].points, H[me].seen = total, os.time()
+        SaveH()
+        return
+    end
     local n = line:match('(%d[%d,]*)%s+HAAP [Pp]oints?') or line:match('HAAP [Pp]oints?[^%d]*(%d[%d,]*)')
     if (n == nil) then return end
     n = tonumber((n:gsub(',', '')))
