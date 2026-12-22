@@ -28,7 +28,7 @@ local PARTS = {
         keys = { 'tabOrder', 'hiddenTabs', 'tabGroups', 'sectionOrder', 'defaultGroups' } },
     { id = 'window', label = 'Window, background checks, aggro warning, layers and theme', file = 'window_settings.lua',
         keys = { 'onTop', 'hideOverlays', 'aggroTint', 'off', 'aggroChoco', 'aggroHeight', 'layer', 'theme', 'metricsDot', 'headerGil' } },
-    { id = 'bar', label = 'Show / Hide bar buttons', file = 'window_settings.lua', keys = { 'barCustom', 'barHide', 'barOrder', 'barAdd' } },
+    { id = 'bar', label = 'Show / Hide bar buttons', file = 'window_settings.lua', keys = { 'barCustom', 'barHide', 'barOrder', 'barAdd', 'barLabels' } },
     { id = 'panel', label = 'Items window panel rows', file = 'tally_items.lua', whole = true },
     { id = 'bags', label = 'Bags window options', file = 'panel_extras.lua',
         keys = { 'bags.on', 'bags.show', 'bags.t1', 'bags.t2', 'bags.c0', 'bags.c1', 'bags.c2', 'bags.free', 'bags.order' } },

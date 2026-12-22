@@ -7458,10 +7458,15 @@ function info.WindowBarStates()
     }
     -- Buttons the user added (Settings > Show / Hide bar): a label and a command, e.g. another addon's toggle.
     local ws = info.windowSettings
+    -- Built-in buttons can be renamed there too (ws.barLabels); name keeps the original.
+    local names = (ws ~= nil and type(ws.barLabels) == 'table') and ws.barLabels or {}
+    for _, b in ipairs(list) do b.name = b.label; b.label = names[b.key] or b.label end
     if (ws ~= nil and type(ws.barCustom) == 'table') then
         for i, c in ipairs(ws.barCustom) do
             if (type(c) == 'table' and (c.label or '') ~= '' and (c.cmd or '') ~= '') then
-                local live = (info.BarCustomShown ~= nil) and info.BarCustomShown(c) or nil
+                -- true / false = its window is up / closed, nil = unknown. (Not "and ... or nil": that turns false into nil.)
+                local live
+                if (info.BarCustomShown ~= nil) then live = info.BarCustomShown(c) end
                 list[#list + 1] = { key = 'c:' .. i, label = c.label, cmd = c.cmd, shown = (live == nil) and (c.shown == true) or live, live = live ~= nil }
             end
         end
@@ -7473,7 +7478,7 @@ function info.ToggleWindow(key)
         local ws = info.windowSettings or {}
         local c = type(ws.barCustom) == 'table' and ws.barCustom[tonumber(key:sub(3))] or nil
         if (c ~= nil and (c.cmd or '') ~= '') then
-            -- The other addon can't be asked whether its window is up, so Show / Hide follows the clicks.
+            -- Only used for addons that don't report their windows (see info.BarCustomShown).
             c.shown = (not c.shown) or nil
             info.SaveWindowSettings()
             local cmd = c.cmd

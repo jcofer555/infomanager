@@ -1015,15 +1015,35 @@ end
 local barNew = { label = { '' }, cmd = { '' }, watch = { '' } }
 -- Is another addon's window up? Addons that share winsnap.lua (xmacro, eventtracker, mapnotes...)
 -- report their windows every frame in Ashita's shared config store (alias 'winsnap'): a key like
--- 'xmacro:main' with a time stamp, gone after a second without a report. A custom button watches
--- the keys that start with its addon name (c.watch, or the command's first word without the '/').
--- nil = that addon never reported a window, so the button falls back to following clicks.
+-- 'xmacro:editor' with a time stamp, gone after a second without a report. A custom button follows
+-- the window its command toggles (BAR_WINDOWS). For a command not listed there it follows any of that
+-- addon's windows, leaving out the ones that are always on screen (BAR_ALWAYS).
+-- nil = that addon isn't known and never reported a window, so the button follows clicks.
+local BAR_SHORT = { et = 'eventtracker', xm = 'xmacro', mn = 'mapnotes', info = 'infomanager' }
+local BAR_WINDOWS = {
+    eventtracker = { [''] = 'main' },
+    xmacro = { [''] = 'editor', edit = 'editor', editor = 'editor' },
+    mapnotes = { [''] = 'manager', map = 'viewer', view = 'viewer', mini = 'minimap', minimap = 'minimap',
+        search = 'search', find = 'search', partylist = 'party', pl = 'party',
+        nm = 'nm', nms = 'nm', timers = 'nm', tod = 'nm' },
+    infomanager = { [''] = 'main' },
+}
+local BAR_ALWAYS = { ['xmacro:bar'] = true, ['xmacro:extra'] = true, ['mapnotes:minimap'] = true,
+    ['infomanager:winbar'] = true, ['infomanager:lvlbar'] = true }
 local snapIdx = { t = -10, keys = {} }
+local function SnapUp(cfg, key)
+    local ok, v = pcall(function() return cfg:GetString('winsnap', 'rects', key) end)
+    local t = ok and type(v) == 'string' and tonumber(v:match(',([%d%.]+)$')) or nil
+    return t ~= nil and math.abs(os.clock() - t) < 1.0
+end
 function info.BarCustomShown(c)
-    local name = (c.watch ~= nil and c.watch ~= '') and c.watch or ((c.cmd or ''):match('^/?(%S+)') or '')
-    name = name:lower()
+    local head, sub = (c.cmd or ''):lower():match('^%s*/?(%S+)%s*(%S*)')
+    local name = ((c.watch ~= nil and c.watch ~= '') and c.watch or head or ''):lower():gsub('^/', '')
+    name = BAR_SHORT[name] or name
     if (name == '') then return nil end
     local cfg = AshitaCore:GetConfigurationManager()
+    local win = BAR_WINDOWS[name] and BAR_WINDOWS[name][sub or '']
+    if (win ~= nil) then return SnapUp(cfg, name .. ':' .. win) end
     if (os.clock() - snapIdx.t > 2) then
         snapIdx.t = os.clock()
         local ok, list = pcall(function() return cfg:GetString('winsnap', 'index', 'names') end)
@@ -1032,18 +1052,57 @@ function info.BarCustomShown(c)
     end
     local any = false
     for _, k in ipairs(snapIdx.keys) do
-        if (k:lower():sub(1, #name + 1) == name .. ':') then
+        local lk = k:lower()
+        if (lk:sub(1, #name + 1) == name .. ':' and not BAR_ALWAYS[lk]) then
             any = true
-            local ok, v = pcall(function() return cfg:GetString('winsnap', 'rects', k) end)
-            local t = ok and type(v) == 'string' and tonumber(v:match(',([%d%.]+)$')) or nil
-            if (t ~= nil and math.abs(os.clock() - t) < 1.0) then return true end
+            if (SnapUp(cfg, k)) then return true end
         end
     end
     if (any) then return false end
     return nil
 end
+-- The entry being edited on the settings page: { key, custom, label, cmd, watch } (text boxes).
+local barEdit = nil
+local function Trim(s) return ((s or ''):gsub('^%s+', ''):gsub('%s+$', '')) end
+local function DrawBarEdit(b, ws, SaveWs)
+    imgui.Indent(20)
+    imgui.PushItemWidth(120); imgui.InputText('Label##bared_l', barEdit.label, 24); imgui.PopItemWidth()
+    if (barEdit.custom) then
+        imgui.SameLine()
+        imgui.PushItemWidth(200); imgui.InputText('Command##bared_c', barEdit.cmd, 120); imgui.PopItemWidth()
+        imgui.PushItemWidth(120); imgui.InputText('Addon name (optional)##bared_w', barEdit.watch, 40); imgui.PopItemWidth()
+        C.Tip('Whose window Show / Hide should follow. Leave it empty to use the command\'s own addon.')
+    else
+        C.Tip('Leave it empty to go back to "' .. tostring(b.name) .. '".')
+    end
+    imgui.SameLine()
+    local done = false
+    if (imgui.SmallButton('Save##bared_ok')) then
+        local l = Trim(barEdit.label[1])
+        if (barEdit.custom) then
+            local c = type(ws.barCustom) == 'table' and ws.barCustom[tonumber(b.key:sub(3))] or nil
+            local cmd, w = Trim(barEdit.cmd[1]), (barEdit.watch[1] or ''):gsub('%s', '')
+            if (c ~= nil and l ~= '' and cmd ~= '') then
+                if (cmd ~= c.cmd) then c.shown = nil end
+                c.label, c.cmd, c.watch = l, cmd, (w ~= '') and w or nil
+                done = true
+            end
+        else
+            ws.barLabels = type(ws.barLabels) == 'table' and ws.barLabels or {}
+            ws.barLabels[b.key] = (l ~= '' and l ~= b.name) and l or nil
+            if (next(ws.barLabels) == nil) then ws.barLabels = nil end
+            done = true
+        end
+        if (done) then SaveWs() end
+    end
+    if (barEdit.custom) then C.Tip('A button needs a label and a command.') end
+    imgui.SameLine()
+    if (imgui.SmallButton('Cancel##bared_no')) then done = true end
+    imgui.Unindent(20)
+    if (done) then barEdit = nil end
+end
 local function DrawBarSettings()
-    imgui.TextDisabled('Add, remove and reorder the Show / Hide bar\'s buttons. (Settings > General > Window & checks turns the whole bar off.)')
+    imgui.TextDisabled('Add, edit, remove and reorder the Show / Hide bar\'s buttons. (Settings > General > Window & checks turns the whole bar off.)')
     local ws = info.windowSettings or {}
     info.windowSettings = ws
     local function SaveWs()
@@ -1074,6 +1133,15 @@ local function DrawBarSettings()
             imgui.SameLine()
             if (imgui.SmallButton('Bottom##barbot' .. b.key)) then move = { i, 'bottom' } end
             imgui.SameLine()
+            if (imgui.SmallButton('Edit##bared' .. b.key)) then
+                if (barEdit ~= nil and barEdit.key == b.key) then barEdit = nil
+                else
+                    local c = b.cmd ~= nil and ws.barCustom[tonumber(b.key:sub(3))] or {}
+                    barEdit = { key = b.key, custom = b.cmd ~= nil, label = { b.label }, cmd = { c.cmd or '' }, watch = { c.watch or '' } }
+                end
+            end
+            C.Tip(b.cmd ~= nil and 'Change this button\'s label, command or addon.' or 'Change this button\'s label.')
+            imgui.SameLine()
             if (imgui.SmallButton('Remove##barrm' .. b.key)) then
                 if (b.cmd ~= nil) then del = tonumber(b.key:sub(3)) else SetOn(b, false) end
             end
@@ -1088,6 +1156,7 @@ local function DrawBarSettings()
                 end
                 C.Tip('The button reads Show / Hide by your clicks, since the other addon can\'t be asked.\nIf it\'s the wrong way round, this flips it without sending the command.')
             end
+            if (barEdit ~= nil and barEdit.key == b.key) then DrawBarEdit(b, ws, SaveWs) end
         end
     end
     if (shownN == 0) then imgui.TextDisabled('  (no buttons)') end
@@ -1122,6 +1191,7 @@ local function DrawBarSettings()
     end
     if (del ~= nil and type(ws.barCustom) == 'table' and ws.barCustom[del] ~= nil) then
         table.remove(ws.barCustom, del)
+        barEdit = nil
         if (#ws.barCustom == 0) then ws.barCustom = nil end
         ws.barOrder = nil -- custom keys are numbered, so the saved order no longer fits
         SaveWs()
@@ -1133,7 +1203,7 @@ local function DrawBarSettings()
     imgui.SameLine()
     imgui.PushItemWidth(200); imgui.InputText('Command##barnewc', barNew.cmd, 120); imgui.PopItemWidth()
     imgui.PushItemWidth(120); imgui.InputText('Addon name (optional)##barneww', barNew.watch, 40); imgui.PopItemWidth()
-    C.Tip('Whose window Show / Hide should follow, if it isn\'t the command\'s name (e.g. eventtracker for /et).\nWorks for addons that report their windows the way xmacro, eventtracker and mapnotes do;\nfor others the button follows your clicks.')
+    C.Tip('Whose window Show / Hide should follow, if it isn\'t the command\'s name (e.g. eventtracker for /et).\n/xmacro, /eventtracker (/et), /mapnotes (/mn) and /info are known already.\nWorks for addons that report their windows the way those do;\nfor others the button follows your clicks.')
     imgui.SameLine()
     if (imgui.Button('Add button##barnew')) then
         local l, c = (barNew.label[1] or ''):gsub('^%s+', ''):gsub('%s+$', ''), (barNew.cmd[1] or ''):gsub('^%s+', ''):gsub('%s+$', '')
@@ -1146,8 +1216,10 @@ local function DrawBarSettings()
         end
     end
     imgui.Spacing()
-    if (imgui.SmallButton('Default buttons and order##bardef')) then ws.barOrder, ws.barHide, ws.barAdd = nil, nil, nil; SaveWs() end
-    C.Tip('Puts back the built-in buttons and their order. Buttons you made stay (Remove deletes them).')
+    if (imgui.SmallButton('Default buttons and order##bardef')) then
+        ws.barOrder, ws.barHide, ws.barAdd, ws.barLabels, barEdit = nil, nil, nil, nil, nil; SaveWs()
+    end
+    C.Tip('Puts back the built-in buttons, their names and their order. Buttons you made stay (Remove deletes them).')
 end
 
 -- Mouse & quick logout is drawn at the bottom of the Bindings tab (im_binds).
