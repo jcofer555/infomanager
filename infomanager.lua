@@ -1810,7 +1810,7 @@ end
 info.share = (function()
 local M = { lastSend = 0, status = nil, tell = nil }
 local PARTS = { { 'stats', 'Stats (HP, MP, STR..CHR, Attack, Defense)' }, { 'details', 'Details (/checkparam: accuracy, evasion...)' },
-    { 'resist', 'Resistances' } }
+    { 'resist', 'Resistances' }, { 'mob', 'Last mob (hit and crit rates from the Status tab\'s Last mob column)' } }
 local CHANNELS = { { 'Say', '/s' }, { 'Tell', '/t' }, { 'Party', '/p' }, { 'Linkshell', '/l' },
     { 'Linkshell2', '/l2' }, { 'Shout', '/sh' }, { 'Yell', '/yell' } }
 local MAX_LEN = 110 -- characters per chat line
@@ -1875,6 +1875,10 @@ function M.Build(d, parts)
         for i, n in ipairs(ResistNames) do items[#items + 1] = n .. ' ' .. tostring((s.resist and s.resist[i]) or 0) end
         Pack('Resist:', items, out)
     end
+    if (parts.mob and info.CombatShareItems ~= nil) then
+        local mob, items = info.CombatShareItems()
+        if (mob ~= nil) then Pack('Last mob (' .. mob .. '):', items, out) end
+    end
     return out
 end
 
@@ -1889,7 +1893,7 @@ function M.Send(d)
         prefix = '/t ' .. who
     end
     local lines = M.Build(d, c.parts)
-    if (#lines == 0) then M.status = 'Tick at least one section (Details needs /checkparam data).'; return end
+    if (#lines == 0) then M.status = 'Tick at least one section (Details needs /checkparam data, Last mob needs a fight first).'; return end
     for i, l in ipairs(lines) do
         local cmd = prefix .. ' ' .. l
         if (i == 1) then
@@ -1911,7 +1915,8 @@ function M.Draw(d)
     for _, p in ipairs(PARTS) do
         imgui.SameLine()
         local v = { c.parts[p[1]] == true }
-        if (imgui.Checkbox(p[1] == 'stats' and 'Stats' or (p[1] == 'details' and 'Details' or 'Resistances'), v)) then
+        local nm = ({ stats = 'Stats', details = 'Details', resist = 'Resistances', mob = 'Last mob' })[p[1]]
+        if (imgui.Checkbox(nm .. '##sharepart' .. p[1], v)) then
             c.parts[p[1]] = v[1] or nil
             info.SaveWindowSettings()
         end

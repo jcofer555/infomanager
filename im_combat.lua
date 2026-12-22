@@ -93,6 +93,17 @@ local function Rows(x)
     }
 end
 
+-- For the Status tab's "Share to chat": the last mob's name and its numbers (nil before any mob).
+function info.CombatShareItems()
+    if (S.mob == nil) then return nil end
+    local parts = {}
+    for _, r in ipairs(Rows(S.last)) do
+        if (r[2] ~= '-') then parts[#parts + 1] = r[1] .. ' ' .. r[2]:gsub('%s+', ' ') end
+    end
+    if (#parts == 0) then parts[1] = 'no swings counted yet' end
+    return S.mob, parts
+end
+
 -- Drawn by the Status tab as its own column (only for the logged-in character's page).
 function info.DrawCombatCol()
     imgui.TextColored({ 1.0, 0.85, 0.4, 1 }, 'Last mob: ' .. (S.mob or 'none yet'))
