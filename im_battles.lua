@@ -169,8 +169,15 @@ M.text_in = function(e)
         total = tonumber((total:gsub(',', '')))
         if (me == nil or total == nil) then return end
         H[me] = H[me] or {}
+        local old = H[me].points
         H[me].points, H[me].seen = total, os.time()
         SaveH()
+        -- Shown only in your own chat log (not sent anywhere).
+        if (old == nil or old == total) then
+            ctx.say(string.format('HAAP points updated: %d.', total))
+        else
+            ctx.say(string.format('HAAP points updated: %d (was %d).', total, old))
+        end
         return
     end
     local n = line:match('(%d[%d,]*)%s+HAAP [Pp]oints?') or line:match('HAAP [Pp]oints?[^%d]*(%d[%d,]*)')
