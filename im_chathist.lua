@@ -103,9 +103,35 @@ end
 -- ---------- drawing ----------
 local AT_COLOR = { 1.0, 0.55, 0.55, 1.0 } -- auto-translate phrases: light red
 -- A line with its {auto-translate} phrases in light red, wrapped by hand to the column width.
-local function DrawLine(m)
+-- The speaker's name at the start of a line, in its spellings per channel:
+-- "Name: hi" (say, shout, linkshell), "Name[Zone]: hi" (yell: the zone isn't part of the name),
+-- "(Name) hi" (party), "Name>> hi" (tell from them), ">>Name : hi" (your tell to them).
+local NAME_FORMS = {
+    { '^()(%a+)()%[[^%]]*%]:' },
+    { '^()(%a+)():' },
+    { '^%(()(%a+)()%)' },
+    { '^()(%a+)()>>' },
+    { '^>>()(%a+)()' },
+}
+function M.SplitName(m)
+    for _, f in ipairs(NAME_FORMS) do
+        local a, name, b = m:match(f[1])
+        if (a ~= nil) then return m:sub(1, a - 1), name, m:sub(b) end
+    end
+    return nil
+end
+local function DrawLine(m, nameColor)
     local words = {}
     local pos = 1
+    -- The name gets the channel's color; what's before it ("(", ">>") and after it ("[Zone]:", ":") doesn't.
+    local pre, name, rest = M.SplitName(m)
+    if (name ~= nil and nameColor ~= nil) then
+        if (pre ~= '') then words[#words + 1] = { pre, false, glue = true } end
+        words[#words + 1] = { name, nameColor, glue = (pre ~= '') }
+        local tail = rest:match('^(%S*)')
+        if (tail ~= '') then words[#words + 1] = { tail, false, glue = true } end
+        m = rest:sub(#tail + 1)
+    end
     while (pos <= #m) do
         local a, b = m:find('%b{}', pos)
         local plain = m:sub(pos, (a or (#m + 1)) - 1)
@@ -120,13 +146,17 @@ local function DrawLine(m)
     local used = 0
     for _, w in ipairs(words) do
         local width = imgui.CalcTextSize(w[1])
-        if (used > 0 and used + space + width <= maxW) then
+        if (w.glue and used > 0) then
+            imgui.SameLine(0, 0) -- part of the same word (no space between "(", the name and ")")
+            used = used + width
+        elseif (used > 0 and used + space + width <= maxW) then
             imgui.SameLine(0, space)
             used = used + space + width
         else
             used = width
         end
-        if (w[2]) then imgui.TextColored(AT_COLOR, w[1]) else imgui.TextUnformatted(w[1]) end
+        if (type(w[2]) == 'table') then imgui.TextColored(w[2], w[1])
+        elseif (w[2]) then imgui.TextColored(AT_COLOR, w[1]) else imgui.TextUnformatted(w[1]) end
     end
     if (#words == 0) then imgui.Text('') end
 end
@@ -203,7 +233,7 @@ function M.Draw()
             imgui.TableNextRow()
             imgui.TableSetColumnIndex(0); imgui.Text(os.date('%Y-%m-%d %H:%M:%S', r.t or 0))
             imgui.TableSetColumnIndex(1); imgui.TextColored(COLORS[r.c] or { 1, 1, 1, 1 }, r.c or '?')
-            imgui.TableSetColumnIndex(2); DrawLine(r.m or '')
+            imgui.TableSetColumnIndex(2); DrawLine(r.m or '', COLORS[r.c] or { 1, 1, 1, 1 })
         end
         imgui.EndTable()
     end
