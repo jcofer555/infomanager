@@ -283,7 +283,7 @@ XIUI (and similar overlays) draws on a layer that is always above every window, 
 
 **Gil goal:** when your gil reaches the amount you set, say a message in a chat channel (`{gil}` becomes the amount), flash the screen and/or beep. Once per goal until you drop under it again.
 
-**Show / Hide bar:** add or remove the bar's buttons and move them **Up** / **Down** to change their order. Besides Main, Metrics, Gil, Bags, Items and Timers you can add **Clock**, and **make your own buttons**: a label and a command it sends when clicked, such as another addon's toggle (`/xmacro`). **Default buttons and order** puts the built-in ones back; buttons you made stay until you remove them.
+**Show / Hide bar:** add or remove the bar's buttons and move them **Up** / **Down** to change their order. Besides Main, Metrics, Gil, Bags, Items and Timers you can add **Clock**, and **make your own buttons**: a label and a command it sends when clicked, such as another addon's toggle (`/xmacro`). It reads **Show <label>** / **Hide <label>** and flips with each click (the other addon can't be asked whether its window is up; **Set to Show / Set to Hide** in the settings fixes it if it's the wrong way round). **Default buttons and order** puts the built-in ones back; buttons you made stay until you remove them.
 
 The bar's **Metrics** button opens Metrics' own small window, the same window the separate Metrics addon had (its own position, theme, Hide / Show button, and its separate windows in multi window mode). Closing it with its X or the bar button hides it.
 

@@ -7318,7 +7318,7 @@ function info.WindowBarStates()
     if (ws ~= nil and type(ws.barCustom) == 'table') then
         for i, c in ipairs(ws.barCustom) do
             if (type(c) == 'table' and (c.label or '') ~= '' and (c.cmd or '') ~= '') then
-                list[#list + 1] = { key = 'c:' .. i, label = c.label, cmd = c.cmd, plain = true }
+                list[#list + 1] = { key = 'c:' .. i, label = c.label, cmd = c.cmd, shown = c.shown == true }
             end
         end
     end
@@ -7329,6 +7329,9 @@ function info.ToggleWindow(key)
         local ws = info.windowSettings or {}
         local c = type(ws.barCustom) == 'table' and ws.barCustom[tonumber(key:sub(3))] or nil
         if (c ~= nil and (c.cmd or '') ~= '') then
+            -- The other addon can't be asked whether its window is up, so Show / Hide follows the clicks.
+            c.shown = (not c.shown) or nil
+            info.SaveWindowSettings()
             local cmd = c.cmd
             if (cmd:sub(1, 1) ~= '/') then cmd = '/' .. cmd end
             if (info.C ~= nil and info.C.Queue ~= nil) then info.C.Queue(cmd) else AshitaCore:GetChatManager():QueueCommand(1, cmd) end
@@ -7426,7 +7429,7 @@ local function DrawWindowBar()
                 info.barRects[#info.barRects + 1] = { a, c, d, e, b.key }
             end)
             if (imgui.IsItemHovered()) then
-                if (b.plain) then imgui.SetTooltip('Sends ' .. tostring(b.cmd) .. '. Drag this bar by its edge to move it.')
+                if (b.cmd ~= nil) then imgui.SetTooltip('Sends ' .. tostring(b.cmd) .. '. Show / Hide follows your clicks here (fix it in Settings > Show / Hide bar).')
                 else imgui.SetTooltip((b.shown and 'Hide' or 'Show') .. ' the ' .. b.label .. ' window. Drag this bar by its edge to move it.') end
             end
           end

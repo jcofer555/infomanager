@@ -814,6 +814,14 @@ local function DrawBarSettings()
                 if (b.cmd ~= nil) then del = tonumber(b.key:sub(3)) else SetOn(b, false) end
             end
             if (b.cmd ~= nil and imgui.IsItemHovered()) then imgui.SetTooltip('Deletes this button you made (' .. b.cmd .. ').') end
+            if (b.cmd ~= nil) then
+                imgui.SameLine()
+                if (imgui.SmallButton((b.shown and 'Set to Show' or 'Set to Hide') .. '##barflip' .. b.key)) then
+                    local c = ws.barCustom and ws.barCustom[tonumber(b.key:sub(3))]
+                    if (c ~= nil) then c.shown = (not c.shown) or nil; SaveWs() end
+                end
+                C.Tip('The button reads Show / Hide by your clicks, since the other addon can\'t be asked.\nIf it\'s the wrong way round, this flips it without sending the command.')
+            end
         end
     end
     if (shownN == 0) then imgui.TextDisabled('  (no buttons)') end
