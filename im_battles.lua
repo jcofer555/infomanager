@@ -167,7 +167,7 @@ local HAAP_SHOP = {
     { 'Dragon Chronicles', 2 }, { "Miratete's Memoirs", 4 }, { 'Aern Axe II', 250 }, { 'Aern Spear II', 250 },
     { 'Aern Dagger II', 250 }, { 'Aern Staff II', 250 }, { 'Aern Sword II', 250 }, { 'Carbie Cap', 1500 },
 }
--- After HAAP.I tells you your total, watch the inventory for a few minutes: each reward that shows up
+-- After HAAP.I tells you your total, watch the inventory for 1 minute (talking to HAAP.I again starts it over): each reward that shows up
 -- takes its price off your points.
 local shop = { untilT = 0, counts = nil, checkAt = 0, ids = nil }
 local function ShopIds()
@@ -195,7 +195,7 @@ local function ShopCounts()
 end
 local function ShopStart()
     shop.counts = ShopCounts()
-    shop.untilT = os.clock() + 300
+    shop.untilT = os.clock() + 60
 end
 M.present = function()
     if (shop.counts == nil or os.clock() > shop.untilT or os.clock() - shop.checkAt < 1) then return end
@@ -219,7 +219,6 @@ M.present = function()
     H[me].seen = os.time()
     SaveH()
     ctx.say(string.format('HAAP points updated: %d (was %d, bought %s for %d).', H[me].points, old, table.concat(bought, ', '), spent))
-    shop.untilT = os.clock() + 300
 end
 
 M.text_in = function(e)
