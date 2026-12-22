@@ -423,7 +423,7 @@ local function HighwindAlerts()
             -- Only when it just opened up (not for one that opened while the game was closed).
             if (S.hwAlert.on and now - (k + 4 * 3600) < 90) then
                 pcall(C.Alert, S.hwAlert)
-                pcall(ctx.say, 'Highwind can spawn on the ' .. a .. ' airship now.')
+                if (C.AlertChat(S.hwAlert)) then pcall(ctx.say, 'Highwind can spawn on the ' .. a .. ' airship now.') end
             end
         end
     end
@@ -854,7 +854,7 @@ function info.DrawResetsExtra(d)
     if (imgui.CollapsingHeader('Alert when Highwind can spawn##hwalert')) then
         local v = { S.hwAlert.on == true }
         if (imgui.Checkbox('Alert me when an airship\'s Highwind can spawn again##hwaon', v)) then S.hwAlert.on = v[1]; Save() end
-        if (S.hwAlert.on and C.AlertSettings(S.hwAlert, 'hw')) then Save() end
+        if (S.hwAlert.on and C.AlertSettings(S.hwAlert, 'hw', true)) then Save() end
     end
     -- A file written by the optional helper on your PC (tools\highwind_import.ps1) is picked up too.
     pcall(M.CheckHighwindFile)

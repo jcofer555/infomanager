@@ -678,10 +678,18 @@ function C.AlertPresent()
     alert.flashes = keep
 end
 -- Settings for one alert (id makes the labels unique). Returns true if something changed.
-function C.AlertSettings(cfg, id)
+-- withChat: also show "Message in chat" (cfg.chat; nil counts as on). The caller checks C.AlertChat(cfg).
+function C.AlertChat(cfg) return cfg == nil or cfg.chat ~= false end
+function C.AlertSettings(cfg, id, withChat)
     local imgui = require('imgui')
     local changed = false
-    local v = { cfg.flash == true }
+    local v
+    if (withChat) then
+        v = { cfg.chat ~= false }
+        if (imgui.Checkbox('Message in chat##ach' .. id, v)) then cfg.chat = v[1]; changed = true end
+        C.Tip('Untick to get only the flash / sound (or nothing) and no chat line.')
+    end
+    v = { cfg.flash == true }
     if (imgui.Checkbox('Flash the screen##af' .. id, v)) then cfg.flash = v[1]; changed = true end
     if (cfg.flash) then
         imgui.SameLine(); imgui.SetNextItemWidth(110)

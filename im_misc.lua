@@ -407,7 +407,7 @@ local function EffectTick(ef, st)
     local have = C.Buffs()
     local activeId = nil
     for _, id in ipairs(ef.ids) do if (have[id]) then activeId = id; break end end
-    local function Tell(msg) ctx.say(msg); pcall(C.Alert, ef.alert) end
+    local function Tell(msg) if (C.AlertChat(ef.alert)) then ctx.say(msg) end; pcall(C.Alert, ef.alert) end
     if (activeId == nil and st.wasOn and ef.instant) then
         -- Tell right away when it drops (shadows stripped, etc.), not after the wait.
         Tell(ef.name .. ' just wore off.')
@@ -506,8 +506,8 @@ local function DrawEffects()
             local pt = { ef.party == true }
             if (imgui.Checkbox('When it wears off, offer a "Tell party" button##efp' .. i, pt)) then ef.party = pt[1] or nil; Save() end
             C.Tip('A small window pops up with a Tell party button ("' .. ef.name .. ' wore off.").\nNothing is said unless you click it (or press a Bindings shortcut set to "Send the wore-off party message").')
-            imgui.TextDisabled('Besides the chat line:')
-            if (C.AlertSettings(ef.alert, 'ef' .. i)) then Save() end
+            imgui.TextDisabled('How it tells you:')
+            if (C.AlertSettings(ef.alert, 'ef' .. i, true)) then Save() end
             imgui.TreePop()
         end
     end

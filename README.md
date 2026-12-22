@@ -259,6 +259,8 @@ The Settings tab has these pages: Tabs and checks, Items window panel, Bags & re
 - **Order inside tabs:** Up / Down puts the parts of a tab in the order you like: Status (the side-by-side stats / details / last mob, Resistances, Share to chat, plus the order of the side-by-side columns), Rank (Nation and rank, Reputation), Warps (Teleports, Outpost Warps) and Resets (Reset times, Eco Warrior Nations, ENM key items, Highwind). It works the same whether the tab is combined or not. The other tabs are a single list or table.
 - **Lock the tab layout:** while ticked, combining, the tab order and the order inside tabs can't be changed.
 
+**Chat line on notifications:** Effects Reminders (each effect) and the Highwind spawn alert have a **Message in chat** box next to the flash / sound options; untick it to get only the flash / sound and no chat line. The Gil goal has its own Chat message box, and each timer has its own "tell me in chat".
+
 **Reset to defaults:** most Settings pages have a **Reset to defaults** button at the bottom (it asks first). It resets only that page's settings, never your own data: lists, friends and their keys, the blacklist, reminders, effects in your list, history and so on are kept. The Items window panel and the Show / Hide bar keep their own reset buttons.
 
 **Controller tabs** (Tabs and checks, on by default): while the Character Info window is showing, D-pad Left / Right moves a highlight over the tabs (shown at the top of the window) and A opens that tab. Only those presses are kept from the game, and A only while the highlight is up (4 seconds after your last press). B x3 / X x3 still hide / show the window.
