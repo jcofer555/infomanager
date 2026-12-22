@@ -5624,8 +5624,14 @@ local function Draw()
     -- Reminders holds two tabs (user's ask): Food (the item reminders) and Effects (Effects Reminders).
     local subJump = nil
     if (jump == 'Effects Reminders') then jump, subJump = 'Reminders', 'Effects' end
+    if (jump == 'items') then jump, subJump = 'Reminders', 'Food' end
     do
-        local foodFn, effFn = pages['Reminders'], pages['Effects Reminders']
+        local remFn, effFn = pages['Reminders'], pages['Effects Reminders']
+        -- Food tab = the Items window panel settings, then the item reminders (user's ask).
+        local foodFn = function()
+            if (imgui.CollapsingHeader('Items window panel##fdpanel', ImGuiTreeNodeFlags_DefaultOpen or 32)) then DrawGilPanel() end
+            if (remFn ~= nil and imgui.CollapsingHeader('Reminders##fdrem', ImGuiTreeNodeFlags_DefaultOpen or 32)) then remFn() end
+        end
         pages['Effects Reminders'] = nil
         if (foodFn ~= nil or effFn ~= nil) then
             pages['Reminders'] = function()
@@ -5668,12 +5674,6 @@ local function Draw()
                 end
                 imgui.EndTabBar()
             end
-            imgui.EndTabItem()
-        end
-        f = (jump == 'items') and (ImGuiTabItemFlags_SetSelected or 2) or 0
-        if (f ~= 0) then open = imgui.BeginTabItem('Items window panel', nil, f) else open = imgui.BeginTabItem('Items window panel') end
-        if (open) then
-            DrawGilPanel()
             imgui.EndTabItem()
         end
         for _, m in ipairs(info.mods) do

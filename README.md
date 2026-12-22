@@ -100,7 +100,7 @@ These are two small windows drawn behind other windows: the **Gil window** (Gil,
 
 ### Items window panel settings
 
-Open the **Settings** tab and pick **Items window panel** (or type `/info item options`, which opens it directly) to turn the gil panel on or off and choose what shows under Gil and Total gil:
+Open **Settings > General > Reminders > Food** (the **Items window panel** section; or type `/info item options`, which opens it directly) to turn the gil panel on or off and choose what shows under Gil and Total gil:
 
 - turn each item row on or off, and hide it when you have none;
 - pick the main jobs it shows for (none picked = every job), and the sub jobs that can actually use it (Shihei and Shinobi-Tabi: NIN). Those sub jobs count only with **Also show rows my sub job can use** on;
@@ -123,7 +123,7 @@ The bottom bar shows your job, EXP, EXP/hr and TNL. While an EXP boost buff is o
 | `/find [text]` | Opens the window on the Items tab and searches for the text you typed |
 | `/info gil` | Shows or hides the Gil window |
 | `/info gil pos <x> <y>` | Moves the Gil window |
-| `/info item options` | Opens Settings > Items window panel (which rows the panel shows, colors, sizes) |
+| `/info item options` | Opens Settings > General > Reminders > Food (which rows the panel shows, colors, sizes) |
 | `/imgil reset` | Starts a new gil session on the panel |
 | `/clock` | Shows or hides the Vana'diel clock |
 | `/hwwatch` | Starts or stops the hidden Highwind clipboard helper (imports a copied Highwind TOD Bot reply) |
@@ -257,7 +257,7 @@ Each EXP or limit point gain in chat ("You gain 120 experience points", includin
 
 ## Settings tab
 
-The Settings tab has these pages: **General** (with its own tabs: Reminders (with Food and Effects tabs), Gil, ENM messages, Window & checks, Helpers, Window layers and Outpost warps, plus Aggro warning), Items window panel, Bags, Clock, TrueFont, TrueFPS, Arrange tabs, Show / Hide bar, Sync settings and Credits.
+The Settings tab has these pages: **General** (with its own tabs: Reminders (with Food and Effects tabs; Food holds the Items window panel settings), Gil, ENM messages, Window & checks, Helpers, Window layers and Outpost warps, plus Aggro warning), Bags, Clock, TrueFont, TrueFPS, Arrange tabs, Show / Hide bar, Sync settings and Credits.
 
 **Aggro warning** (Settings > General > Aggro warning): the tint on / off, **Off while on a chocobo** (back on with 1 minute left) and **Ignore monsters this many yalms above / below** (0 = every height). The Aggro checkbox above the tabs still turns the tint on or off.
 
