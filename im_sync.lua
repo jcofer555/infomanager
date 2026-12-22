@@ -113,7 +113,7 @@ end
 
 -- ----- reading a code -----
 local function Read(text)
-    text = (text or ''):gsub('%s+', '')
+    text = ((type(text) == 'string') and text or ''):gsub('%s+', '')
     local at = text:find(PREFIX, 1, true)
     if (at == nil) then return nil, 'That isn\'t an InfoManager sync code (it starts with ' .. PREFIX .. ').' end
     local raw = C.B64Dec(text:sub(at + #PREFIX))
