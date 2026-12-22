@@ -368,7 +368,9 @@ local function DrawBags()
         ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoFocusOnAppearing)
     if (not bagsMoving) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove or 4) end
     flags = bit.bor(flags, C.Layer('bags'))
+    pcall(info.snap.Before, 'infomanager:bags')
     if (imgui.Begin('Bags##imbagswin', { true }, flags)) then
+        pcall(info.snap.After, 'infomanager:bags')
         do
             for _, r in ipairs(BagRows()) do
                 local pct = (r.used / r.max) * 100

@@ -6,10 +6,17 @@ addon.desc    = 'Character info window: status, skills, rank, currencies, reset 
 require('common')
 local chat = require('chat')
 local imgui = require('imgui')
-require('winsnap').install('infomanager') -- snap windows to the other addons' windows
 local struct = require('struct')
 
 local info = {}
+
+-- Windows snap to each other while dragged, and to the windows of mapnotes, xmacro and
+-- eventtracker (winsnap.lua, the same file in each addon).
+do
+    local ok, m = pcall(require, 'winsnap')
+    info.snap = (ok and type(m) == 'table') and m or { Snap = function(_, x, y) return x, y end,
+        Publish = function() end, Before = function() end, After = function() end }
+end
 
 -- Reset timers shown on the /info Resets tab. Typing /<command> records the current time for
 -- the current character. An event is Available again either after `days` earth days, or, for
@@ -3180,7 +3187,9 @@ info.guides = (function()
         local open = { true }
         local name = 'Walkthrough##infoguide'
         info.KeepOnTop()
+        info.snap.Before('infomanager:guide')
         if (imgui.Begin(name, open)) then
+            info.snap.After('infomanager:guide')
             info.NoteFocus()
           local okB, errB = pcall(function()
             local g = Load()
@@ -3279,7 +3288,9 @@ info.guides = (function()
         PlaceNext(w, 460, 320)
         local open = { true }
         info.KeepOnTop()
+        info.snap.Before('infomanager:keyitem')
         if (imgui.Begin('Key item##infokipop', open)) then
+            info.snap.After('infomanager:keyitem')
             info.NoteFocus()
           local okB, errB = pcall(function()
             imgui.TextColored({ 1.0, 0.85, 0.4, 1.0 }, G.ki)
@@ -6097,7 +6108,9 @@ local function DrawInfoWindow()
     local themeCount = info.theme.Push()
     info.KeepOnTop()
     local mainFlags = (info.C and info.C.Layer) and info.C.Layer('main') or 0
+    info.snap.Before('infomanager:main')
     if (imgui.Begin('Character Info', infoVisible, mainFlags)) then
+        info.snap.After('infomanager:main')
         info.NoteFocus()
         -- Save the window's spot and size once you let go after dragging or resizing it. Only a
         -- mouse press on this window counts, so nothing else (loading, the game resizing) moves it.
@@ -6433,7 +6446,9 @@ local function DrawBar()
     imgui.PushStyleVar(ImGuiStyleVar_WindowMinSize, { 100, 16 }) -- allow a bar shorter than the default minimum
     imgui.PushStyleVar(ImGuiStyleVar_FramePadding, { 4, 0 })      -- keeps text after a progress bar level
     if (info.C and info.C.Layer) then flags = bit.bor(flags, info.C.Layer('lvlbar')) end
+    if (not applied) then info.snap.Before('infomanager:lvlbar') end
     if (imgui.Begin('InfoManagerBar', { true }, flags)) then
+        info.snap.After('infomanager:lvlbar')
         local pushed = PushBarFont()
         local ok, err = pcall(DrawBarContents)
         if (pushed) then imgui.PopFont() end
@@ -7106,6 +7121,10 @@ local function DrawTallyWindow()
         if (tallyDrag ~= nil and tallyDrag.which == which) then
             if (down and mx ~= nil) then
                 tallyPos[posX], tallyPos[posY] = mx - tallyDrag.dx, my - tallyDrag.dy
+                -- Snap the panel (its drawn box: 6 px left and right, 4 above, 2 below) to
+                -- nearby windows of any of my addons and to the screen edges.
+                local sx, sy = info.snap.Snap('infomanager:' .. which, tallyPos[posX] - 6, tallyPos[posY] - 4, w + 12, h + 6)
+                tallyPos[posX], tallyPos[posY] = sx + 6, sy + 4
                 tallyPos[posB] = tallyPos[posY] + h
                 x, y = tallyPos[posX], tallyPos[posY]
             else
@@ -7116,6 +7135,7 @@ local function DrawTallyWindow()
             and mx >= x - 6 and mx <= x + w + 6 and my >= y - 4 and my <= y + h + 2) then
             tallyDrag = { which = which, dx = mx - x, dy = my - y }
         end
+        info.snap.Publish('infomanager:' .. which, x - 6, y - 4, w + 12, h + 6)
         dl:AddRectFilled({ x - 6, y - 4 }, { x + w + 6, y + h + 2 }, imgui.GetColorU32(bg), 4)
         if (thBorder ~= nil) then
             dl:AddRect({ x - 6, y - 4 }, { x + w + 6, y + h + 2 }, imgui.GetColorU32({ thBorder[1], thBorder[2], thBorder[3], 0.6 }), 4)
@@ -7212,7 +7232,9 @@ local function DrawWindowBar()
         ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_NoSavedSettings,
         ImGuiWindowFlags_NoFocusOnAppearing)
     if (info.C and info.C.Layer) then flags = bit.bor(flags, info.C.Layer('bar')) end
+    if (not barFirst) then info.snap.Before('infomanager:winbar') end
     if (imgui.Begin('Windows##imwinbar', { true }, flags)) then
+        info.snap.After('infomanager:winbar')
         for i, b in ipairs(info.WindowBarStates()) do
             if (i > 1) then imgui.SameLine() end
             if (b.shown) then

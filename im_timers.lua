@@ -132,7 +132,9 @@ function M.DrawOverlay()
         ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoFocusOnAppearing)
     if (not ovMoving) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove or 4) end
     flags = bit.bor(flags, C.Layer('timers'))
+    pcall(info.snap.Before, 'infomanager:timers')
     if (imgui.Begin('Timers##imtimersov', { true }, flags)) then
+        pcall(info.snap.After, 'infomanager:timers')
         -- Each row's text first, so the Share buttons can line up in one column on the right.
         local texts = {}
         for i, r in ipairs(rows) do
