@@ -135,7 +135,7 @@ local function RenamePopup(name, g)
                 imgui.CloseCurrentPopup()
             end
         end
-        if (g == nil and info.TabLabel(name) ~= (info.TAB_LABELS[name] or name)) then
+        if (g == nil and info.TabLabel(name) ~= ((info.TAB_LABELS or {})[name] or name)) then
             imgui.SameLine()
             if (imgui.Button('Original name##arrrno' .. name)) then SetTabLabel(name, nil); imgui.CloseCurrentPopup() end
         end
@@ -195,7 +195,7 @@ local function DrawTabs(locked)
                 -- Say which combined tabs it is also in, and its original name if you renamed it.
                 local inG = {}
                 for _, og in ipairs(info.TabGroupsWith and info.TabGroupsWith(name) or {}) do inG[#inG + 1] = og.name end
-                if (L(name) ~= (info.TAB_LABELS[name] or name)) then label = label .. '  (' .. name .. ')' end
+                if (L(name) ~= ((info.TAB_LABELS or {})[name] or name)) then label = label .. '  (' .. name .. ')' end
                 if (#inG > 0) then label = label .. '  (also in ' .. table.concat(inG, ', ') .. ')' end
             end
             local v = { info.settings.Shown(name) }
