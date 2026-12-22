@@ -135,7 +135,7 @@ local function RenamePopup(name, g)
                 imgui.CloseCurrentPopup()
             end
         end
-        if (g == nil and info.TabLabel(name) ~= ((info.TAB_LABELS or {})[name] or name)) then
+        if (g == nil and L(name) ~= ((info.TAB_LABELS or {})[name] or name)) then
             imgui.SameLine()
             if (imgui.Button('Original name##arrrno' .. name)) then SetTabLabel(name, nil); imgui.CloseCurrentPopup() end
         end
