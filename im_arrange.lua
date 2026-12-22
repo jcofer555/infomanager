@@ -204,7 +204,7 @@ local function DrawGroups(locked)
                         imgui.SameLine()
                         imgui.SetNextItemWidth(130)
                         if (imgui.BeginCombo('##gmv' .. i, 'Move to...')) then
-                            for _, og in ipairs(gs) do
+                            for _, p in ipairs(info.ABC(gs)) do local og = p[2]
                                 if (og ~= g and not InGroup(og, t) and imgui.Selectable(og.name .. '##gmvt' .. og.name)) then moveTo = { i, og } end
                             end
                             imgui.EndCombo()
@@ -228,7 +228,7 @@ local function DrawGroups(locked)
             if (not locked) then
                 imgui.SetNextItemWidth(180)
                 if (imgui.BeginCombo('##arradd', 'Add a tab...')) then
-                    for _, t in ipairs(AllTabs()) do
+                    for _, p in ipairs(info.ABC(AllTabs(), function(t) return L(t) end)) do local t = p[2]
                         if (not InGroup(g, t) and imgui.Selectable(L(t) .. '##arra' .. t)) then AddToGroup(g, t) end
                     end
                     imgui.EndCombo()

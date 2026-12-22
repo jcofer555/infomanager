@@ -206,7 +206,7 @@ local function DrawTab()
     else
         imgui.SetNextItemWidth(260)
         if (imgui.BeginCombo('Window##bindwin', WINDOWS[F.win][2])) then
-            for i, w in ipairs(WINDOWS) do if (imgui.Selectable(w[2], i == F.win)) then F.win = i end end
+            for _, p in ipairs(info.ABC(WINDOWS, function(w) return w[2] end)) do local i, w = p[1], p[2]; if (imgui.Selectable(w[2], i == F.win)) then F.win = i end end
             imgui.EndCombo()
         end
     end

@@ -489,7 +489,7 @@ function C.Combo(id, cur, list, width)
     if (width) then imgui.SetNextItemWidth(width) end
     local nc = cur
     if (imgui.BeginCombo(id, list[cur] or '')) then
-        for i, v in ipairs(list) do
+        for _, p in ipairs(info.ABC(list, nil, true)) do local i, v = p[1], p[2]
             if (imgui.Selectable(v .. '##' .. id .. i, i == cur)) then nc = i end
         end
         imgui.EndCombo()

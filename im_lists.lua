@@ -121,7 +121,7 @@ local function Draw(d)
     -- Which list
     imgui.SetNextItemWidth(180)
     if (imgui.BeginCombo('List##lscur', L.name)) then
-        for i, l in ipairs(S.lists) do
+        for _, p in ipairs(info.ABC(S.lists)) do local i, l = p[1], p[2]
             local open = 0
             for _, e in ipairs(l.items) do if (not e.done) then open = open + 1 end end
             if (imgui.Selectable(l.name .. ' (' .. open .. ')##lsl' .. i, i == S.cur)) then S.cur = i; F.edit = nil; Save() end

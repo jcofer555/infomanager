@@ -1938,7 +1938,7 @@ function M.Draw(d)
     imgui.PushItemWidth(120)
     local cur = tonumber(c.channel) or 3
     if (imgui.BeginCombo('##sharechan', (CHANNELS[cur] or CHANNELS[3])[1])) then
-        for i, ch in ipairs(CHANNELS) do
+        for _, p in ipairs(info.ABC(CHANNELS)) do local i, ch = p[1], p[2]
             if (imgui.Selectable(ch[1], i == cur)) then c.channel = i; info.SaveWindowSettings() end
         end
         imgui.EndCombo()
@@ -2827,10 +2827,31 @@ local LogFilter = { quests = { status = 1, area = 1 }, missions = { status = 1, 
 local LogSearch = { quests = { '' }, missions = { '' } }
 local StatusOptions = { 'All', 'Current', 'Completed', 'Not started' }
 
+-- Dropdown entries in A-Z order (user's ask): returns { {index, value}, ... } sorted by label.
+-- label(v, i) gives the text (default: the string, or v[1] / v.name / v.title); keepFirst leaves
+-- entry 1 (an "All ..." choice) at the top.
+function info.ABC(list, label, keepFirst)
+    local out = {}
+    for i, v in ipairs(list or {}) do out[#out + 1] = { i, v } end
+    local function L(p)
+        local v = p[2]
+        local t = label and label(v, p[1]) or ((type(v) == 'table') and (v[1] or v.name or v.title or v.label) or v)
+        return tostring(t or ''):lower()
+    end
+    local first = (keepFirst and #out > 0) and table.remove(out, 1) or nil
+    table.sort(out, function(a, b)
+        local la, lb = L(a), L(b)
+        if (la ~= lb) then return la < lb end
+        return a[1] < b[1]
+    end)
+    if (first) then table.insert(out, 1, first) end
+    return out
+end
+
 local function DrawFilterCombo(label, options, current)
     local picked = current
     if (imgui.BeginCombo(label, options[current])) then
-        for i, o in ipairs(options) do
+        for _, p in ipairs(info.ABC(options, nil, true)) do local i, o = p[1], p[2]
             if (imgui.Selectable(o, i == current)) then picked = i end
         end
         imgui.EndCombo()
@@ -3929,7 +3950,7 @@ local function DrawItems()
     imgui.SetNextItemWidth(info.NameWidth(cw))
     if (imgui.BeginCombo('Character##itemschar', ItemsUI.character)) then
         if (imgui.Selectable(ITEMS_ALL, ItemsUI.character == ITEMS_ALL)) then ItemsUI.character = ITEMS_ALL; ItemsUI.dirty = true end
-        for _, name in ipairs(ItemsUI.characters) do
+        for _, p in ipairs(info.ABC(ItemsUI.characters)) do local name = p[2]
             if (imgui.Selectable(name, ItemsUI.character == name)) then ItemsUI.character = name; ItemsUI.dirty = true end
         end
         imgui.EndCombo()
@@ -3945,7 +3966,7 @@ local function DrawItems()
     imgui.SetNextItemWidth(200)
     if (imgui.BeginCombo('Job##items', ItemJobs[ItemsUI.job] or 'All')) then
         if (imgui.Selectable('All', ItemsUI.job == 0)) then ItemsUI.job = 0; ItemsUI.dirty = true end
-        for id, name in ipairs(ItemJobs) do
+        for _, p in ipairs(info.ABC(ItemJobs)) do local id, name = p[1], p[2]
             if (imgui.Selectable(name, ItemsUI.job == id)) then ItemsUI.job = id; ItemsUI.dirty = true end
         end
         imgui.EndCombo()
@@ -3954,7 +3975,7 @@ local function DrawItems()
     imgui.SetNextItemWidth(140)
     if (imgui.BeginCombo('Slot##items', ItemsUI.slot == 0 and 'All items' or ItemSlotFilters[ItemsUI.slot][1])) then
         if (imgui.Selectable('All items##itemslotall', ItemsUI.slot == 0)) then ItemsUI.slot = 0; ItemsUI.dirty = true end
-        for i, sf in ipairs(ItemSlotFilters) do
+        for _, p in ipairs(info.ABC(ItemSlotFilters)) do local i, sf = p[1], p[2]
             if (imgui.Selectable(sf[1] .. '##itemslot' .. i, ItemsUI.slot == i)) then ItemsUI.slot = i; ItemsUI.dirty = true end
         end
         imgui.EndCombo()
@@ -3972,7 +3993,7 @@ local function DrawItems()
     imgui.SetNextItemWidth(120)
     if (imgui.BeginCombo('Bag##itemsbag', ItemsUI.bag or 'All bags')) then
         if (imgui.Selectable('All bags##itembagall', ItemsUI.bag == nil)) then ItemsUI.bag = nil; ItemsUI.dirty = true end
-        for _, st in ipairs(ItemsStorages) do
+        for _, p in ipairs(info.ABC(ItemsStorages)) do local st = p[2]
             if (imgui.Selectable(st.name .. '##itembag', ItemsUI.bag == st.name)) then ItemsUI.bag = st.name; ItemsUI.dirty = true end
         end
         if (imgui.Selectable('Storage slips##itembagslips', ItemsUI.bag == 'Slips')) then ItemsUI.bag = 'Slips'; ItemsUI.dirty = true end
@@ -4090,7 +4111,7 @@ info.autotrans = (function()
         imgui.SetNextItemWidth(170)
         if (imgui.BeginCombo('##lfpatcat', T.cat == 0 and 'All categories' or (T.cats[T.cat] or '?'))) then
             if (imgui.Selectable('All categories', T.cat == 0)) then T.cat = 0 end
-            for _, k in ipairs(SortedKeys(T.cats)) do
+            for _, p in ipairs(info.ABC(SortedKeys(T.cats), function(k) return T.cats[k] end)) do local k = p[2]
                 if (imgui.Selectable(T.cats[k] .. '##lfpatc' .. k, T.cat == k)) then T.cat = k end
             end
             imgui.EndCombo()
@@ -4405,7 +4426,7 @@ local function Draw()
     if (S.template > #tpls) then S.template = 0 end
     imgui.SetNextItemWidth(360)
     if (imgui.BeginCombo('Template##lfp', tpls[S.template] or 'Custom')) then
-        for i, t in ipairs(tpls) do
+        for _, p in ipairs(info.ABC(tpls)) do local i, t = p[1], p[2]
             if (imgui.Selectable(t .. '##lfptpl' .. i, i == S.template)) then S.template = i; S.message[1] = t end
         end
         imgui.EndCombo()
@@ -4639,7 +4660,7 @@ local function Draw()
     imgui.SetNextItemWidth(300)
     if (imgui.BeginCombo('##campstype', C.ctype or 'All types')) then
         if (imgui.Selectable('All types##campstall', C.ctype == nil)) then C.ctype = nil end
-        for i, t in ipairs(Types()) do
+        for _, p in ipairs(info.ABC(Types())) do local i, t = p[1], p[2]
             if (imgui.Selectable(t .. '##campst' .. i, C.ctype == t)) then
                 C.ctype = t
                 if (C.section > 0 and sections[C.section] and not TypeOk(sections[C.section])) then C.section = 0 end
@@ -4653,7 +4674,7 @@ local function Draw()
     local label = (C.section > 0 and sections[C.section]) and sections[C.section].title or 'All sections'
     if (imgui.BeginCombo('##campssection', label)) then
         if (imgui.Selectable('All sections##campsall', C.section == 0)) then C.section = 0 end
-        for i, s in ipairs(sections) do
+        for _, p in ipairs(info.ABC(sections)) do local i, s = p[1], p[2]
             if (TypeOk(s) and imgui.Selectable(s.title .. '##campsec' .. i, C.section == i)) then C.section = i end
         end
         imgui.EndCombo()
@@ -4663,7 +4684,7 @@ local function Draw()
     imgui.SetNextItemWidth(300)
     if (imgui.BeginCombo('##campszone', C.zone or 'All zones')) then
         if (imgui.Selectable('All zones##campszall', C.zone == nil)) then C.zone = nil end
-        for i, z in ipairs(Zones()) do
+        for _, p in ipairs(info.ABC(Zones())) do local i, z = p[1], p[2]
             if (imgui.Selectable(z .. '##campz' .. i, C.zone == z)) then C.zone = z end
         end
         imgui.EndCombo()
@@ -4981,7 +5002,8 @@ local function Combo(id, label, current, list, width)
     local pick = nil
     imgui.SetNextItemWidth(width or 220)
     if (imgui.BeginCombo(id, current)) then
-        for i, v in ipairs(list) do
+        local order = list.keep and info.ABC(list, function(_, i) return string.format('%05d', i) end) or info.ABC(list, nil, true)
+        for _, p in ipairs(order) do local i, v = p[1], p[2]
             if (imgui.Selectable(v[1] .. '##' .. id .. i, v[1] == current)) then pick = v end
         end
         imgui.EndCombo()
@@ -5003,7 +5025,7 @@ end
 -- Date dropdown: All dates, Today, Yesterday, Last 7 / 30 days, then each month in `months`
 -- (a set of 'YYYY-MM'), newest first. Keeps its choice in S.fDate / S.fMonth.
 local function DateCombo(id, S, months)
-    local list = {}
+    local list = { keep = true } -- dates stay in date order
     for i, v in ipairs(DATES) do list[#list + 1] = { v, i - 1 } end
     local mlist = SortedSet(months)
     for i = #mlist, 1, -1 do list[#list + 1] = { MonthLabel(mlist[i]), nil, mlist[i] } end
@@ -5146,11 +5168,13 @@ end)()
 -- ===== end Gil History tab =====
 -- History tab: Gil, EXP and Item history in one tab, picked with a dropdown. Item history is
 -- in im_history.lua (info.itemhist); without it only Gil and EXP are offered.
-info.historyKind = 'Gil'
+info.historyKind = 'Chat' -- History opens on Chat (user's ask)
 function info.DrawHistory()
     local kinds = { 'Gil', 'EXP' }
     if (info.itemhist ~= nil) then kinds[#kinds + 1] = 'Items' end
     if (info.chathist ~= nil) then kinds[#kinds + 1] = 'Chat' end
+    table.sort(kinds)
+    if (info.historyKind == nil or info.historyKind == '') then info.historyKind = (info.chathist ~= nil) and 'Chat' or 'Gil' end
     imgui.Text('History:'); imgui.SameLine(110)
     imgui.SetNextItemWidth(220)
     if (imgui.BeginCombo('##histkind', info.historyKind)) then
@@ -5718,7 +5742,7 @@ local function Draw()
     imgui.SetNextItemWidth(220)
     if (imgui.BeginCombo('##abjob', A.job and (A.job .. ' - ' .. JOB_FULL[A.job]) or 'All jobs')) then
         if (imgui.Selectable('All jobs##aball', A.job == nil)) then A.job = nil end
-        for _, j in ipairs(JOB_ORDER) do
+        for _, p in ipairs(info.ABC(JOB_ORDER)) do local j = p[2]
             if (imgui.Selectable(j .. ' - ' .. JOB_FULL[j] .. '##abj' .. j, A.job == j)) then A.job = j end
         end
         imgui.EndCombo()
@@ -5731,7 +5755,7 @@ local function Draw()
     imgui.SetNextItemWidth(220)
     if (imgui.BeginCombo('##abcat', A.cat or 'All types')) then
         if (imgui.Selectable('All types##aballc', A.cat == nil)) then A.cat = nil end
-        for i, c in ipairs(A.cats) do
+        for _, p in ipairs(info.ABC(A.cats)) do local i, c = p[1], p[2]
             if (imgui.Selectable(c .. '##abc' .. i, A.cat == c)) then A.cat = c end
         end
         imgui.EndCombo()
@@ -6170,7 +6194,7 @@ info.theme = (function()
         local cur = Current()
         imgui.PushItemWidth(140)
         if (imgui.BeginCombo('Theme##infotheme', cur)) then
-            for _, n in ipairs(NAMES) do
+            for _, p in ipairs(info.ABC(NAMES)) do local n = p[2]
                 if (imgui.Selectable(n, n == cur)) then
                     info.windowSettings = info.windowSettings or {}
                     info.windowSettings.theme = (n ~= 'Default') and n or nil
@@ -6310,7 +6334,7 @@ local function DrawInfoWindow()
         end
         imgui.SetNextItemWidth(info.NameWidth(SortedKeys(infoData)))
         if (imgui.BeginCombo('Character', infoSelected or 'none')) then
-            for _, n in ipairs(SortedKeys(infoData)) do
+            for _, p in ipairs(info.ABC(SortedKeys(infoData))) do local n = p[2]
                 if (imgui.Selectable(n, n == infoSelected)) then infoSelected = n end
             end
             imgui.EndCombo()

@@ -122,7 +122,7 @@ local function Draw()
     imgui.Text('Kind:'); imgui.SameLine(90)
     imgui.SetNextItemWidth(220)
     if (imgui.BeginCombo('##gdgroup', grp.group)) then
-        for i, g in ipairs(G.data) do
+        for _, p in ipairs(info.ABC(G.data, function(g) return g.group end)) do local i, g = p[1], p[2]
             if (imgui.Selectable(g.group .. '##gdg' .. i, i == G.group)) then G.group, G.page = i, 1 end
         end
         imgui.EndCombo()
@@ -132,7 +132,7 @@ local function Draw()
     imgui.Text('Guide:'); imgui.SameLine(90)
     imgui.SetNextItemWidth(320)
     if (imgui.BeginCombo('##gdpage', page and page.title or '')) then
-        for i, p in ipairs(grp.pages) do
+        for _, pp in ipairs(info.ABC(grp.pages)) do local i, p = pp[1], pp[2]
             if (imgui.Selectable(p.title .. '##gdp' .. i, i == G.page)) then G.page = i end
         end
         imgui.EndCombo()

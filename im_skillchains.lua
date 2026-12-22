@@ -99,7 +99,7 @@ local function TypeCombo(id, cur, label)
     local pick = cur
     if (imgui.BeginCombo(id, cur or 'Any weapon')) then
         if (imgui.Selectable('Any weapon##' .. id, cur == nil)) then pick = nil end
-        for _, t in ipairs(TYPES) do
+        for _, p in ipairs(info.ABC(TYPES)) do local t = p[2]
             if (imgui.Selectable(t .. '##' .. id .. t, cur == t)) then pick = t end
         end
         imgui.EndCombo()

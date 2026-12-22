@@ -566,7 +566,7 @@ local function DrawWeather()
     if (imgui.BeginCombo('Zone##wxzone', W.all and 'All zones' or cur)) then
         if (imgui.Selectable('All zones (search by weather)##wxall', W.all)) then W.all = true end
         if (imgui.Selectable('My zone##wxmine', false)) then W.all = false; W.zone = C.ZoneId() end
-        for _, z in ipairs(zones) do
+        for _, p in ipairs(info.ABC(zones)) do local z = p[2]
             if (imgui.Selectable(z.name .. '##wxz' .. z.id, (not W.all) and z.id == W.zone)) then W.zone = z.id; W.all = false end
         end
         imgui.EndCombo()
@@ -825,7 +825,7 @@ function info.DrawResetsExtra(d)
     imgui.SetNextItemWidth(110)
     local cur = HW_CHANNELS[S.hwShare.ch] or HW_CHANNELS[1]
     if (imgui.BeginCombo('##hwshch', cur[1])) then
-        for ci, c in ipairs(HW_CHANNELS) do
+        for _, p in ipairs(info.ABC(HW_CHANNELS)) do local ci, c = p[1], p[2]
             if (imgui.Selectable(c[1] .. '##hwc' .. ci, ci == S.hwShare.ch)) then S.hwShare.ch = ci; Save() end
         end
         imgui.EndCombo()
