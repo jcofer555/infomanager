@@ -445,32 +445,7 @@ local function DrawFriends()
     imgui.SetNextItemWidth(300)
     imgui.InputText('Message for Tell##frmsg', F.msg, 120)
     DrawList(S.friends, true)
-    if (imgui.CollapsingHeader('Share locations with friends##frshare')) then
-        imgui.TextWrapped('Friends who also run InfoManager can see each other\'s zone and map square (like J-5) here. Everyone uses the same server address. Each friend has their own key (Key on their row), so a friend only sees you if you both entered the same key on each other\'s row. The server is the InfoManager relay (server folder in the addon: Unraid Docker templates with a Cloudflare Tunnel; see the README). It keeps only character name, zone, map square and time, for 15 minutes.')
-        local v = { S.share.on == true }
-        if (imgui.Checkbox('Share my location and show theirs##shon', v)) then S.share.on = v[1]; share.outAt = -100; Save() end
-        local url = { S.share.url or '' }
-        imgui.SetNextItemWidth(360)
-        if (imgui.InputText('Server address##shurl', url, 200)) then S.share.url = url[1]; share.sentOff = false; share.outAt = -100; Save() end
-        C.Tip('Your server\'s address, like https://im.yourdomain.com (adding /im_friends.php is fine too)')
-        imgui.TextDisabled('Each friend gets their own location key: click Key on their row above. They put the same key on your row.')
-        local alive = C.HelperAlive(SHARE_HELPER)
-        if (imgui.SmallButton((alive and 'Stop' or 'Start') .. ' helper##shhelp')) then
-            if (alive) then C.StopHelper(SHARE_HELPER) else local ok, err = C.StartHelper('friend_share.ps1', SHARE_HELPER); if (not ok) then ctx.say(err) end end
-        end
-        C.Tip('Runs tools\\friend_share.ps1 hidden. It talks only to the server address above, every 20 seconds,\nand stops when the game closes. Also: /friendshare')
-        imgui.SameLine()
-        if (alive) then C.Green('helper running') else imgui.TextDisabled('helper off') end
-        imgui.SameLine()
-        local au = { S.share.auto == true }
-        if (imgui.Checkbox('Start it with the addon##shauto', au)) then S.share.auto = au[1]; Save() end
-        if (share.status) then C.Orange(share.status) end
-        if (S.share.on) then
-            local any = false
-            for _, fr in ipairs(S.friends) do if (#(fr.key or '') >= 8) then any = true end end
-            if (not any) then C.Orange('Give a friend a location key (Key on their row) to share with them.') end
-        end
-    end
+    imgui.TextDisabled('Location sharing (server, helper): Settings > Share locations with friends.')
     imgui.Spacing()
     imgui.Text('Blacklist')
     imgui.TextDisabled('Their tells are hidden, their party invites are declined, and your /tell and invites to them are blocked.')
@@ -533,6 +508,33 @@ function M.OnKeyTell(from, msg)
     end
 end
 M.present = function() pcall(ScanWhere); pcall(ShareTick) end
+local function DrawShareSettings()
+    imgui.TextWrapped('Friends who also run InfoManager can see each other\'s zone and map square (like J-5) here. Everyone uses the same server address. Each friend has their own key (Key on their row), so a friend only sees you if you both entered the same key on each other\'s row. The server is the InfoManager relay (server folder in the addon: Unraid Docker templates with a Cloudflare Tunnel; see the README). It keeps only character name, zone, map square and time, for 15 minutes.')
+    local v = { S.share.on == true }
+    if (imgui.Checkbox('Share my location and show theirs##shon', v)) then S.share.on = v[1]; share.outAt = -100; Save() end
+    local url = { S.share.url or '' }
+    imgui.SetNextItemWidth(360)
+    if (imgui.InputText('Server address##shurl', url, 200)) then S.share.url = url[1]; share.sentOff = false; share.outAt = -100; Save() end
+    C.Tip('Your server\'s address, like https://im.yourdomain.com (adding /im_friends.php is fine too)')
+    imgui.TextDisabled('Each friend gets their own location key: click Key on their row above. They put the same key on your row.')
+    local alive = C.HelperAlive(SHARE_HELPER)
+    if (imgui.SmallButton((alive and 'Stop' or 'Start') .. ' helper##shhelp')) then
+        if (alive) then C.StopHelper(SHARE_HELPER) else local ok, err = C.StartHelper('friend_share.ps1', SHARE_HELPER); if (not ok) then ctx.say(err) end end
+    end
+    C.Tip('Runs tools\\friend_share.ps1 hidden. It talks only to the server address above, every 20 seconds,\nand stops when the game closes. Also: /friendshare')
+    imgui.SameLine()
+    if (alive) then C.Green('helper running') else imgui.TextDisabled('helper off') end
+    imgui.SameLine()
+    local au = { S.share.auto == true }
+    if (imgui.Checkbox('Start it with the addon##shauto', au)) then S.share.auto = au[1]; Save() end
+    if (share.status) then C.Orange(share.status) end
+    if (S.share.on) then
+        local any = false
+        for _, fr in ipairs(S.friends) do if (#(fr.key or '') >= 8) then any = true end end
+        if (not any) then C.Orange('Give a friend a location key (Key on their row) to share with them.') end
+    end
+end
 M.tabs = { { name = 'Friends', draw = DrawFriends } }
+M.settings = { { name = 'Share locations with friends', draw = DrawShareSettings } }
 return M
 end

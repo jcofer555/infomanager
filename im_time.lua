@@ -849,16 +849,7 @@ function info.DrawResetsExtra(d)
         end
     end
     if (HW.msg) then imgui.TextDisabled(HW.msg) end
-    local alive = M.WatchAlive and M.WatchAlive() or false
-    if (imgui.SmallButton((alive and 'Stop' or 'Start') .. ' clipboard helper##hwwatch')) then
-        if (alive) then M.StopWatch() else local ok, err = M.StartWatch(); if (not ok) then HW.msg = err end end
-    end
-    C.Tip('Runs tools\\highwind_import.ps1 hidden: any Highwind TOD Bot reply you copy in Discord is\nimported here within a few seconds. It stops when the game closes. Also: /hwwatch')
-    imgui.SameLine()
-    if (alive) then C.Green('helper running') else imgui.TextDisabled('helper off') end
-    imgui.SameLine()
-    local au = { S.hwWatchAuto == true }
-    if (imgui.Checkbox('Start it with the addon##hwwauto', au)) then S.hwWatchAuto = au[1] == true; Save() end
+    imgui.TextDisabled('Clipboard helper (auto import from Discord): Settings > Highwind clipboard helper.')
     if (imgui.CollapsingHeader('Alert when Highwind can spawn##hwalert')) then
         local v = { S.hwAlert.on == true }
         if (imgui.Checkbox('Alert me when an airship\'s Highwind can spawn again##hwaon', v)) then S.hwAlert.on = v[1]; Save() end
@@ -956,7 +947,21 @@ local function DrawSettings()
 end
 
 M.tabs = { { name = 'Vana Time', draw = DrawTimers }, { name = 'Weather', draw = DrawWeather } }
-M.settings = { { name = 'Clock', draw = DrawSettings } }
+local function DrawHwHelperSettings()
+    imgui.TextWrapped('The clipboard helper imports Highwind kill times: any Highwind TOD Bot reply you copy in Discord (#highwind-todos) shows up on the Resets tab within a few seconds. It only reads your clipboard and never signs in to Discord.')
+    local alive = M.WatchAlive and M.WatchAlive() or false
+    if (imgui.SmallButton((alive and 'Stop' or 'Start') .. ' clipboard helper##hwwatch')) then
+        if (alive) then M.StopWatch() else local ok, err = M.StartWatch(); if (not ok) then HW.msg = err end end
+    end
+    C.Tip('Runs tools\\highwind_import.ps1 hidden: any Highwind TOD Bot reply you copy in Discord is\nimported here within a few seconds. It stops when the game closes. Also: /hwwatch')
+    imgui.SameLine()
+    if (alive) then C.Green('helper running') else imgui.TextDisabled('helper off') end
+    imgui.SameLine()
+    local au = { S.hwWatchAuto == true }
+    if (imgui.Checkbox('Start it with the addon##hwwauto', au)) then S.hwWatchAuto = au[1] == true; Save() end
+    if (HW.msg) then imgui.TextDisabled(HW.msg) end
+end
+M.settings = { { name = 'Clock', draw = DrawSettings }, { name = 'Highwind clipboard helper', draw = DrawHwHelperSettings } }
 -- ----- Highwind helper: start / stop tools\highwind_import.ps1 from the game -----
 -- It runs hidden, saves any copied Highwind TOD Bot reply for the import above, and stops when the
 -- game closes or on /hwwatch again. It only reads the clipboard; it never touches Discord.
