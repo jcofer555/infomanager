@@ -774,7 +774,7 @@ function info.BarSorted(list)
     end)
     return out
 end
--- A button is off the bar when removed (ws.barHide[key]); the extra ones (Clock, Metrics tab) start
+-- A button is off the bar when removed (ws.barHide[key]); the extra one (Clock) starts
 -- off the bar until added (ws.barAdd[key]).
 function info.BarHidden(b)
     local ws = info.windowSettings or {}

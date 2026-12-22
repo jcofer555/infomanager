@@ -7312,7 +7312,6 @@ function info.WindowBarStates()
         { key = 'items', label = 'Items', shown = info.settings.On('tally') and not tallyPos.itemsHidden },
         { key = 'timers', label = 'Timers', shown = info.timersWin ~= nil and info.timersWin.IsShown() or false, missing = info.timersWin == nil },
         { key = 'clock', label = 'Clock', shown = info.clockWin ~= nil and info.clockWin.IsShown() or false, missing = info.clockWin == nil, extra = true },
-        { key = 'metricstab', label = 'Metrics tab', shown = infoVisible[1] and not info.windowHidden and info.curTab == 'Metrics', extra = true },
     }
     -- Buttons the user added (Settings > Show / Hide bar): a label and a command, e.g. another addon's toggle.
     local ws = info.windowSettings
