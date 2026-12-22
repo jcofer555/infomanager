@@ -740,8 +740,43 @@ function M.packet_out(e)
     local k = OutpostNpc(idx)
     if (k ~= nil) then OpenFor(k, idx) else OpenFor(TargetKind(), nil) end
 end
+-- ----- last food eaten (shown under the job line on every tab) -----
+-- Using an item (action category 5 by you) and then getting the Food effect within 10 s = food.
+local foodLog = nil
+local foodPend = nil
+local function FoodLog()
+    if (foodLog == nil) then foodLog = C.Load('last_food.lua') or {} end
+    return foodLog
+end
+local function FoodPacket(e)
+    if (e.id ~= 0x028) then return end
+    local data = e.data_modified or e.data
+    local a = C.ParseAction(data)
+    if (a.cat ~= 5) then return end
+    local me = C.Mem():GetParty():GetMemberServerId(0)
+    if (a.actor ~= me or (a.param or 0) <= 0) then return end
+    foodPend = { id = a.param, t = os.clock() }
+end
+local function FoodTick()
+    if (foodPend == nil) then return end
+    if (os.clock() - foodPend.t > 10) then foodPend = nil; return end
+    if (not C.Buffs()[C.BUFF_FOOD]) then return end
+    local nm = C.Mem():GetParty():GetMemberName(0)
+    local item = C.ItemName(foodPend.id)
+    foodPend = nil
+    if (nm == nil or nm == '' or item == nil or item == '') then return end
+    FoodLog()[nm] = { item = item, time = os.time() }
+    C.Save('last_food.lua', foodLog)
+end
+function info.DrawLastFood(name)
+    local f = name and FoodLog()[name]
+    if (f == nil) then return end
+    imgui.TextDisabled('Last food: ' .. tostring(f.item) .. '  (' .. os.date('%b %d %I:%M %p', f.time or 0):gsub(' 0', ' ') .. ')')
+end
+
 function M.packet_in(e)
     if (info.SleepPacket ~= nil) then pcall(info.SleepPacket, e) end
+    pcall(FoodPacket, e)
     if (not S.outpost) then return end
     local data = e.data_modified or e.data
     if (e.id == 0x034 or e.id == 0x032) then
@@ -814,6 +849,7 @@ info.SleepPacket = SleepPacket
 local cursorSet = false
 function M.present()
     pcall(DrawQuit)
+    pcall(FoodTick)
     pcall(EffectsTick)
     pcall(DrawEffectPending)
     pcall(OutpostTick)

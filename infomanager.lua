@@ -6438,6 +6438,7 @@ local function DrawInfoWindow()
             info.theme.DrawOption()
             info.aggro.DrawOption()
             info.DrawJobHeader(d)
+            if (info.DrawLastFood ~= nil) then pcall(info.DrawLastFood, infoSelected) end
             if (info.DrawPadHint ~= nil) then pcall(info.DrawPadHint) end
             imgui.Separator()
             info.curTab, info.curTabFrame = info.curTabFrame, nil -- the tab that was open last frame
