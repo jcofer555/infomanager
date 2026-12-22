@@ -346,31 +346,49 @@ if (C.DataTip == nil) then
         return rawTip(...)
     end
 end
--- Every number slider in the addon is a number box instead (user's ask): - and + buttons step it,
--- and you can click it and type a number. It stays inside the slider's old range.
+-- Every number slider in the addon (user's ask): - and + buttons step it, drag the slider to slide
+-- it, Ctrl+click the slider to type a number. It stays inside the slider's range.
 if (C.rawSliderInt == nil) then
     C.rawSliderInt, C.rawSliderFloat = imgui.SliderInt, imgui.SliderFloat
-    imgui.SliderInt = function(label, v, vmin, vmax, fmt, flags)
-        local range = (tonumber(vmax) or 0) - (tonumber(vmin) or 0)
-        local step = (range > 200) and 10 or 1
-        local changed = imgui.InputInt(label, v, step, step * 10)
-        local n = tonumber(v[1]) or vmin or 0
-        if (vmin ~= nil and n < vmin) then n = vmin end
-        if (vmax ~= nil and n > vmax) then n = vmax end
-        if (n ~= v[1]) then v[1] = n; changed = true end
-        return changed
+    local function Wrap(raw, isFloat)
+        return function(label, v, vmin, vmax, fmt, flags)
+            label = tostring(label or '')
+            local shown = label:gsub('##.*$', '')
+            local step
+            if (isFloat) then
+                local dec = tonumber((type(fmt) == 'string' and fmt or '%.2f'):match('%.(%d)f')) or 2
+                step = (dec <= 1) and 0.1 or 0.05
+            else
+                step = (((tonumber(vmax) or 0) - (tonumber(vmin) or 0)) > 200) and 10 or 1
+            end
+            local okW, w = pcall(imgui.CalcItemWidth)
+            if (not okW or type(w) ~= 'number') then w = 200 end
+            local okH, bh = pcall(imgui.GetFrameHeight)
+            if (not okH or type(bh) ~= 'number') then bh = 20 end
+            local changed = false
+            imgui.PushID(label)
+            if (imgui.Button('-', { bh, bh })) then v[1] = math.floor(((tonumber(v[1]) or 0) - step) * 1000 + 0.5) / 1000; changed = true end
+            imgui.SameLine(0, 2)
+            imgui.SetNextItemWidth(math.max(40, w - 2 * (bh + 2)))
+            local moved
+            if (fmt == nil) then moved = raw('##s', v, vmin, vmax)
+            elseif (flags == nil) then moved = raw('##s', v, vmin, vmax, fmt)
+            else moved = raw('##s', v, vmin, vmax, fmt, flags) end
+            if (moved) then changed = true end
+            if (imgui.IsItemHovered()) then C.DataTip('Drag to slide, Ctrl+click to type a number') end
+            imgui.SameLine(0, 2)
+            if (imgui.Button('+', { bh, bh })) then v[1] = math.floor(((tonumber(v[1]) or 0) + step) * 1000 + 0.5) / 1000; changed = true end
+            imgui.PopID()
+            if (shown ~= '') then imgui.SameLine(); imgui.Text(shown) end
+            local n = tonumber(v[1]) or vmin or 0
+            if (vmin ~= nil and n < vmin) then n = vmin end
+            if (vmax ~= nil and n > vmax) then n = vmax end
+            if (n ~= v[1]) then v[1] = n; changed = true end
+            return changed
+        end
     end
-    imgui.SliderFloat = function(label, v, vmin, vmax, fmt, flags)
-        fmt = (type(fmt) == 'string') and fmt or '%.2f'
-        local dec = tonumber(fmt:match('%.(%d)f')) or 2
-        local step = (dec <= 1) and 0.1 or 0.05
-        local changed = imgui.InputFloat(label, v, step, step * 5, fmt)
-        local n = tonumber(v[1]) or vmin or 0
-        if (vmin ~= nil and n < vmin) then n = vmin end
-        if (vmax ~= nil and n > vmax) then n = vmax end
-        if (n ~= v[1]) then v[1] = n; changed = true end
-        return changed
-    end
+    imgui.SliderInt = Wrap(C.rawSliderInt, false)
+    imgui.SliderFloat = Wrap(C.rawSliderFloat, true)
 end
 function C.Tip(text) if (imgui.IsItemHovered()) then imgui.SetTooltip(text) end end
 -- A button that pops up where to send a chat line: Party, Linkshell, Linkshell 2, Say, Shout,
