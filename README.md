@@ -252,7 +252,7 @@ Each EXP or limit point gain in chat ("You gain 120 experience points", includin
 
 ## Settings tab
 
-The Settings tab has these pages: **General** (with its own tabs: Reminders, Gil, ENM messages, Effects Reminders, Window & checks, Helpers, Window layers and Outpost warps, plus Aggro warning), Items window panel, Bags, Clock, TrueFont, TrueFPS, Arrange tabs, Show / Hide bar and Credits.
+The Settings tab has these pages: **General** (with its own tabs: Reminders, Gil, ENM messages, Effects Reminders, Window & checks, Helpers, Window layers and Outpost warps, plus Aggro warning), Items window panel, Bags, Clock, TrueFont, TrueFPS, Arrange tabs, Show / Hide bar, Sync settings and Credits.
 
 **Aggro warning** (Settings > General > Aggro warning): the tint on / off, **Off while on a chocobo** (back on with 1 minute left) and **Ignore monsters this many yalms above / below** (0 = every height). The Aggro checkbox above the tabs still turns the tint on or off.
 
@@ -269,6 +269,8 @@ In the Character Info window, click **Total gil** at the top to switch it to the
 Every Up / Down list in the addon (tabs, combined tabs, order inside tabs, Show / Hide bar, Bags order, Lists items, Timers) also has Move to top / bottom.
 
 **Chat line on notifications:** Effects Reminders (each effect) and the Highwind spawn alert have a **Message in chat** box next to the flash / sound options; untick it to get only the flash / sound and no chat line. Settings > ENM messages turns the "<ENM> recorded as done" line and the Florid Stone reminder in chat on or off (the Resets tab still shows both). The Gil alerts have their own Chat message boxes, and each timer has its own "tell me in chat".
+
+**Sync settings** (Settings > Sync settings): share your settings with another player who uses InfoManager. Tick what to share (or All): tab layout, window / checks / aggro / layers / theme, Show / Hide bar buttons, Items window panel rows, Bags window, gil session and gil alerts, reminder options, Effects Reminders, mouse / quick logout / TrueFont / TrueFPS / outpost options, clock and Highwind alert / share options, ENM messages, Bindings, your own timers, To-Do lists, blacklist and friends (names and notes only). Click **Make the code**, then **Copy to clipboard** (paste it to them) or **Save as a file** (`config\addons\infomanager\sync_out.txt`; send it when the code is too long for one Discord message). They click **Read code from clipboard** (or save your file as `sync_in.txt` in the same folder and click **Read sync_in.txt**), see who it's from and what's in it, untick anything they don't want and click **Import these** (asks first). Their files are backed up to `sync_backups\<time>` and the addon reloads with the new settings; **Undo it** puts the backup back. Lists (friends, blacklist, to-do lists, timers, bindings, effects) are added to theirs, never replacing them. Location keys, Highwind kill times, gil history, item reminders, window positions and character data are never in a code, and a code is only read as data, never run. Nothing goes through the game or a server.
 
 **Reset to defaults:** most Settings pages have a **Reset to defaults** button at the bottom (it asks first). It resets only that page's settings, never your own data: lists, friends and their keys, the blacklist, reminders, effects in your list, history and so on are kept. The Items window panel and the Show / Hide bar keep their own reset buttons.
 

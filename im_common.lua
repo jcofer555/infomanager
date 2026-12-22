@@ -877,5 +877,175 @@ function C.Unprotect(s)
 end
 C.B64Enc, C.B64Dec = B64Enc, B64Dec
 
+-- ----- Sync settings (Settings > Sync settings, im_sync.lua) -----
+C.SerializeData = function(v) return ser(v) end
+
+-- Reads data written by C.SerializeData (tables, strings, numbers, booleans) without running it:
+-- a code pasted from another player is only ever parsed, never executed. Returns value or nil, err.
+function C.ParseData(str)
+    local pos, n = 1, #str
+    local function ws()
+        while (pos <= n) do
+            local c = str:sub(pos, pos)
+            if (c == ' ' or c == '\n' or c == '\r' or c == '\t' or c == ',' or c == ';') then pos = pos + 1 else break end
+        end
+    end
+    local value
+    local function str_lit()
+        local q = str:sub(pos, pos); pos = pos + 1
+        local out = {}
+        while (pos <= n) do
+            local c = str:sub(pos, pos)
+            if (c == q) then pos = pos + 1; return table.concat(out) end
+            if (c == '\\') then
+                local d = str:sub(pos + 1, pos + 1)
+                if (d:match('%d')) then
+                    local num = str:match('^%d%d?%d?', pos + 1)
+                    out[#out + 1] = string.char(tonumber(num) % 256); pos = pos + 1 + #num
+                elseif (d == 'n' or d == '\n') then out[#out + 1] = '\n'; pos = pos + 2
+                elseif (d == 'r') then out[#out + 1] = '\r'; pos = pos + 2
+                elseif (d == 't') then out[#out + 1] = '\t'; pos = pos + 2
+                else out[#out + 1] = d; pos = pos + 2 end
+            else
+                out[#out + 1] = c; pos = pos + 1
+            end
+        end
+        error('unfinished text')
+    end
+    local depth = 0
+    function value()
+        ws()
+        local c = str:sub(pos, pos)
+        if (c == '{') then
+            depth = depth + 1
+            if (depth > 30) then error('too deep') end
+            pos = pos + 1
+            local t, i = {}, 1
+            while (true) do
+                ws()
+                local d = str:sub(pos, pos)
+                if (d == '}') then pos = pos + 1; depth = depth - 1; return t end
+                if (pos > n) then error('unfinished table') end
+                local key
+                if (d == '[') then
+                    pos = pos + 1; key = value(); ws()
+                    if (str:sub(pos, pos) ~= ']') then error('bad key') end
+                    pos = pos + 1; ws()
+                    if (str:sub(pos, pos) ~= '=') then error('missing =') end
+                    pos = pos + 1
+                    t[key] = value()
+                else
+                    local name = str:match('^[%a_][%w_]*', pos)
+                    local after = name and str:match('^%s*=', pos + #name)
+                    if (name and after and name ~= 'true' and name ~= 'false' and name ~= 'nil') then
+                        pos = pos + #name + #after
+                        t[name] = value()
+                    else
+                        t[i] = value(); i = i + 1
+                    end
+                end
+            end
+        elseif (c == '"' or c == "'") then return str_lit()
+        elseif (str:sub(pos, pos + 3) == 'true') then pos = pos + 4; return true
+        elseif (str:sub(pos, pos + 4) == 'false') then pos = pos + 5; return false
+        elseif (str:sub(pos, pos + 2) == 'nil') then pos = pos + 3; return nil
+        else
+            local num = str:match('^-?%d+%.?%d*[eE]?[-+]?%d*', pos)
+            if (num == nil or num == '') then error('unexpected "' .. c .. '"') end
+            pos = pos + #num
+            return tonumber(num) or 0
+        end
+    end
+    local ok, v = pcall(function()
+        ws()
+        if (str:sub(pos, pos + 5) == 'return') then pos = pos + 6 end
+        return value()
+    end)
+    if (not ok) then return nil, tostring(v) end
+    return v
+end
+
+local function CopyFile(from, to)
+    local f = io.open(from, 'rb')
+    if (f == nil) then return false end
+    local data = f:read('*a'); f:close()
+    local o = io.open(to, 'wb')
+    if (o == nil) then return false end
+    o:write(data); o:close()
+    return true
+end
+C.CopyFile = CopyFile
+
+local function SetPath(t, path, v)
+    local parts = {}
+    for p in path:gmatch('[^%.]+') do parts[#parts + 1] = p end
+    for i = 1, #parts - 1 do
+        if (type(t[parts[i]]) ~= 'table') then t[parts[i]] = {} end
+        t = t[parts[i]]
+    end
+    t[parts[#parts]] = v
+end
+C.SetPath = SetPath
+
+-- Runs at load, before the other modules read their files: applies an accepted import
+-- (sync_pending.lua = { files = { [file] = { whole = table } or { keys = { [path] = value } } } })
+-- or puts back the files of the last import's backup (sync_pending.lua = { restore = folder }).
+function C.ApplySyncPending()
+    local p = C.Path('sync_pending.lua')
+    local f = io.open(p, 'rb')
+    if (f == nil) then return end
+    local txt = f:read('*a'); f:close()
+    os.remove(p)
+    local data = C.ParseData(txt)
+    if (type(data) ~= 'table') then return end
+    if (type(data.restore) == 'string' and data.restore:match('^%d+%-%d+$')) then
+        local dir = C.Path('sync_backups\\' .. data.restore)
+        for _, name in ipairs(data.files or {}) do
+            if (type(name) == 'string' and name:match('^[%w_]+%.lua$')) then
+                if (not CopyFile(dir .. '\\' .. name, C.Path(name))) then os.remove(C.Path(name)) end
+            end
+        end
+        ctx.say('Settings from before the last import are back.')
+        return
+    end
+    local n = 0
+    for name, part in pairs(data.files or {}) do
+        if (type(name) == 'string' and name:match('^[%w_]+%.lua$') and type(part) == 'table') then
+            if (type(part.whole) == 'table') then
+                C.Save(name, part.whole)
+            else
+                local cur = C.Load(name) or {}
+                for path, v in pairs(part.keys or {}) do
+                    if (type(path) == 'string') then SetPath(cur, path, v) end
+                end
+                -- Lists are added to, never replaced: an entry already there (same name, or the
+                -- same entry) is kept as it is.
+                for path, list in pairs(part.add or {}) do
+                    if (type(path) == 'string' and type(list) == 'table') then
+                        local t = cur
+                        for seg in path:gmatch('[^%.]+') do
+                            if (type(t[seg]) ~= 'table') then t[seg] = {} end
+                            t = t[seg]
+                        end
+                        local have = {}
+                        for _, e in ipairs(t) do
+                            if (type(e) == 'table') then have[(type(e.name) == 'string') and ('n:' .. e.name:lower()) or ('s:' .. ser(e))] = true end
+                        end
+                        for _, e in ipairs(list) do
+                            if (type(e) == 'table') then
+                                local k = (type(e.name) == 'string') and ('n:' .. e.name:lower()) or ('s:' .. ser(e))
+                                if (not have[k]) then t[#t + 1] = e; have[k] = true end
+                            end
+                        end
+                    end
+                end
+                C.Save(name, cur)
+            end
+            n = n + 1
+        end
+    end
+    ctx.say('Imported settings' .. (data.from and (' from ' .. tostring(data.from)) or '') .. ' are in (' .. n .. ' files). Settings > Sync settings can undo it.')
+end
+
 return { }
 end

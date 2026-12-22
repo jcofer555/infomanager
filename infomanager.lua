@@ -8047,7 +8047,7 @@ function info.DrawModTab(t, d)
 end
 function info.LoadMods()
     local files = { 'im_common.lua', 'im_items.lua', 'im_fame.lua', 'im_combat.lua', 'im_history.lua', 'im_social.lua',
-        'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_timers.lua', 'im_lists.lua', 'im_enm.lua', 'im_binds.lua', 'im_misc.lua', 'im_arrange.lua' }
+        'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_timers.lua', 'im_lists.lua', 'im_enm.lua', 'im_binds.lua', 'im_misc.lua', 'im_arrange.lua', 'im_sync.lua' }
     local base = (addon ~= nil and type(addon.path) == 'string') and addon.path or (AshitaCore:GetInstallPath() .. 'addons\\infomanager\\')
     for _, f in ipairs(files) do
         local chunk, err = loadfile(base .. f)
@@ -8055,6 +8055,10 @@ function info.LoadMods()
             local ok, mk = pcall(chunk)
             if (ok and type(mk) == 'function') then
                 local ok2, m = pcall(mk, info, info.ctx)
+                if (f == 'im_common.lua' and info.C ~= nil and info.C.ApplySyncPending ~= nil) then
+                    local okS, errS = pcall(info.C.ApplySyncPending) -- an accepted settings import, before anyone reads the files
+                    if (not okS) then info.modErrors['sync'] = tostring(errS) end
+                end
                 if (ok2 and type(m) == 'table') then
                     m.file = f
                     info.mods[#info.mods + 1] = m
