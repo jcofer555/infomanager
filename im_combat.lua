@@ -96,6 +96,18 @@ end
 -- Drawn by the Status tab as its own column (only for the logged-in character's page).
 function info.DrawCombatCol()
     imgui.TextColored({ 1.0, 0.85, 0.4, 1 }, 'Last mob: ' .. (S.mob or 'none yet'))
+    if (S.mob ~= nil) then
+        imgui.SameLine()
+        C.ShareButton('Share', 'combatshare', function(prefix)
+            local parts = {}
+            for _, r in ipairs(Rows(S.last)) do
+                if (r[2] ~= '-') then parts[#parts + 1] = r[1] .. ' ' .. r[2]:gsub('%s+', ' ') end
+            end
+            if (#parts == 0) then parts[1] = 'no swings counted yet' end
+            C.Queue(prefix .. ' ' .. S.mob .. ': ' .. table.concat(parts, ', '))
+        end)
+        C.Tip('Say the last mob\'s numbers in a chat channel you pick.')
+    end
     if (imgui.BeginTable('##combatlast', 2, ImGuiTableFlags_RowBg)) then
         for _, r in ipairs(Rows(S.last)) do
             imgui.TableNextRow()

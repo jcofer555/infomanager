@@ -230,34 +230,77 @@ function M.text_in(e)
 end
 
 -- ----- no food reminder -----
--- Outside town for 3 minutes in a row (zoning starts the count again) with no food effect on:
--- say so once (chat + the alert you pick). Eating re-arms it for when the food wears off.
+-- With no food effect on, outside town (or anywhere, if picked), after S.food.wait minutes in a row:
+-- say so (chat + the alert you pick), then again every S.food.again minutes until you eat
+-- (0 = only once). Zoning restarts the count unless turned off. It can also warn S.food.before
+-- minutes before your food wears off. Eating re-arms everything.
 S.food = S.food or {}
 if (S.food.on == nil) then S.food.on = true end
+if (S.food.wait == nil) then S.food.wait = 3 end
+if (S.food.again == nil) then S.food.again = 0 end
+if (S.food.zoneReset == nil) then S.food.zoneReset = true end
+if (S.food.town == nil) then S.food.town = false end
+if (S.food.before == nil) then S.food.before = 0 end
 S.food.alert = C.AlertDefaults(S.food.alert)
-local food = { zone = nil, since = nil, told = false, checkAt = -10 }
+local food = { zone = nil, since = nil, lastTold = nil, checkAt = -10, warnedEnd = false }
+local function FoodTell(msg)
+    ctx.say(msg)
+    pcall(C.Alert, S.food.alert)
+end
 local function FoodTick()
     if (not S.food.on or os.clock() - food.checkAt < 1) then return end
     food.checkAt = os.clock()
     if (not C.InGame()) then food.zone, food.since = nil, nil; return end
     local z = C.ZoneId()
-    if (z ~= food.zone) then food.zone, food.since, food.told = z, os.clock(), false end
-    if (C.InTown(z)) then food.since = os.clock(); return end
-    if (C.Buffs()[C.BUFF_FOOD]) then food.told = false; return end
-    if (not food.told and os.clock() - food.since >= 180) then
-        food.told = true
-        ctx.say('No food effect on. Time to eat?')
-        pcall(C.Alert, S.food.alert)
+    if (z ~= food.zone) then
+        food.zone = z
+        if (S.food.zoneReset or food.since == nil) then food.since, food.lastTold = os.clock(), nil end
+    end
+    if (not S.food.town and C.InTown(z)) then food.since, food.lastTold = os.clock(), nil; return end
+    if (C.Buffs()[C.BUFF_FOOD]) then
+        food.since, food.lastTold = os.clock(), nil
+        -- Wearing off soon?
+        local before = (tonumber(S.food.before) or 0) * 60
+        if (before > 0 and C.BuffSeconds ~= nil) then
+            local left = C.BuffSeconds(C.BUFF_FOOD)
+            if (left ~= nil and left >= 0 and left <= before) then
+                if (not food.warnedEnd) then
+                    food.warnedEnd = true
+                    FoodTell(string.format('Your food wears off in %d min.', math.max(1, math.ceil(left / 60))))
+                end
+            else
+                food.warnedEnd = false
+            end
+        end
+        return
+    end
+    food.warnedEnd = false
+    local wait = (tonumber(S.food.wait) or 3) * 60
+    local again = (tonumber(S.food.again) or 0) * 60
+    if (food.lastTold == nil) then
+        if (os.clock() - food.since >= wait) then food.lastTold = os.clock(); FoodTell('No food effect on. Time to eat?') end
+    elseif (again > 0 and os.clock() - food.lastTold >= again) then
+        food.lastTold = os.clock(); FoodTell('Still no food effect on. Time to eat?')
     end
 end
 local function DrawFood()
     local v = { S.food.on == true }
     if (imgui.Checkbox('Remind me when I have no food effect##foodon', v)) then S.food.on = v[1]; Save() end
-    C.Tip('Only outside town, after 3 minutes there in a row. Zoning starts the 3 minutes again.\nIt says so once; after you eat, it reminds you again when the food wears off.')
-    if (S.food.on) then
-        imgui.TextDisabled('Besides the chat line:')
-        if (C.AlertSettings(S.food.alert, 'food')) then Save() end
-    end
+    if (not S.food.on) then return end
+    imgui.PushItemWidth(160)
+    local w = { tonumber(S.food.wait) or 3 }
+    if (imgui.SliderInt('Minutes without food before the first reminder##foodwait', w, 0, 30)) then S.food.wait = w[1]; Save() end
+    local ag = { tonumber(S.food.again) or 0 }
+    if (imgui.SliderInt('Remind again every (minutes, 0 = only once)##foodagain', ag, 0, 30)) then S.food.again = ag[1]; Save() end
+    local bf = { tonumber(S.food.before) or 0 }
+    if (imgui.SliderInt('Warn before my food wears off (minutes, 0 = off)##foodbefore', bf, 0, 10)) then S.food.before = bf[1]; Save() end
+    imgui.PopItemWidth()
+    local zr = { S.food.zoneReset == true }
+    if (imgui.Checkbox('Zoning starts the count again##foodzone', zr)) then S.food.zoneReset = zr[1]; Save() end
+    local tw = { S.food.town == true }
+    if (imgui.Checkbox('Remind me in town too##foodtown', tw)) then S.food.town = tw[1]; Save() end
+    imgui.TextDisabled('Besides the chat line:')
+    if (C.AlertSettings(S.food.alert, 'food')) then Save() end
 end
 
 -- ----- every frame -----
@@ -378,6 +421,22 @@ M.settings = {
     { name = 'TrueFPS', draw = DrawTrueFPS },
     { name = 'Food reminder', draw = DrawFood },
     { name = 'Window layers', draw = function() C.LayerSettings() end },
+    { name = 'Show / Hide bar', draw = function()
+        imgui.TextDisabled('Pick which buttons the Show / Hide bar has. (Settings > Tabs and checks turns the whole bar off.)')
+        local ws = info.windowSettings or {}
+        local hide = type(ws.barHide) == 'table' and ws.barHide or {}
+        local ok, list = pcall(info.WindowBarStates)
+        for _, b in ipairs(ok and list or {}) do
+            local v = { not hide[b.key] }
+            if (imgui.Checkbox(b.label .. '##barbtn' .. b.key, v)) then
+                hide[b.key] = (not v[1]) or nil
+                if (next(hide) == nil) then hide = nil end
+                info.windowSettings = ws; ws.barHide = hide
+                if (info.SaveWindowSettings) then pcall(info.SaveWindowSettings) end
+                hide = ws.barHide or {}
+            end
+        end
+    end },
     { name = 'Credits', draw = DrawCredits },
 }
 return M

@@ -117,6 +117,46 @@ function C.Buffs()
     return set
 end
 C.BUFF_FOOD = 251
+C.BUFF_MOUNTED = 252 -- riding a chocobo
+-- Seconds left on one of your status effects (nil = you don't have it, -1 = never wears off).
+-- Status timers count from the game's own UTC clock (the same way XIUI reads them).
+local utcStruct = nil
+local function GameUtc()
+    if (utcStruct == nil) then
+        utcStruct = 0
+        pcall(function()
+            local p = ashita.memory.find('FFXiMain.dll', 0, '8B0D????????8B410C8B49108D04808D04808D04808D04C1C3', 2, 0)
+            if (p ~= nil and p ~= 0) then
+                local a = ashita.memory.read_uint32(p)
+                if (a ~= nil and a ~= 0) then utcStruct = ashita.memory.read_uint32(a) or 0 end
+            end
+        end)
+    end
+    if (utcStruct == 0) then return nil end
+    local ok, v = pcall(ashita.memory.read_uint32, utcStruct + 0x0C)
+    return ok and v or nil
+end
+function C.BuffSeconds(id)
+    local left = nil
+    pcall(function()
+        local pl = C.Mem():GetPlayer()
+        local buffs, timers = pl:GetBuffs(), pl:GetStatusTimers()
+        for i, b in pairs(buffs) do -- buffs and timers share the same keys
+            if (b == id) then
+                local raw = timers[i]
+                if (raw == nil) then return end
+                if (raw == 0x7FFFFFFF) then left = -1; return end
+                local stamp = GameUtc()
+                if (stamp == nil) then left = -1; return end
+                local r = raw - ((stamp - 0x3C307D70) * 60)
+                while (r < -2147483648) do r = r + 0x100000000 end
+                left = math.max(r, 0) / 60
+                return
+            end
+        end
+    end)
+    return left
+end
 -- used, max for a bag (max 0 = not available)
 function C.BagUsage(bagId)
     local used, max = 0, 0
@@ -286,6 +326,31 @@ if (C.DataTip == nil) then
     end
 end
 function C.Tip(text) if (imgui.IsItemHovered()) then imgui.SetTooltip(text) end end
+-- A button that pops up where to send a chat line: Party, Linkshell, Linkshell 2, Say, Shout,
+-- Yell or a tell to a typed name. send(prefix) is called with e.g. '/p' or '/t Name'.
+C.SHARE_CHANNELS = { { 'Party', '/p' }, { 'Linkshell', '/l' }, { 'Linkshell 2', '/l2' }, { 'Say', '/s' },
+    { 'Shout', '/sh' }, { 'Yell', '/yell' } }
+local shareTo = { '' }
+function C.ShareButton(label, id, send)
+    local pid = 'imsharepop##' .. id
+    if (imgui.SmallButton(label .. '##' .. id)) then imgui.OpenPopup(pid) end
+    if (imgui.BeginPopup(pid)) then
+        imgui.TextDisabled('Send to:')
+        for ci, c in ipairs(C.SHARE_CHANNELS) do
+            if (imgui.Selectable(c[1] .. '##' .. id .. 'c' .. ci)) then pcall(send, c[2]); imgui.CloseCurrentPopup() end
+        end
+        imgui.Separator()
+        imgui.SetNextItemWidth(120)
+        imgui.InputText('##' .. id .. 'to', shareTo, 20)
+        imgui.SameLine()
+        if (imgui.SmallButton('Tell##' .. id .. 'tell')) then
+            local to = (shareTo[1] or ''):gsub('%s', '')
+            if (to ~= '') then pcall(send, '/t ' .. to) end
+            imgui.CloseCurrentPopup()
+        end
+        imgui.EndPopup()
+    end
+end
 -- Per-window layer (Settings > Window layers): 'normal', 'top' (kept in front of other windows)
 -- or 'back' (never comes forward, so other windows cover it). Call right before Begin; it returns
 -- the window flags to add. Saved in window_settings.lua as layer[key].

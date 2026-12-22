@@ -5765,17 +5765,29 @@ local function Scan()
     for _, b in pairs(player:GetBuffs()) do
         if (b == BUFF_SNEAK) then sneak = true elseif (b == BUFF_INVISIBLE) then invis = true end
     end
+    -- Riding a chocobo: monsters can't aggro, so no tint until 1 minute is left on it.
+    local ws = info.windowSettings or {}
+    if (ws.aggroChoco ~= false and info.C and info.C.BuffSeconds) then
+        local left = info.C.BuffSeconds(info.C.BUFF_MOUNTED)
+        if (left ~= nil and (left < 0 or left > 60)) then return end
+    end
+    -- Monsters on another level (a floor above or below) don't count: height difference over this.
+    local maxDz = tonumber(ws.aggroHeight) or 8
     -- Resting (status 33) makes even Too Weak monsters aggro.
     local myIndex = party:GetMemberTargetIndex(0)
+    local myZ = ent:GetLocalPositionZ(myIndex)
     local resting = (ent:GetStatus(myIndex) == 33)
     local minLvl = resting and 0 or (myLvl - TooWeakGap(myLvl) + 1)
 
     for i = 1, MaxIndex(ent) do
-        if (ent:GetRawEntity(i) ~= nil and bit.band(ent:GetSpawnFlags(i), 0x10) ~= 0
+        -- Monsters only: player slots (0x400-0x6FF) and anything flagged as a player never count.
+        if (not (i >= 0x400 and i < 0x700) and ent:GetRawEntity(i) ~= nil and bit.band(ent:GetSpawnFlags(i), 0x10) ~= 0
+            and bit.band(ent:GetSpawnFlags(i), 0x01) == 0
             and bit.band(ent:GetRenderFlags0(i), 0x200) ~= 0 and ent:GetHPPercent(i) > 0
             and ent:GetClaimStatus(i) == 0) then
             local dist = math.sqrt(ent:GetDistance(i))
-            if (dist <= SIGHT_RANGE) then
+            local dz = (maxDz > 0 and myZ ~= nil) and math.abs((ent:GetLocalPositionZ(i) or myZ) - myZ) or 0
+            if (dist <= SIGHT_RANGE and (maxDz <= 0 or dz <= maxDz)) then
                 local r = Row(ent:GetName(i) or '', A.zoneName)
                 -- Only monsters the wiki marks aggressive ("a") count.
                 if (r ~= nil and r[3] >= minLvl and r[4]:find('a', 1, true)) then
@@ -5816,6 +5828,22 @@ local function DrawOption()
     end
     if (imgui.IsItemHovered()) then
         imgui.SetTooltip('Light blue tint: within 13 yalms of an aggressive monster that aggros you by sound.\nLight red tint: within 20 yalms of an aggressive one that aggros you by sight.\nUses the HorizonXI wiki bestiary. Ignores facing and walls.')
+    end
+    imgui.SameLine()
+    if (imgui.SmallButton('...##aggroopts')) then imgui.OpenPopup('aggroopts') end
+    if (imgui.BeginPopup('aggroopts')) then
+        local ws = info.windowSettings or {}
+        local ch = { ws.aggroChoco ~= false }
+        if (imgui.Checkbox('Off while on a chocobo (back on with 1 minute left)##aggroch', ch)) then
+            info.windowSettings = ws; ws.aggroChoco = ch[1] and nil or false; info.SaveWindowSettings()
+        end
+        local hz = { tonumber(ws.aggroHeight) or 8 }
+        imgui.SetNextItemWidth(140)
+        if (imgui.SliderInt('Ignore monsters this many yalms above / below##aggrohz', hz, 0, 30)) then
+            info.windowSettings = ws; ws.aggroHeight = hz[1]; info.SaveWindowSettings()
+        end
+        imgui.TextDisabled('A monster on a floor above or below you doesn\'t count. 0 = count every height.')
+        imgui.EndPopup()
     end
     -- Always on top, right under it so every tab can toggle it (same setting as on the Settings tab).
     local top = { info.windowSettings ~= nil and info.windowSettings.onTop == true }
@@ -6123,8 +6151,19 @@ local function DrawInfoWindow()
 
         -- Hide button at the top right: hides the whole window (/info shows it again).
         do
-            local bw = imgui.CalcTextSize('Hide') + 8
-            imgui.SameLine(math.max(imgui.GetWindowWidth() - bw - 10, 0))
+            -- Right edge of the content area (leaves room for a scrollbar), so it is never cut off.
+            local tw = imgui.CalcTextSize('Hide')
+            if (type(tw) == 'table') then tw = tw.x or tw[1] end
+            local okP, pad = pcall(function() return imgui.GetStyle().FramePadding end)
+            local px = (okP and type(pad) == 'table') and (pad.x or pad[1]) or 4
+            local bw = (tonumber(tw) or 28) + 2 * (tonumber(px) or 4) + 2
+            local right = imgui.GetWindowWidth() - 10
+            local okR, rx = pcall(imgui.GetWindowContentRegionMax)
+            if (okR) then
+                if (type(rx) == 'table') then rx = rx.x or rx[1] end
+                if (type(rx) == 'number' and rx > 0) then right = rx end
+            end
+            imgui.SameLine(math.max(right - bw, 0))
             local bx, by = imgui.GetCursorScreenPos()
             info.lastHideButtonPos = { bx, by } -- used when the X hides the window
             if (imgui.Button('Hide##infowindow')) then
@@ -6149,6 +6188,7 @@ local function DrawInfoWindow()
             info.DrawJobHeader(d)
             if (info.DrawPadHint ~= nil) then pcall(info.DrawPadHint) end
             imgui.Separator()
+            info.curTab, info.curTabFrame = info.curTabFrame, nil -- the tab that was open last frame
             if (imgui.BeginTabBar('infotabs')) then
                 -- Each built-in tab draws itself (BeginTabItem ... EndTabItem); module tabs come from
                 -- info.ModTabs(). They are drawn in the order set on Settings > Tabs and checks.
@@ -6157,8 +6197,9 @@ local function DrawInfoWindow()
                         return function(dd)
                             if (info.selectTab == name) then
                                 info.selectTab = nil
-                                if (imgui.BeginTabItem(name, nil, ImGuiTabItemFlags_SetSelected or 2)) then fn(dd); imgui.EndTabItem() end
+                                if (imgui.BeginTabItem(name, nil, ImGuiTabItemFlags_SetSelected or 2)) then info.curTabFrame = name; fn(dd); imgui.EndTabItem() end
                             elseif (imgui.BeginTabItem(name)) then
+                                info.curTabFrame = name
                                 fn(dd)
                                 imgui.EndTabItem()
                             end
@@ -7164,6 +7205,7 @@ function info.WindowBarStates()
     local bags = info.bags
     return {
         { key = 'main', label = 'Main', shown = infoVisible[1] and not info.windowHidden },
+        { key = 'metrics', label = 'Metrics', shown = infoVisible[1] and not info.windowHidden and info.curTab == 'Metrics' },
         { key = 'gil', label = 'Gil', shown = info.settings.On('tally') and not tallyPos.gilHidden },
         { key = 'bags', label = 'Bags', shown = bags ~= nil and bags.IsShown() or false, missing = bags == nil },
         { key = 'items', label = 'Items', shown = info.settings.On('tally') and not tallyPos.itemsHidden },
@@ -7171,6 +7213,17 @@ function info.WindowBarStates()
     }
 end
 function info.ToggleWindow(key)
+    if (key == 'metrics') then
+        -- Opens the Character Info window on the Metrics tab, or hides it if that's what's showing.
+        if (infoVisible[1] and not info.windowHidden and info.curTab == 'Metrics') then
+            info.windowHidden = true
+        else
+            infoVisible[1] = true
+            info.windowHidden = false
+            info.selectTab = 'Metrics'
+        end
+        return
+    end
     if (key == 'main') then
         -- Same as typing /info: shows (and refreshes) the Character Info window, or hides it.
         if (info.C ~= nil and info.C.Queue ~= nil) then info.C.Queue('/info')
@@ -7213,8 +7266,12 @@ local function DrawWindowBar()
         ImGuiWindowFlags_NoFocusOnAppearing)
     if (info.C and info.C.Layer) then flags = bit.bor(flags, info.C.Layer('bar')) end
     if (imgui.Begin('Windows##imwinbar', { true }, flags)) then
-        for i, b in ipairs(info.WindowBarStates()) do
-            if (i > 1) then imgui.SameLine() end
+        local hideBtn = (info.windowSettings and info.windowSettings.barHide) or {}
+        local first = true
+        for _, b in ipairs(info.WindowBarStates()) do
+          if (not hideBtn[b.key]) then
+            if (not first) then imgui.SameLine() end
+            first = false
             if (b.shown) then
                 imgui.Button('Hide ' .. b.label .. '##wb' .. b.key)
             else
@@ -7232,6 +7289,7 @@ local function DrawWindowBar()
             if (imgui.IsItemHovered()) then
                 imgui.SetTooltip((b.shown and 'Hide' or 'Show') .. ' the ' .. b.label .. ' window. Drag this bar by its edge to move it.')
             end
+          end
         end
         -- Remember where it was dragged to (only after a mouse press on the bar itself).
         if (imgui.IsMouseDown(0) and info.HoveredHere()) then info.barDrag = true end

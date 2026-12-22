@@ -395,7 +395,60 @@ info.bags = {
 }
 
 -- ----- events -----
+-- ----- gil goal -----
+-- When this character's gil reaches the amount you set: a chat line (your text, {gil} = the amount)
+-- and/or a screen flash and beep. Once per crossing: it re-arms after gil drops below again.
+S.gilGoal = S.gilGoal or {}
+Def(S.gilGoal, 'on', false)
+Def(S.gilGoal, 'amount', 1000000)
+Def(S.gilGoal, 'chat', true)
+Def(S.gilGoal, 'text', 'Gil goal reached: {gil} gil!')
+Def(S.gilGoal, 'told', {})     -- [character] = true once told (until gil drops below again)
+S.gilGoal.alert = C.AlertDefaults(S.gilGoal.alert)
+local goalAt = -10
+local function GilGoalTick()
+    if (not S.gilGoal.on or os.clock() - goalAt < 1 or not C.InGame()) then return end
+    goalAt = os.clock()
+    local name = C.Mem():GetParty():GetMemberName(0)
+    local gil = C.Gil()
+    if (name == nil or name == '' or gil == nil) then return end
+    local amount = tonumber(S.gilGoal.amount) or 0
+    if (amount <= 0) then return end
+    if (gil >= amount) then
+        if (not S.gilGoal.told[name]) then
+            S.gilGoal.told[name] = true; Save()
+            if (S.gilGoal.chat) then
+                local fmt = (info.ctx and info.ctx.fmt) or tostring
+                ctx.say((S.gilGoal.text or ''):gsub('{gil}', fmt(gil)))
+            end
+            pcall(C.Alert, S.gilGoal.alert)
+        end
+    elseif (S.gilGoal.told[name]) then
+        S.gilGoal.told[name] = nil; Save()
+    end
+end
+local function DrawGilGoal()
+    local v = { S.gilGoal.on == true }
+    if (imgui.Checkbox('Tell me when my gil reaches an amount##gg', v)) then S.gilGoal.on = v[1]; Save() end
+    if (not S.gilGoal.on) then return end
+    local a = { tonumber(S.gilGoal.amount) or 0 }
+    imgui.SetNextItemWidth(160)
+    if (imgui.InputInt('Amount##ggamt', a, 10000, 100000)) then S.gilGoal.amount = math.max(0, a[1]); S.gilGoal.told = {}; Save() end
+    local c = { S.gilGoal.chat == true }
+    if (imgui.Checkbox('Chat message##ggchat', c)) then S.gilGoal.chat = c[1]; Save() end
+    if (S.gilGoal.chat) then
+        imgui.SameLine()
+        local t = { S.gilGoal.text or '' }
+        imgui.SetNextItemWidth(260)
+        if (imgui.InputText('##ggtext', t, 120)) then S.gilGoal.text = t[1]; Save() end
+        C.Tip('{gil} becomes your gil amount.')
+    end
+    imgui.TextDisabled('It tells you once each time you go from below the amount to at or above it.')
+    if (C.AlertSettings(S.gilGoal.alert, 'gilgoal')) then Save() end
+end
+
 function M.present()
+    pcall(GilGoalTick)
     if (info.settings.On('tally')) then
         local ok, err = pcall(DrawReminder)
         if (not ok) then info.modErrors['im_items.lua:reminder'] = tostring(err) end
@@ -535,6 +588,6 @@ local function DrawSettings()
 
 end
 
-M.settings = { { name = 'Bags & reminders', draw = DrawSettings } }
+M.settings = { { name = 'Bags & reminders', draw = DrawSettings }, { name = 'Gil goal', draw = DrawGilGoal } }
 return M
 end
