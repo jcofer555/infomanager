@@ -52,6 +52,14 @@ local function Rows()
 end
 
 function info.DrawSeekers()
+    -- The game's own member search: /sea with "inv" finds players with the Seeking party (invite)
+    -- flag and opens its Search Results window, the same list as Party > Find Member. One click =
+    -- one search, typed for you.
+    if (imgui.Button('Find members seeking a party (all areas)##lfpseaall')) then C.Queue('/sea all inv') end
+    C.Tip('Runs /sea all inv: the game\'s Search Results window opens with everyone who has the Seeking party flag up, in any area you have been to.')
+    imgui.SameLine()
+    if (imgui.Button('This area##lfpseahere')) then C.Queue('/sea inv') end
+    C.Tip('Runs /sea inv: only players in your area.')
     local rows = Rows()
     local title = string.format('Seeking a party near you (%d)###lfpseek', #rows)
     if (not imgui.CollapsingHeader(title)) then return end
