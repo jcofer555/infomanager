@@ -27,7 +27,16 @@ local COLORS = {
 
 local H = { all = nil, dirty = false, saveAt = 0, fChar = nil, fCh = nil, fDate = 0, fMonth = nil, search = { '' } }
 
-local function Load() H.all = C.Load('chat_history.lua') or {} end
+local LineText
+local function Load()
+    H.all = C.Load('chat_history.lua') or {}
+    -- Lines saved before names were cleaned: clean them now.
+    for _, e in pairs(H.all) do
+        for _, r in ipairs(e.rows or {}) do
+            if (r.m ~= nil and r.m:find('[\128-\255]')) then r.m = r.m:gsub('[\128-\255]', ''); H.dirty = true end
+        end
+    end
+end
 local function Save()
     if (H.all == nil) then return end
     C.Save('chat_history.lua', H.all)
@@ -35,12 +44,16 @@ local function Save()
 end
 
 -- The line as you read it: auto-translate phrases in { }, no color codes, no [hh:mm:ss] stamp.
-local function LineText(s)
+function LineText(s)
     s = (s or ''):gsub('\239\39', '{'):gsub('\239\40', '}')
     s = C.CleanText(s)
     s = s:gsub('^%s*%[%d+:%d+:?%d*%]%s*', ''):gsub('[\r\n]+', ' '):gsub('%s+$', '')
+    -- The game marks player names (and some symbols) with bytes that aren't text: they showed as
+    -- ?? around names like <??Zenshi??>. Keep plain text only.
+    s = s:gsub('[\128-\255]', '')
     return s
 end
+M.LineText = LineText
 
 function M.text_in(e)
     if (not info.settings.Tab('History')) then return end
