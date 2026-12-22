@@ -5612,14 +5612,41 @@ local function Draw()
     local jump = info.selectSettings
     info.selectSettings = nil
     -- Pages shown as tabs inside General (in this order); every other page has its own tab.
-    local GENERAL = { 'Reminders', 'Gil', 'ENM messages', 'Effects Reminders', 'Aggro warning', 'Window & checks',
+    local GENERAL = { 'Reminders', 'Gil', 'ENM messages', 'Aggro warning', 'Window & checks',
         'Helpers', 'Window layers', 'Outpost warps' }
     local pages, inGeneral = { ['Window & checks'] = DrawGeneral, ['Aggro warning'] = function() info.aggro.DrawSettings() end }, {}
     for _, n in ipairs(GENERAL) do inGeneral[n] = true end
+    inGeneral['Effects Reminders'] = true
     for _, m in ipairs(info.mods) do
         for _, pg in ipairs(m.settings or {}) do pages[pg.name] = pg.draw end
     end
     if (jump == 'general') then jump = 'Window & checks' end
+    -- Reminders holds two tabs (user's ask): Food (the item reminders) and Effects (Effects Reminders).
+    local subJump = nil
+    if (jump == 'Effects Reminders') then jump, subJump = 'Reminders', 'Effects' end
+    do
+        local foodFn, effFn = pages['Reminders'], pages['Effects Reminders']
+        pages['Effects Reminders'] = nil
+        if (foodFn ~= nil or effFn ~= nil) then
+            pages['Reminders'] = function()
+                if (imgui.BeginTabBar('##reminderstabs')) then
+                    for _, t in ipairs({ { 'Food', foodFn }, { 'Effects', effFn } }) do
+                        if (t[2] ~= nil) then
+                            local fl = (subJump == t[1]) and (ImGuiTabItemFlags_SetSelected or 2) or 0
+                            local op
+                            if (fl ~= 0) then op = imgui.BeginTabItem(t[1] .. '##remtab', nil, fl) else op = imgui.BeginTabItem(t[1] .. '##remtab') end
+                            if (op) then
+                                local ok, err = pcall(t[2])
+                                if (not ok) then imgui.TextColored({ 1, 0.4, 0.4, 1 }, 'Error: ' .. tostring(err)) end
+                                imgui.EndTabItem()
+                            end
+                        end
+                    end
+                    imgui.EndTabBar()
+                end
+            end
+        end
+    end
     local function Page(name, fn)
         local pf = (jump == name) and (ImGuiTabItemFlags_SetSelected or 2) or 0
         local op
