@@ -842,7 +842,7 @@ function info.OutpostRows(fromJeuno)
         local mine = (nation ~= nil and owner ~= nil and owner == nation + 1)
         local p = P[o.key] or { 0, 0, 0 }
         local fee = mine and p[2] or p[3]
-        rows[#rows + 1] = { region = o.region, zone = o.zone, level = tostring(p[1]), owner = owner and (ControlNames[owner] or '?') or '?',
+        rows[#rows + 1] = { key = o.key, region = o.region, zone = o.zone, level = tostring(p[1]), owner = owner and (ControlNames[owner] or '?') or '?',
             mine = mine, known = (owner ~= nil and nation ~= nil), have = (d and d.outposts and d.outposts[o.key]) == true,
             gil = fee, cp = math.floor(fee / 10), own = p[2], other = p[3] }
     end

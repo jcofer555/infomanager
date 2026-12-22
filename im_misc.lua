@@ -70,7 +70,20 @@ local function DrawQuit()
     C.End()
     if (not open[1]) then quit.ask = nil end
 end
+-- Outpost menu cursor from the keyboard (key down and held-key repeats, like the menu itself).
+local OP_KEYS = { [0x26] = 'up', [0x68] = 'up', [0x28] = 'down', [0x62] = 'down', [0x0D] = 'ok' }
+local function OutpostKey(e)
+    if (info.OutpostMenuMove == nil) then return end
+    local what = OP_KEYS[e.wparam]
+    if (what == nil) then return end
+    local lp = tonumber(e.lparam) or 0
+    if (lp < 0) then lp = lp + 4294967296 end
+    if (lp >= 2147483648) then return end -- key up
+    if (what == 'ok' and (lp % 2147483648) >= 1073741824) then return end -- held Enter doesn't repeat a pick
+    info.OutpostMenuMove(what)
+end
 function M.key(e)
+    pcall(OutpostKey, e)
     if (not S.quit) then return end
     local vk = e.wparam
     local kind = ((vk == 0x11 or vk == 0xA2 or vk == 0xA3) and 'logout') or ((vk == 0x12 or vk == 0xA4 or vk == 0xA5) and 'shutdown') or nil
@@ -163,6 +176,9 @@ end
 
 function M.xinput_button(e)
     local b, down = e.button, (e.state == 1)
+    if (down and info.OutpostMenuMove ~= nil) then
+        if (b == 0) then info.OutpostMenuMove('up') elseif (b == 1) then info.OutpostMenuMove('down') elseif (b == 12) then info.OutpostMenuMove('ok') end
+    end
     if (PadTabButton(b, down)) then e.blocked = true; return end
     if (QuitButton(b, down)) then e.blocked = true end
 end
@@ -176,7 +192,10 @@ function M.dinput_button(e)
         local dir = DPAD[e.state]
         local block = false
         if (pad.dpad ~= nil and pad.dpad ~= dir) then block = PadTabButton(pad.dpad, false) or block end
-        if (dir ~= nil and dir ~= pad.dpad) then block = PadTabButton(dir, true) or block end
+        if (dir ~= nil and dir ~= pad.dpad) then
+            block = PadTabButton(dir, true) or block
+            if (info.OutpostMenuMove ~= nil and (dir == 0 or dir == 1)) then info.OutpostMenuMove(dir == 0 and 'up' or 'down') end
+        end
         pad.dpad = dir
         if (block) then e.blocked = true end
         return
@@ -318,6 +337,56 @@ local function OutpostNpc(index)
     if (not ok or type(n) ~= 'string') then return nil end
     return TELEPORTERS[n:lower()]
 end
+-- Following the teleporter's own menu cursor. The game doesn't tell anyone where the cursor is, so
+-- it is counted from your presses: Up / Down (arrow keys, numpad 8 / 2, D-pad) move it, Enter /
+-- numpad Enter / A picks the line. The menu (as the user read it off Conrad): 3 regions a page, then
+-- "Next Page", in this order; the last page ends with "Go Back" (back to page 1). Regions you don't
+-- have the warp for are left out and the rest move up. Down on the last line wraps to the top.
+-- Mouse clicks can't be followed: click a row in this window to put the highlight back in step.
+local MENU_ORDER = { 'ronfaure', 'norvallen', 'kuzotz', 'litelor', 'qufim', 'valdeaunia', 'fauregandi', 'aragoneu',
+    'zulkheim', 'kolshushu', 'sarutabaruta', 'derfland', 'gustaberg', 'tavnazian', 'elshimolow', 'elshimoup',
+    'vollbow' } -- Vollbow's place is a guess (not in the user's menu yet)
+local MENU_POS = {}
+for i, k in ipairs(MENU_ORDER) do MENU_POS[k] = i end
+-- Region keys by display name (rows carry names; OutpostRows sorts by name).
+local function MenuPages(rows)
+    local have = {}
+    for _, r in ipairs(rows) do if (r.have) then have[r.key] = true end end
+    if (next(have) == nil) then for _, r in ipairs(rows) do have[r.key] = true end end -- nothing marked: assume all
+    local list = {}
+    for _, k in ipairs(MENU_ORDER) do if (have[k]) then list[#list + 1] = k end end
+    local pages = {}
+    for i = 1, #list, 3 do
+        local pg = {}
+        for j = i, math.min(i + 2, #list) do pg[#pg + 1] = list[j] end
+        pages[#pages + 1] = pg
+    end
+    if (#pages == 0) then pages[1] = {} end
+    for i, pg in ipairs(pages) do pg[#pg + 1] = (i < #pages) and '#next' or '#back' end
+    return pages
+end
+op.page, op.line = 1, 1
+local function MenuCur()
+    local pages = op.pages
+    if (pages == nil) then return nil end
+    local pg = pages[op.page] or pages[1]
+    return pg and pg[op.line] or nil
+end
+local function MenuMove(what)
+    if (not op.open or op.manual or op.chosen or op.pages == nil) then return end
+    if (S.outpostFollow == false) then return end
+    local pg = op.pages[op.page] or op.pages[1]
+    if (what == 'up') then op.line = op.line - 1; if (op.line < 1) then op.line = #pg end
+    elseif (what == 'down') then op.line = op.line + 1; if (op.line > #pg) then op.line = 1 end
+    elseif (what == 'ok') then
+        local cur = pg[op.line]
+        if (cur == '#next') then op.page, op.line = math.min(op.page + 1, #op.pages), 1
+        elseif (cur == '#back') then op.page, op.line = 1, 1
+        elseif (cur ~= nil) then op.chosen = cur end
+    end
+end
+info.OutpostMenuMove = MenuMove
+
 -- Drawn to look like the game's own menus (dark blue glass, light frame, white text), with no title
 -- bar, next to the teleporter's menu. You still pick the warp in the game's menu; this only shows
 -- what each choice is. Drag it once to where you like it and it stays there (S.outpostPos).
@@ -356,6 +425,14 @@ local function DrawOutpost()
         if (imgui.SmallButton(op.jeuno and 'Nation prices##opsw' or 'Jeuno prices##opsw')) then op.jeuno = not op.jeuno end
         imgui.SameLine()
         if (imgui.SmallButton('x##opx')) then op.open = false end
+        if (S.outpostFollow ~= false and not op.manual and op.pages ~= nil) then
+            local c = MenuCur()
+            local where = 'Page ' .. op.page .. ' of ' .. #op.pages
+            if (op.chosen) then where = where .. ' - picked'
+            elseif (c == '#next') then where = where .. ' - on Next Page'
+            elseif (c == '#back') then where = where .. ' - on Go Back' end
+            imgui.TextColored(GREY, where)
+        end
         if (imgui.BeginTable('##optbl', 5, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_BordersInnerH))) then
             imgui.TableSetupColumn('Region'); imgui.TableSetupColumn('Zone'); imgui.TableSetupColumn('Lv')
             imgui.TableSetupColumn('Gil'); imgui.TableSetupColumn('CP')
@@ -363,10 +440,28 @@ local function DrawOutpost()
             imgui.TableNextRow()
             for _, h in ipairs({ 'Region', 'Zone', 'Lv', 'Gil', 'CP' }) do imgui.TableNextColumn(); imgui.Text(h) end
             imgui.PopStyleColor(1)
-            for _, r in ipairs(info.OutpostRows(op.jeuno)) do
+            local rows = info.OutpostRows(op.jeuno)
+            table.sort(rows, function(x, y)
+                if (x.have ~= y.have) then return x.have end
+                return (MENU_POS[x.key] or 99) < (MENU_POS[y.key] or 99)
+            end)
+            if (op.pages == nil) then op.pages = MenuPages(rows) end
+            local follow = (S.outpostFollow ~= false and not op.manual)
+            local cur = follow and (op.chosen or MenuCur()) or nil
+            for _, r in ipairs(rows) do
                 imgui.TableNextRow()
+                local hl = (cur == r.key)
+                if (hl) then pcall(function() imgui.TableSetBgColor(ImGuiTableBgTarget_RowBg1 or 2, imgui.GetColorU32({ 0.85, 0.72, 0.30, 0.45 })) end) end
                 imgui.TableNextColumn()
-                if (r.have) then imgui.Text(r.region) else imgui.TextColored(GREY, r.region) end
+                local label = (hl and '> ' or '') .. r.region
+                if (hl) then imgui.TextColored(GOLD, label)
+                elseif (r.have) then imgui.Text(label) else imgui.TextColored(GREY, label) end
+                if (follow and imgui.IsItemClicked()) then
+                    -- Put the highlight back in step: jump to this region's place in the menu.
+                    for pi, pg in ipairs(op.pages) do
+                        for li, k in ipairs(pg) do if (k == r.key) then op.page, op.line, op.chosen = pi, li, nil end end
+                    end
+                end
                 if (imgui.IsItemHovered()) then
                     imgui.SetTooltip(r.region .. ': held by ' .. r.owner .. (r.mine and ' (your nation)' or '') ..
                         (r.have and '' or '\nNot marked as unlocked on the Warps tab.'))
@@ -382,6 +477,9 @@ local function DrawOutpost()
             imgui.EndTable()
         end
         imgui.TextColored(GREY, 'Green = your nation holds it (lower price). Grey = no warp yet.')
+        if (S.outpostFollow ~= false and not op.manual) then
+            imgui.TextColored(GREY, 'The highlight follows your arrow keys / D-pad. Used the mouse? Click the row you\'re on.')
+        end
         -- Remember where it was dragged to.
         if (imgui.IsMouseDown(0) and imgui.IsWindowHovered()) then op.drag = true end
         if (op.drag and not imgui.IsMouseDown(0)) then
@@ -406,6 +504,7 @@ local function OpenFor(kind, idx)
     op.npc = idx
     if (op.open and not op.manual and os.clock() - op.at < 2) then return end
     op.open, op.at, op.jeuno, op.placed, op.manual, op.inEvent = true, os.clock(), (kind == 'jeuno'), false, false, false
+    op.pages, op.page, op.line, op.chosen = nil, 1, 1, nil
 end
 local function TargetKind()
     local ok, idx = pcall(function() return C.Mem():GetTarget():GetTargetIndex(0) end)
@@ -766,6 +865,9 @@ M.settings = {
         imgui.TextDisabled('and the Jeuno ones: Twinkstix (Lower Jeuno), Burnstix (Port Jeuno), Sprinkstix (Upper Jeuno).')
         if (imgui.SmallButton('Show it now##opnow')) then op.open, op.at, op.placed, op.manual = true, os.clock(), false, true end
         imgui.SameLine()
+        local fv = { S.outpostFollow ~= false }
+        if (imgui.Checkbox('Highlight follows the menu cursor (arrow keys, numpad, D-pad)##opfollow', fv)) then S.outpostFollow = fv[1] and nil or false; Save() end
+        C.Tip('Counted from your Up / Down / Enter (A) presses, since the game doesn\'t share where the cursor is.\nMouse clicks can\'t be followed: click the row you\'re on in the window to get back in step.')
         if (imgui.SmallButton('Put it back next to the menu##oppos')) then S.outpostPos = nil; op.placed = false; Save() end
         imgui.TextDisabled('It looks like the game\'s menus and sits beside the teleporter\'s menu. Drag it once to move it; it stays there.')
     end },
