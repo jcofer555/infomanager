@@ -5475,6 +5475,7 @@ local function SetTopOrder(top)
     info.windowSettings = info.windowSettings or {}
     info.windowSettings.tabOrder = o
     info.SaveWindowSettings()
+    info.TabsChanged()
 end
 
 local function Set(field, key, value)
@@ -6329,7 +6330,9 @@ local function DrawInfoWindow()
             if (info.DrawPadHint ~= nil) then pcall(info.DrawPadHint) end
             imgui.Separator()
             info.curTab, info.curTabFrame = info.curTabFrame, nil -- the tab that was open last frame
-            if (imgui.BeginTabBar('infotabs')) then
+            -- ImGui keeps tabs in the order they were first shown, so a new order (Settings > Arrange tabs)
+            -- starts a fresh tab bar: info.tabBarGen goes up on every change there.
+            if (imgui.BeginTabBar('infotabs' .. (info.tabBarGen or ''))) then
                 -- Each built-in tab draws itself (BeginTabItem ... EndTabItem); module tabs come from
                 -- info.ModTabs(). They are drawn in the order set on Settings > General > Window & checks.
                 if (info.tabEntries == nil) then
@@ -7871,7 +7874,12 @@ function info.ModCommand(cmd, args, e)
     return false
 end
 -- ----- Arrange tabs (Settings > Arrange tabs, im_arrange.lua) -----
--- window_settings.lua: tabGroups = { { name, tabs = { tab names in order } } }, layoutLock,
+-- A new tab order needs a fresh tab bar (see infotabs); stay on Settings > Arrange tabs meanwhile.
+function info.TabsChanged()
+    info.tabBarGen = (info.tabBarGen or 0) + 1
+    info.selectSettings = 'Arrange tabs'
+end
+-- window_settings.lua: tabGroups = { { name, tabs = { tab names in order } } },
 -- sectionOrder[list id] = { section keys }.
 function info.TabGroups()
     local ws = info.windowSettings or {}
@@ -7925,7 +7933,7 @@ function info.DrawTabGroup(g, key, DrawOne, DrawContent)
                 end
                 imgui.PopID()
             end
-        elseif (imgui.BeginTabBar('##tg' .. key)) then
+        elseif (imgui.BeginTabBar('##tg' .. key .. (info.tabBarGen or ''))) then
             for _, m in ipairs(vis) do DrawOne(m, true) end
             imgui.EndTabBar()
         end

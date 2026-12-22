@@ -6,8 +6,7 @@
       own too unless you untick it in the Tabs list.
     - Order inside tabs: the parts of a tab (for example Teleports and Outpost Warps on Warps) can be
       put in another order. Lists come from info.SECTIONS in infomanager.lua.
-    - Lock: stops changes to the order, combined tabs and order inside tabs until unlocked.
-    Saved in window_settings.lua: hiddenTabs, tabOrder, tabGroups, sectionOrder, layoutLock.
+    Saved in window_settings.lua: hiddenTabs, tabOrder, tabGroups, sectionOrder.
 ]]--
 
 local imgui = require('imgui')
@@ -22,8 +21,7 @@ local function WS()
     info.windowSettings = info.windowSettings or {}
     return info.windowSettings
 end
-local function Save() info.SaveWindowSettings() end
-local function Locked() return WS().layoutLock == true end
+local function Save() info.SaveWindowSettings(); if (info.TabsChanged ~= nil) then info.TabsChanged() end end
 
 local function Groups()
     local ws = WS()
@@ -274,12 +272,8 @@ end
 
 local function DrawArrange()
     local ws = WS()
-    local lk = { ws.layoutLock == true }
-    if (imgui.Checkbox('Lock the tab layout##arrlock', lk)) then ws.layoutLock = lk[1] or nil; Save() end
-    C.Tip('While it is on, the tab order, combined tabs and the order inside tabs can\'t be changed,\nso nothing gets moved by accident. Showing / hiding tabs still works. Untick it to make changes.')
-    local locked = Locked()
-    if (locked) then imgui.TextColored({ 1.0, 0.75, 0.3, 1 }, 'Locked: untick the box above to make changes.') end
-    imgui.Separator()
+    if (ws.layoutLock ~= nil) then ws.layoutLock = nil; info.SaveWindowSettings() end -- the lock was removed
+    local locked = false
     DrawTabs(locked)
     imgui.Spacing()
     imgui.Separator()
