@@ -33,7 +33,7 @@ local function Load()
     -- Lines saved before names were cleaned: clean them now.
     for _, e in pairs(H.all) do
         for _, r in ipairs(e.rows or {}) do
-            if (r.m ~= nil and r.m:find('[\128-\255]')) then r.m = r.m:gsub('[\128-\255]', ''); H.dirty = true end
+            if (r.m ~= nil and r.m:find('[\127-\255]')) then r.m = r.m:gsub('[\127-\255]', ''); H.dirty = true end
         end
     end
 end
@@ -50,7 +50,7 @@ function LineText(s)
     s = s:gsub('^%s*%[%d+:%d+:?%d*%]%s*', ''):gsub('[\r\n]+', ' '):gsub('%s+$', '')
     -- The game marks player names (and some symbols) with bytes that aren't text: they showed as
     -- ?? around names like <??Zenshi??>. Keep plain text only.
-    s = s:gsub('[\128-\255]', '')
+    s = s:gsub('[\127-\255]', '')
     return s
 end
 M.LineText = LineText
