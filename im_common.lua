@@ -237,7 +237,11 @@ local function ser(v, ind)
     ind = ind or ''
     local t = type(v)
     if (t == 'string') then return string.format('%q', v) end
-    if (t == 'number' or t == 'boolean') then return tostring(v) end
+    if (t == 'number') then
+        if (v ~= v or v == math.huge or v == -math.huge) then return '0' end -- nan / inf would break the file
+        return tostring(v)
+    end
+    if (t == 'boolean') then return tostring(v) end
     if (t ~= 'table') then return 'nil' end
     local keys = {}
     for k in pairs(v) do keys[#keys + 1] = k end
@@ -256,11 +260,18 @@ local function ser(v, ind)
 end
 C.Serialize = ser
 function C.Path(name) return ctx.dir .. '\\' .. name end
+-- Loads a settings file. If it is missing or broken (a save cut short, a file locked by another
+-- program), the last good copy (.bak) or the unfinished new one (.tmp) is used instead, so a bad
+-- moment never starts you over with empty settings.
 function C.Load(name)
-    local f = loadfile(C.Path(name))
-    if (f == nil) then return nil end
-    local ok, t = pcall(f)
-    if (ok and type(t) == 'table') then return t end
+    local p = C.Path(name)
+    for _, path in ipairs({ p, p .. '.bak', p .. '.tmp' }) do
+        local f = loadfile(path)
+        if (f ~= nil) then
+            local ok, t = pcall(f)
+            if (ok and type(t) == 'table') then return t end
+        end
+    end
     return nil
 end
 function C.Save(name, t)
@@ -270,8 +281,14 @@ function C.Save(name, t)
     if (f == nil) then return false end
     f:write('return ' .. ser(t) .. '\n')
     f:close()
-    os.remove(p)
-    return os.rename(p .. '.tmp', p) ~= nil
+    -- Keep the previous file as .bak until the new one is in place.
+    os.remove(p .. '.bak')
+    os.rename(p, p .. '.bak')
+    if (os.rename(p .. '.tmp', p) == nil) then
+        os.rename(p .. '.bak', p) -- could not swap: keep the old file
+        return false
+    end
+    return true
 end
 -- Data file shipped next to infomanager.lua.
 function C.LoadData(name)

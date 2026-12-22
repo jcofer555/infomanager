@@ -303,11 +303,67 @@ local function DrawFood()
     if (C.AlertSettings(S.food.alert, 'food')) then Save() end
 end
 
+-- ----- outpost warp helper -----
+-- Talking to an outpost teleporter (Jeanvirgaud in Northern San d'Oria, Conrad in Bastok Mines,
+-- Rottata in Port Windurst) opens a small window: each region, its zone, level, who controls it,
+-- whether you have the warp, and what it costs you in gil and conquest points.
+if (S.outpost == nil) then S.outpost = true end
+local TELEPORTERS = { ['jeanvirgaud'] = true, ['conrad'] = true, ['rottata'] = true }
+local op = { open = false, at = 0 }
+local function OutpostNpc(index)
+    if (index == nil or index == 0) then return false end
+    local ok, n = pcall(function() return C.Mem():GetEntity():GetName(index) end)
+    return ok and type(n) == 'string' and TELEPORTERS[n:lower()] == true
+end
+local function DrawOutpost()
+    if (not op.open) then return end
+    if (os.clock() - op.at > 180 or not C.InGame()) then op.open = false; return end
+    if (info.OutpostRows == nil) then return end
+    local open = { true }
+    imgui.SetNextWindowSize({ 560, 0 }, ImGuiCond_FirstUseEver or 4)
+    if (C.Begin('Outpost warps##imoutpost', open, 0)) then
+        imgui.TextDisabled('Price for your nation: the base fee where your nation is in control, 3x elsewhere. CP = conquest points.')
+        if (imgui.BeginTable('##optbl', 6, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders))) then
+            for _, h in ipairs({ 'Region', 'Zone', 'Level', 'Control', 'Gil', 'CP' }) do imgui.TableSetupColumn(h) end
+            imgui.TableHeadersRow()
+            for _, r in ipairs(info.OutpostRows()) do
+                imgui.TableNextRow()
+                imgui.TableNextColumn()
+                if (r.have) then C.Green(r.region) else imgui.TextDisabled(r.region .. ' (no warp)') end
+                imgui.TableNextColumn(); imgui.Text(r.zone)
+                imgui.TableNextColumn(); imgui.Text(r.level)
+                imgui.TableNextColumn()
+                if (r.mine) then C.Green(r.owner) else imgui.Text(r.owner) end
+                imgui.TableNextColumn(); imgui.Text(r.known and tostring(r.gil) or ('?'))
+                imgui.TableNextColumn(); imgui.Text(r.known and tostring(r.cp) or '?')
+            end
+            imgui.EndTable()
+        end
+        imgui.TextDisabled('Control comes from the region map (open the map once after the weekly tally). "no warp" = not marked on the Warps tab.')
+    end
+    C.End()
+    if (not open[1]) then op.open = false end
+end
+function M.packet_in(e)
+    if (not S.outpost) then return end
+    local data = e.data_modified or e.data
+    if (e.id == 0x034 or e.id == 0x032) then
+        local idx
+        local lo, hi
+        if (e.id == 0x034) then lo, hi = data:byte(0x28 + 1), data:byte(0x28 + 2) else lo, hi = data:byte(0x08 + 1), data:byte(0x08 + 2) end
+        idx = (lo or 0) + (hi or 0) * 256
+        if (OutpostNpc(idx)) then op.open, op.at = true, os.clock() end
+    elseif (e.id == 0x052 or e.id == 0x00A) then
+        op.open = false -- the event ended or you zoned
+    end
+end
+
 -- ----- every frame -----
 local cursorSet = false
 function M.present()
     pcall(DrawQuit)
     pcall(FoodTick)
+    pcall(DrawOutpost)
     local io = imgui.GetIO()
     local want = false
     if (S.cursor) then
@@ -421,6 +477,12 @@ M.settings = {
     { name = 'TrueFPS', draw = DrawTrueFPS },
     { name = 'Food reminder', draw = DrawFood },
     { name = 'Window layers', draw = function() C.LayerSettings() end },
+    { name = 'Outpost warps', draw = function()
+        local v = { S.outpost == true }
+        if (imgui.Checkbox('Show regions, zones and prices when I talk to an outpost teleporter##opon', v)) then S.outpost = v[1]; Save() end
+        imgui.TextDisabled('Jeanvirgaud (Northern San d\'Oria), Conrad (Bastok Mines), Rottata (Port Windurst).')
+        if (imgui.SmallButton('Show it now##opnow')) then op.open, op.at = true, os.clock() end
+    end },
     { name = 'Show / Hide bar', draw = function()
         imgui.TextDisabled('Pick which buttons the Show / Hide bar has. (Settings > Tabs and checks turns the whole bar off.)')
         local ws = info.windowSettings or {}

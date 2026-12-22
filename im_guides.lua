@@ -79,8 +79,44 @@ local function DrawLine(l, i)
     end
 end
 
+-- "Get the newest guides": tools\update_data.ps1 downloads guides_data.lua from GitHub (rebuilt
+-- from the wiki every week); the result file tells us when it's done, then the guides reload.
+local upd = { busy = false, msg = nil, at = 0 }
+local function ResultPath()
+    for _, d in ipairs({ (addon ~= nil and type(addon.path) == 'string') and addon.path or nil, AshitaCore:GetInstallPath() .. 'addons\\infomanager\\' }) do
+        if (d ~= nil and ashita.fs.exists(d .. 'tools\\update_data.ps1')) then return d .. 'tools\\update_data.result' end
+    end
+    return nil
+end
+local function CheckUpdate()
+    if (not upd.busy or os.clock() - upd.at < 1) then return end
+    upd.at = os.clock()
+    local p = ResultPath()
+    local f = p and io.open(p, 'r')
+    if (f == nil) then
+        if (os.clock() - upd.started > 90) then upd.busy, upd.msg = false, 'No answer from the download. Try again later.' end
+        return
+    end
+    local r = f:read('*l') or ''
+    f:close()
+    os.remove(p)
+    upd.busy = false
+    if (r:match('^ok')) then G.data = nil; G.group, G.page = 1, 1; upd.msg = 'Guides updated.'
+    else upd.msg = 'Could not update: ' .. r:gsub('^error%s*', '') end
+end
+local function StartUpdate()
+    local p = ResultPath()
+    if (p) then os.remove(p) end
+    local ok, err = C.StartHelper('update_data.ps1', 'update_data')
+    if (ok) then upd.busy, upd.started, upd.msg = true, os.clock(), 'Downloading...' else upd.msg = err end
+end
+
 local function Draw()
+    pcall(CheckUpdate)
     if (G.data == nil) then G.data = C.LoadData('guides_data.lua') or {} end
+    if (imgui.SmallButton(upd.busy and 'Downloading...##gdupd' or 'Get the newest guides##gdupd') and not upd.busy) then StartUpdate() end
+    C.Tip('Downloads the newest guides. They are rebuilt from the HorizonXI wiki every week.')
+    if (upd.msg) then imgui.SameLine(); imgui.TextDisabled(upd.msg) end
     if (#G.data == 0) then imgui.Text('guides_data.lua was not found (it should be next to infomanager.lua).'); return end
     local grp = G.data[G.group] or G.data[1]
     imgui.Text('Kind:'); imgui.SameLine(90)

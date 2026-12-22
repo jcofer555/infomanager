@@ -809,6 +809,30 @@ local function OnConquestPacket(e)
         SaveConquest()
     end
 end
+-- For the outpost warp helper (im_misc): every region with its zone, level, who controls it, whether
+-- this character has the warp, and the price for this character's nation. Price from LandSandBoat's
+-- conquest.lua: the base fee if your nation controls the region, 3x otherwise; conquest points = fee / 10.
+function info.OutpostRows()
+    local FEE = { ronfaure = 100, zulkheim = 100, norvallen = 150, gustaberg = 100, derfland = 150, sarutabaruta = 100,
+        kolshushu = 100, aragoneu = 150, fauregandi = 350, valdeaunia = 400, qufim = 150, litelor = 250, kuzotz = 300,
+        vollbow = 500, elshimolow = 250, elshimoup = 350, tavnazian = 300 }
+    local okN, nation = pcall(function() return AshitaCore:GetMemoryManager():GetPlayer():GetNation() end)
+    nation = okN and tonumber(nation) or nil
+    local name = AshitaCore:GetMemoryManager():GetParty():GetMemberName(0)
+    local d = (name ~= nil and name ~= '') and infoData[name] or nil
+    local rows = {}
+    for _, o in ipairs(OutpostRegions) do
+        local owner = conquest.owners and conquest.owners[o.key]
+        local mine = (nation ~= nil and owner ~= nil and owner == nation + 1)
+        local fee = FEE[o.key] or 0
+        if (owner ~= nil and not mine) then fee = fee * 3 end
+        rows[#rows + 1] = { region = o.region, zone = o.zone, level = o.level, owner = owner and (ControlNames[owner] or '?') or '?',
+            mine = mine, known = (owner ~= nil and nation ~= nil), have = (d and d.outposts and d.outposts[o.key]) == true,
+            gil = fee, cp = math.floor(fee / 10) }
+    end
+    table.sort(rows, function(a, b) return a.region < b.region end)
+    return rows
+end
 -- ===== end conquest control =====
 
 -- /crystal <name> : toggles whether you have that gate crystal (teleport) unlocked.
@@ -4226,6 +4250,11 @@ local function Send(msg)
             end
         end
     end
+    -- Also put the message in your search comment (/seacom), unless turned off on the tab.
+    if (#cmds > 0 and S.all.__seacom ~= false) then
+        cmds[#cmds + 1] = '/seacom ' .. msg
+        sent[#sent + 1] = 'search comment'
+    end
     if (#cmds > 0) then
         for i, cmd in ipairs(cmds) do
             if (i == 1) then
@@ -4404,6 +4433,10 @@ local function Draw()
         imgui.InputText('Tell name##lfptell', S.tellTarget, 32)
     end
     if (imgui.Button('Send##lfp')) then Send(msg) end
+    imgui.SameLine()
+    local sc = { S.all.__seacom ~= false }
+    if (imgui.Checkbox('Also set my search comment##lfpseacom', sc)) then S.all.__seacom = sc[1] and nil or false; Save() end
+    if (imgui.IsItemHovered()) then imgui.SetTooltip('Sends /seacom with the same message, so it shows as your comment in the in-game Search menu.') end
     imgui.SameLine()
     imgui.TextDisabled('Sends once per click, to each ticked channel.')
     if (S.status) then imgui.Text(S.status) end

@@ -1,0 +1,24 @@
+# Rebuilds guides_data.lua from the HorizonXI wiki every Monday (and on demand), and commits it
+# when something changed. The addon's "Get the newest guides" button downloads it from main.
+name: Update wiki data
+on:
+  schedule:
+    - cron: '17 9 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  guides:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build guides_data.lua
+        run: php tools/update_guides.php > guides_data.lua.new && mv guides_data.lua.new guides_data.lua
+      - name: Commit if changed
+        run: |
+          if git diff --quiet -- guides_data.lua; then echo "No changes"; exit 0; fi
+          git config user.name "infomanager-data-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add guides_data.lua
+          git commit -m "Update guides from the HorizonXI wiki"
+          git push
