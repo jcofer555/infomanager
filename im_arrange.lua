@@ -1,11 +1,13 @@
 --[[
     InfoManager: Settings > Arrange tabs.
-    - Combine tabs: a combined tab sits in the tab bar like any tab and holds the tabs you put in it,
-      in the order you choose (they show as a row of tabs inside it).
+    - Tabs: show / hide each tab (and combined tab) and set their order in the tab bar.
+    - Combined tabs: a combined tab sits in the tab bar like any tab and holds copies of the tabs you
+      put in it, in the order you choose (they show as a row of tabs inside it). A tab stays on its
+      own too unless you untick it in the Tabs list.
     - Order inside tabs: the parts of a tab (for example Teleports and Outpost Warps on Warps) can be
       put in another order. Lists come from info.SECTIONS in infomanager.lua.
-    - Lock: stops any change to the tab layout (combining, tab order, order inside tabs) until unlocked.
-    Saved in window_settings.lua: tabGroups, sectionOrder, layoutLock.
+    - Lock: stops changes to the order, combined tabs and order inside tabs until unlocked.
+    Saved in window_settings.lua: hiddenTabs, tabOrder, tabGroups, sectionOrder, layoutLock.
 ]]--
 
 local imgui = require('imgui')
@@ -46,15 +48,23 @@ local function NameTaken(name, except)
     return false
 end
 
-local function Swap(t, i, j) t[i], t[j] = t[j], t[i] end
+local function InGroup(g, tab)
+    for _, t in ipairs(g.tabs) do if (t == tab) then return true end end
+    return false
+end
 
 local function AddToGroup(g, tab)
     if (#g.tabs == 0) then
-        -- The combined tab takes the place of the first tab put in it.
+        -- The combined tab first shows up right after the first tab put in it.
         local top = info.settings.TopOrder()
-        for i, n in ipairs(top) do if (n == tab) then top[i] = 'group:' .. g.name end end
+        local key = 'group:' .. g.name
+        local out = {}
+        for _, n in ipairs(top) do
+            out[#out + 1] = n
+            if (n == tab) then out[#out + 1] = key end
+        end
         g.tabs[1] = tab
-        info.settings.SetTopOrder(top)
+        info.settings.SetTopOrder(out)
     else
         g.tabs[#g.tabs + 1] = tab
         Save()
@@ -69,6 +79,58 @@ local function RenameGroup(g, new)
     if (ws.hiddenTabs and ws.hiddenTabs[old]) then ws.hiddenTabs[old] = nil; ws.hiddenTabs[key] = true end
     g.name = new
     Save()
+end
+
+local function DeleteGroup(gi)
+    local gs = Groups()
+    local g = gs[gi]
+    if (g == nil) then return end
+    local key = 'group:' .. g.name
+    local ws = WS()
+    if (ws.hiddenTabs) then ws.hiddenTabs[key] = nil; if (next(ws.hiddenTabs) == nil) then ws.hiddenTabs = nil end end
+    if (ws.tabOrder) then
+        for i = #ws.tabOrder, 1, -1 do if (ws.tabOrder[i] == key) then table.remove(ws.tabOrder, i) end end
+    end
+    table.remove(gs, gi)
+    F.rename = {}
+    Save()
+end
+
+local function DrawTabs(locked)
+    imgui.Text('Tabs')
+    imgui.TextDisabled('Untick a tab to take it off the tab bar (it still shows inside any combined tab it is in).')
+    imgui.TextDisabled('Settings always stays last.')
+    local order = info.settings.TopOrder()
+    local to, from = nil, nil
+    local work = info.settings.TAB_WORK or {}
+    if (imgui.BeginTable('##arrtabs', 2, ImGuiTableFlags_RowBg)) then
+        imgui.TableSetupColumn('Tab')
+        imgui.TableSetupColumn('Order', ImGuiTableColumnFlags_WidthFixed, 210)
+        for i, name in ipairs(order) do
+            imgui.TableNextRow()
+            imgui.TableNextColumn()
+            local g = (name:sub(1, 6) == 'group:') and info.TabGroupByKey(name) or nil
+            local label = (g ~= nil) and (g.name .. '  (combined: ' .. table.concat(g.tabs, ', ') .. ')') or name
+            local v = { info.settings.Shown(name) }
+            if (imgui.Checkbox(label .. '##arrshow' .. name, v)) then info.settings.Set('hiddenTabs', name, v[1]) end
+            if (g == nil and work[name] and imgui.IsItemHovered()) then
+                imgui.SetTooltip('Hiding this tab (and keeping it out of every combined tab) also stops ' .. work[name] .. '.')
+            end
+            imgui.TableNextColumn()
+            if (locked) then
+                imgui.TextDisabled('locked')
+            else
+                local t = C.MoveButtons(i, #order, 'tab' .. i)
+                if (t) then to, from = t, i end
+            end
+        end
+        imgui.EndTable()
+    end
+    if (to ~= nil and C.MoveTo(order, from, to)) then info.settings.SetTopOrder(order) end
+    if (not locked and WS().tabOrder ~= nil and imgui.SmallButton('Default tab order##arrdef')) then
+        WS().tabOrder = nil
+        Save()
+    end
 end
 
 local function DrawGroups(locked)
@@ -103,30 +165,29 @@ local function DrawGroups(locked)
         if (imgui.CollapsingHeader(head .. '###arrgh' .. gi)) then
             imgui.Indent(10)
             if (#g.tabs == 0) then imgui.TextDisabled('Add a tab to show it in the tab bar.') end
-            local mv, out = nil, nil
+            local to, from, out = nil, nil, nil
             for i, t in ipairs(g.tabs) do
                 imgui.Text(i .. '. ' .. t)
                 if (not locked) then
-                    imgui.SameLine(220)
-                    if (i > 1) then if (imgui.SmallButton('Up##gu' .. i)) then mv = { i, i - 1 } end else imgui.TextDisabled('  Up') end
-                    imgui.SameLine()
-                    if (i < #g.tabs) then if (imgui.SmallButton('Down##gd' .. i)) then mv = { i, i + 1 } end else imgui.TextDisabled('Down') end
+                    imgui.SameLine(200)
+                    local m = C.MoveButtons(i, #g.tabs, 'g' .. i)
+                    if (m) then to, from = m, i end
                     imgui.SameLine()
                     if (imgui.SmallButton('Take out##go' .. i)) then out = i end
-                    C.Tip('Puts ' .. t .. ' back in the tab bar on its own.')
+                    C.Tip('Takes ' .. t .. ' out of this combined tab.')
                 end
             end
-            if (mv) then Swap(g.tabs, mv[1], mv[2]); Save() end
+            if (to ~= nil and C.MoveTo(g.tabs, from, to)) then Save() end
             if (out) then table.remove(g.tabs, out); Save() end
             if (not locked) then
                 imgui.SetNextItemWidth(180)
                 if (imgui.BeginCombo('##arradd', 'Add a tab...')) then
                     for _, t in ipairs(AllTabs()) do
-                        if (info.TabGroupOf(t) == nil and imgui.Selectable(t .. '##arra' .. t)) then AddToGroup(g, t) end
+                        if (not InGroup(g, t) and imgui.Selectable(t .. '##arra' .. t)) then AddToGroup(g, t) end
                     end
                     imgui.EndCombo()
                 end
-                C.Tip('Only tabs that aren\'t in a combined tab yet are listed.')
+                C.Tip('The tab stays on its own too; untick it in the Tabs list above if you only want it in here.')
                 F.rename[gi] = F.rename[gi] or { g.name }
                 imgui.SetNextItemWidth(180)
                 imgui.InputText('##arrren', F.rename[gi], 40)
@@ -140,14 +201,22 @@ local function DrawGroups(locked)
                     end
                 end
                 imgui.SameLine()
-                if (imgui.SmallButton('Split it up##arrdel')) then remove = gi end
-                C.Tip('Removes this combined tab. Its tabs go back to the tab bar on their own.')
+                if (imgui.SmallButton('Delete##arrdel')) then imgui.OpenPopup('arrdelpop') end
+                C.Tip('Deletes this combined tab. The tabs in it are not deleted.')
+                if (imgui.BeginPopup('arrdelpop')) then
+                    imgui.Text('Delete the combined tab ' .. g.name .. '?')
+                    imgui.TextDisabled('The tabs in it stay (tick them in the Tabs list if they are hidden).')
+                    if (imgui.Button('Yes, delete##arrdy')) then remove = gi; imgui.CloseCurrentPopup() end
+                    imgui.SameLine()
+                    if (imgui.Button('No##arrdn')) then imgui.CloseCurrentPopup() end
+                    imgui.EndPopup()
+                end
             end
             imgui.Unindent(10)
         end
         imgui.PopID()
     end
-    if (remove) then table.remove(gs, remove); F.rename = {}; Save() end
+    if (remove) then DeleteGroup(remove) end
 end
 
 local function DrawSectionOrder(locked)
@@ -160,19 +229,17 @@ local function DrawSectionOrder(locked)
             local order = info.SectionOrder(l.id)
             local names = {}
             for _, e in ipairs(l.list) do names[e[1]] = e[2] end
-            local mv = nil
+            local to, from = nil, nil
             for i, k in ipairs(order) do
                 imgui.Text(i .. '. ' .. (names[k] or k))
                 if (not locked) then
                     imgui.SameLine(320)
-                    if (i > 1) then if (imgui.SmallButton('Up##su' .. i)) then mv = { i, i - 1 } end else imgui.TextDisabled('  Up') end
-                    imgui.SameLine()
-                    if (i < #order) then if (imgui.SmallButton('Down##sd' .. i)) then mv = { i, i + 1 } end else imgui.TextDisabled('Down') end
+                    local m = C.MoveButtons(i, #order, 's' .. i)
+                    if (m) then to, from = m, i end
                 end
             end
             local ws = WS()
-            if (mv) then
-                Swap(order, mv[1], mv[2])
+            if (to ~= nil and C.MoveTo(order, from, to)) then
                 ws.sectionOrder = (type(ws.sectionOrder) == 'table') and ws.sectionOrder or {}
                 ws.sectionOrder[l.id] = order
                 Save()
@@ -191,9 +258,12 @@ local function DrawArrange()
     local ws = WS()
     local lk = { ws.layoutLock == true }
     if (imgui.Checkbox('Lock the tab layout##arrlock', lk)) then ws.layoutLock = lk[1] or nil; Save() end
-    C.Tip('While it is on, combined tabs, the tab order (Tabs and checks) and the order inside tabs\ncan\'t be changed, so nothing gets moved by accident. Untick it to make changes.')
+    C.Tip('While it is on, the tab order, combined tabs and the order inside tabs can\'t be changed,\nso nothing gets moved by accident. Showing / hiding tabs still works. Untick it to make changes.')
     local locked = Locked()
     if (locked) then imgui.TextColored({ 1.0, 0.75, 0.3, 1 }, 'Locked: untick the box above to make changes.') end
+    imgui.Separator()
+    DrawTabs(locked)
+    imgui.Spacing()
     imgui.Separator()
     DrawGroups(locked)
     imgui.Spacing()
@@ -201,10 +271,10 @@ local function DrawArrange()
     DrawSectionOrder(locked)
     if (not locked) then
         C.ResetButton('arrange', function()
-            ws.tabGroups, ws.sectionOrder = nil, nil
+            ws.tabGroups, ws.sectionOrder, ws.tabOrder, ws.hiddenTabs = nil, nil, nil, nil
             F.rename = {}
             Save()
-        end, 'the combined tabs and the order inside tabs (every tab goes back on its own)')
+        end, 'the tabs (all shown, default order), combined tabs and the order inside tabs')
     end
 end
 

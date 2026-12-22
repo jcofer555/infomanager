@@ -308,8 +308,7 @@ local function MoveBag(id, dir)
     for _, b in ipairs(BagOrder()) do if (S.bags.show[b.id]) then ids[#ids + 1] = b.id end end
     for i, v in ipairs(ids) do
         if (v == id) then
-            local j = i + dir
-            if (j >= 1 and j <= #ids) then ids[i], ids[j] = ids[j], ids[i] end
+            C.MoveTo(ids, i, (dir <= -2) and 1 or ((dir >= 2) and #ids or (i + dir)))
             break
         end
     end
@@ -503,13 +502,10 @@ local function DrawSettings()
         local shown = {}
         for _, b in ipairs(BagOrder()) do if (S.bags.show[b.id]) then shown[#shown + 1] = b end end
         for i, b in ipairs(shown) do
-            if (i > 1) then
-                if (imgui.SmallButton('Up##bgup' .. b.id)) then MoveBag(b.id, -1) end
-            else imgui.TextDisabled('  Up') end
-            imgui.SameLine()
-            if (i < #shown) then
-                if (imgui.SmallButton('Down##bgdn' .. b.id)) then MoveBag(b.id, 1) end
-            else imgui.TextDisabled('Down') end
+            local to = C.MoveButtons(i, #shown, 'bg' .. b.id)
+            if (to ~= nil) then
+                MoveBag(b.id, (to == 1 and i > 2) and -99 or ((to == #shown and i < #shown - 1) and 99 or (to - i)))
+            end
             imgui.SameLine()
             imgui.Text(b.name)
         end

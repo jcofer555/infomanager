@@ -267,8 +267,10 @@ local function TimerActions(t, i, st, now)
         end
         if (imgui.Selectable('Stop (back to full time)##tmst' .. i)) then t.ends, t.left, t.told, t.alerted = nil, nil, nil, nil; Save() end
         if (F.sort == 1) then
+            if (i > 1 and imgui.Selectable('Move to top##tmt' .. i)) then move = { i, 1, true } end
             if (imgui.Selectable('Move up##tmu' .. i)) then move = { i, -1 } end
             if (imgui.Selectable('Move down##tmd' .. i)) then move = { i, 1 } end
+            if (i < #S.list and imgui.Selectable('Move to bottom##tmb' .. i)) then move = { i, #S.list, true } end
         end
         if (imgui.Selectable('Delete##tmx' .. i)) then remove = i end
         imgui.EndPopup()
@@ -334,8 +336,8 @@ local function Draw()
             imgui.EndTable()
         end
         if (move ~= nil) then
-            local a, b = move[1], move[1] + move[2]
-            if (S.list[b] ~= nil) then S.list[a], S.list[b] = S.list[b], S.list[a]; Save() end
+            local a, b = move[1], move[3] and move[2] or (move[1] + move[2])
+            if (S.list[b] ~= nil and C.MoveTo(S.list, a, b)) then if (F.edit) then ClearForm() end; Save() end
         end
         if (remove ~= nil) then
             table.remove(S.list, remove)

@@ -106,7 +106,8 @@ local function PadTabs()
     local out = {}
     if (info.settings == nil or info.settings.Order == nil) then return out end
     for _, n in ipairs((info.settings.TopOrder or info.settings.Order)()) do
-        if (info.settings.Tab == nil or info.settings.Tab(n) ~= false) then out[#out + 1] = n end
+        local sh = info.settings.Shown or info.settings.Tab
+        if (sh == nil or sh(n) ~= false) then out[#out + 1] = n end
     end
     out[#out + 1] = 'Settings'
     return out
@@ -1103,9 +1104,13 @@ local function DrawBarSettings()
             shownN = shownN + 1
             imgui.Bullet(); imgui.SameLine(); imgui.Text(b.label)
             imgui.SameLine(170)
+            if (imgui.SmallButton('Top##bartop' .. b.key)) then move = { i, 'top' } end
+            imgui.SameLine()
             if (imgui.SmallButton('Up##barup' .. b.key)) then move = { i, -1 } end
             imgui.SameLine()
             if (imgui.SmallButton('Down##bardn' .. b.key)) then move = { i, 1 } end
+            imgui.SameLine()
+            if (imgui.SmallButton('Bottom##barbot' .. b.key)) then move = { i, 'bottom' } end
             imgui.SameLine()
             if (imgui.SmallButton('Remove##barrm' .. b.key)) then
                 if (b.cmd ~= nil) then del = tonumber(b.key:sub(3)) else SetOn(b, false) end
@@ -1139,10 +1144,15 @@ local function DrawBarSettings()
     if (move ~= nil) then
         -- Swap with the nearest button that is on the bar, in the move's direction.
         local i, dir = move[1], move[2]
-        local j = i + dir
-        while (list[j] ~= nil and info.BarHidden(list[j])) do j = j + dir end
-        if (list[j] ~= nil) then
-            list[i], list[j] = list[j], list[i]
+        local j
+        if (dir == 'top') then j = 1
+        elseif (dir == 'bottom') then j = #list
+        else
+            j = i + dir
+            while (list[j] ~= nil and info.BarHidden(list[j])) do j = j + dir end
+        end
+        if (list[j] ~= nil and j ~= i) then
+            if (type(dir) == 'number') then list[i], list[j] = list[j], list[i] else C.MoveTo(list, i, j) end
             ws.barOrder = {}
             for _, b in ipairs(list) do ws.barOrder[#ws.barOrder + 1] = b.key end
             SaveWs()

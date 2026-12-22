@@ -369,6 +369,37 @@ function C.ResetButton(id, reset, what)
     end
 end
 
+-- Moves t[from] to position `to` (the others shift); returns true if it moved.
+function C.MoveTo(t, from, to)
+    to = math.max(1, math.min(#t, to))
+    if (from == to or t[from] == nil) then return false end
+    local v = table.remove(t, from)
+    table.insert(t, to, v)
+    return true
+end
+-- Up / Down / Top / Bottom buttons for row i of n. Returns the new position, or nil.
+-- ids must be unique in the window.
+function C.MoveButtons(i, n, id)
+    local imgui = require('imgui')
+    local to = nil
+    if (i > 1) then
+        if (imgui.SmallButton('Top##mvt' .. id)) then to = 1 end
+        imgui.SameLine()
+        if (imgui.SmallButton('Up##mvu' .. id)) then to = i - 1 end
+    else
+        imgui.TextDisabled('Top'); imgui.SameLine(); imgui.TextDisabled('  Up')
+    end
+    imgui.SameLine()
+    if (i < n) then
+        if (imgui.SmallButton('Down##mvd' .. id)) then to = i + 1 end
+        imgui.SameLine()
+        if (imgui.SmallButton('Bottom##mvb' .. id)) then to = n end
+    else
+        imgui.TextDisabled('Down'); imgui.SameLine(); imgui.TextDisabled('Bottom')
+    end
+    return to
+end
+
 function C.ShareButton(label, id, send)
     local pid = 'imsharepop##' .. id
     if (imgui.SmallButton(label .. '##' .. id)) then imgui.OpenPopup(pid) end

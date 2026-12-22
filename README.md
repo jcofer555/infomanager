@@ -255,9 +255,12 @@ Each EXP or limit point gain in chat ("You gain 120 experience points", includin
 The Settings tab has these pages: Tabs and checks, Items window panel, Bags & reminders, Clock, Mouse & quick logout, TrueFont, TrueFPS, Effects Reminders, Window layers, Outpost warps, Gil goal, Show / Hide bar and Credits.
 
 **Arrange tabs** (Settings > Arrange tabs):
-- **Combined tabs:** type a name and click *Make a combined tab*, then use *Add a tab...* to put tabs in it. A combined tab sits in the tab bar like any other tab, takes the place of the first tab you put in it, and shows its tabs as a row of tabs inside it. Use Up / Down to order them, *Take out* to put one back on its own, *Rename*, or *Split it up* to undo it. Move or hide the combined tab itself on Tabs and checks; hiding it also hides the tabs inside.
-- **Order inside tabs:** Up / Down puts the parts of a tab in the order you like: Status (the side-by-side stats / details / last mob, Resistances, Share to chat, plus the order of the side-by-side columns), Rank (Nation and rank, Reputation), Warps (Teleports, Outpost Warps) and Resets (Reset times, Eco Warrior Nations, ENM key items, Highwind). It works the same whether the tab is combined or not. The other tabs are a single list or table.
-- **Lock the tab layout:** while ticked, combining, the tab order and the order inside tabs can't be changed.
+- **Tabs:** tick / untick each tab (and each combined tab) to show or hide it in the tab bar, and order them with Top / Up / Down / Bottom. (This used to be on Tabs and checks.)
+- **Combined tabs:** type a name and click *Make a combined tab*, then use *Add a tab...* to put tabs in it. It shows those tabs as a row of tabs inside it, in the order you set (Top / Up / Down / Bottom). Adding a tab doesn't take it off the tab bar: untick it in the Tabs list if you only want it inside the combined tab. *Take out*, *Rename*, or *Delete* the combined tab (asks first; the tabs in it are not deleted).
+- **Order inside tabs:** put the parts of a tab in the order you like: Status (the side-by-side stats / details / last mob, Resistances, Share to chat, plus the order of the side-by-side columns), Rank (Nation and rank, Reputation), Warps (Teleports, Outpost Warps) and Resets (Reset times, Eco Warrior Nations, ENM key items, Highwind). The other tabs are a single list or table.
+- **Lock the tab layout:** while ticked, the order, combined tabs and the order inside tabs can't be changed (showing / hiding still works).
+
+Every Up / Down list in the addon (tabs, combined tabs, order inside tabs, Show / Hide bar, Bags order, Lists items, Timers) also has Move to top / bottom.
 
 **Chat line on notifications:** Effects Reminders (each effect) and the Highwind spawn alert have a **Message in chat** box next to the flash / sound options; untick it to get only the flash / sound and no chat line. Settings > ENM messages turns the "<ENM> recorded as done" line and the Florid Stone reminder in chat on or off (the Resets tab still shows both). The Gil goal has its own Chat message box, and each timer has its own "tell me in chat".
 

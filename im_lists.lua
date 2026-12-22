@@ -200,8 +200,10 @@ local function Draw(d)
             if (imgui.SmallButton('...')) then imgui.OpenPopup('lsrowmenu') end
             if (imgui.BeginPopup('lsrowmenu')) then
                 if (imgui.Selectable('Edit')) then F.edit = i; F.editText[1] = e.text end
+                if (i > 1 and imgui.Selectable('Move to top')) then move = { i, 1 } end
                 if (i > 1 and imgui.Selectable('Move up')) then move = { i, i - 1 } end
                 if (i < #L.items and imgui.Selectable('Move down')) then move = { i, i + 1 } end
+                if (i < #L.items and imgui.Selectable('Move to bottom')) then move = { i, #L.items } end
                 if (#S.lists > 1 and imgui.BeginMenu('Move to list')) then
                     for li, l in ipairs(S.lists) do
                         if (li ~= S.cur and imgui.MenuItem(l.name .. '##mv' .. li)) then
@@ -216,7 +218,7 @@ local function Draw(d)
         end
         imgui.PopID()
     end
-    if (move ~= nil) then L.items[move[1]], L.items[move[2]] = L.items[move[2]], L.items[move[1]]; Save() end
+    if (move ~= nil and C.MoveTo(L.items, move[1], move[2])) then Save() end
     if (del ~= nil) then table.remove(L.items, del); F.edit = nil; Save() end
 end
 

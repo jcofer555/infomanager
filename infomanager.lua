@@ -5419,10 +5419,17 @@ local function WS() return info.windowSettings or {} end
 
 local function Tab(name)
     local h = WS().hiddenTabs
-    if (h == nil) then return true end
-    if (h[name]) then return false end
-    local g = info.TabGroupOf(name)
-    return not (g ~= nil and h['group:' .. g.name])
+    if (h == nil or not h[name]) then return true end
+    -- Hidden on its own, but still in use if a combined tab that is showing holds it.
+    for _, g in ipairs(info.TabGroupsWith(name)) do
+        if (not h['group:' .. g.name]) then return true end
+    end
+    return false
+end
+-- Shown in the tab bar itself (a tab on its own, or a combined tab).
+local function Shown(name)
+    local h = WS().hiddenTabs
+    return not (h and h[name])
 end
 
 local function On(key)
@@ -5454,7 +5461,7 @@ local function TopOrder()
         if (n:sub(1, 6) == 'group:') then
             local g = info.TabGroupByKey(n)
             if (g ~= nil and #g.tabs > 0) then out[#out + 1] = n end
-        elseif (info.TabGroupOf(n) == nil) then
+        else
             out[#out + 1] = n
         end
     end
@@ -5504,44 +5511,7 @@ local function DrawGeneral()
     end
     imgui.Separator()
     imgui.Text('Tabs')
-    imgui.TextDisabled('Untick a tab to hide it. Use Up / Down to change the tab order. Settings always stays last.')
-    imgui.TextDisabled('Combine tabs and order what\'s inside them on Settings > Arrange tabs.')
-    local locked = WS().layoutLock == true
-    if (locked) then imgui.TextColored({ 1.0, 0.75, 0.3, 1 }, 'The tab layout is locked (Settings > Arrange tabs): the order can\'t be changed.') end
-    local order = TopOrder()
-    local moved = nil
-    if (imgui.BeginTable('##settabs', 2, ImGuiTableFlags_RowBg)) then
-        imgui.TableSetupColumn('Tab')
-        imgui.TableSetupColumn('Order', ImGuiTableColumnFlags_WidthFixed, 110)
-        for i, name in ipairs(order) do
-            imgui.TableNextRow()
-            imgui.TableNextColumn()
-            local v = { Tab(name) }
-            local g = (name:sub(1, 6) == 'group:') and info.TabGroupByKey(name) or nil
-            local label = (g ~= nil) and (g.name .. '  (combined: ' .. table.concat(g.tabs, ', ') .. ')') or name
-            if (imgui.Checkbox(label .. '##settab' .. name, v)) then Set('hiddenTabs', name, v[1]) end
-            if (TAB_WORK[name] and imgui.IsItemHovered()) then
-                imgui.SetTooltip('Hiding this tab also stops ' .. TAB_WORK[name] .. '.')
-            end
-            imgui.TableNextColumn()
-            if (locked) then
-                imgui.TextDisabled('locked')
-            elseif (i > 1 and imgui.SmallButton('Up##tu' .. i)) then moved = { i, i - 1 } end
-            if (not locked and i < #order) then
-                if (i > 1) then imgui.SameLine() end
-                if (imgui.SmallButton('Down##td' .. i)) then moved = { i, i + 1 } end
-            end
-        end
-        imgui.EndTable()
-    end
-    if (moved ~= nil) then
-        order[moved[1]], order[moved[2]] = order[moved[2]], order[moved[1]]
-        SetTopOrder(order)
-    end
-    if (not locked and WS().tabOrder ~= nil and imgui.SmallButton('Default tab order')) then
-        info.windowSettings.tabOrder = nil
-        info.SaveWindowSettings()
-    end
+    imgui.TextDisabled('Show, hide, order and combine the tabs on Settings > Arrange tabs.')
     imgui.Separator()
     imgui.Text('Background checks')
     imgui.TextDisabled('Untick to stop a check from running. Hover for what each one does.')
@@ -5562,10 +5532,10 @@ local function DrawGeneral()
     if (info.C ~= nil and info.C.ResetButton ~= nil) then
         info.C.ResetButton('general', function()
             local ws = info.windowSettings or {}
-            ws.onTop, ws.hideOverlays, ws.hiddenTabs, ws.tabOrder, ws.aggroTint, ws.off = nil, nil, nil, nil, nil, nil
+            ws.onTop, ws.hideOverlays, ws.aggroTint, ws.off = nil, nil, nil, nil
             info.windowSettings = ws
             info.SaveWindowSettings()
-        end, 'the window, tab and background check settings')
+        end, 'the window and background check settings')
     end
 end
 
@@ -5612,7 +5582,7 @@ local function Draw()
     end
 end
 
-return { Tab = Tab, On = On, Draw = Draw, Order = Order, Set = Set, TopOrder = TopOrder, SetTopOrder = SetTopOrder }
+return { Tab = Tab, On = On, Draw = Draw, Order = Order, Set = Set, TopOrder = TopOrder, SetTopOrder = SetTopOrder, Shown = Shown, TAB_WORK = TAB_WORK }
 end)()
 -- ===== end Settings tab =====
 -- ===== Abilities tab =====
@@ -6413,7 +6383,8 @@ local function DrawInfoWindow()
                 end
                 local modByName = {}
                 for _, mt in ipairs(info.ModTabs()) do modByName[mt.name] = mt end
-                local function DrawOne(name)
+                local function DrawOne(name, inGroup)
+                    if (not inGroup and not info.settings.Shown(name)) then return end
                     if (modByName[name] ~= nil) then
                         info.DrawModTab(modByName[name], d)
                     elseif (info.tabEntries[name] ~= nil and info.settings.Tab(name)) then
@@ -6425,7 +6396,7 @@ local function DrawInfoWindow()
                 for _, name in ipairs(info.settings.TopOrder()) do
                     local g = (name:sub(1, 6) == 'group:') and info.TabGroupByKey(name) or nil
                     if (g ~= nil) then
-                        if (info.settings.Tab(name)) then info.DrawTabGroup(g, name, DrawOne) end
+                        if (info.settings.Shown(name)) then info.DrawTabGroup(g, name, DrawOne) end
                     else
                         DrawOne(name)
                     end
@@ -7858,27 +7829,29 @@ function info.TabGroupByKey(key)
     for _, g in ipairs(info.TabGroups()) do if (g.name == nm) then return g end end
     return nil
 end
-function info.TabGroupOf(tab)
+-- Combined tabs that hold `tab` (a tab can be in several, and on its own too).
+function info.TabGroupsWith(tab)
+    local out = {}
     for _, g in ipairs(info.TabGroups()) do
-        for _, t in ipairs(g.tabs) do if (t == tab) then return g end end
+        for _, t in ipairs(g.tabs) do if (t == tab) then out[#out + 1] = g; break end end
     end
-    return nil
+    return out
 end
 function info.DrawTabGroup(g, key, DrawOne)
-    local vis = {}
-    for _, m in ipairs(g.tabs) do if (info.settings.Tab(m)) then vis[#vis + 1] = m end end
+    local vis = g.tabs
     if (#vis == 0) then return end
     local sel = (info.selectTab == key)
     if (sel) then info.selectTab = nil end
+    -- Picking a tab (e.g. /find opens Items) opens this combined tab only if that tab isn't also on its own.
     for _, m in ipairs(vis) do
-        if (info.selectTab == m or (m == 'Items' and info.selectItemsTab)) then sel = true end
+        if (not info.settings.Shown(m) and (info.selectTab == m or (m == 'Items' and info.selectItemsTab))) then sel = true end
     end
     local open
     if (sel) then open = imgui.BeginTabItem(g.name .. '##' .. key, nil, ImGuiTabItemFlags_SetSelected or 2)
     else open = imgui.BeginTabItem(g.name .. '##' .. key) end
     if (open) then
         if (imgui.BeginTabBar('##tg' .. key)) then
-            for _, m in ipairs(vis) do DrawOne(m) end
+            for _, m in ipairs(vis) do DrawOne(m, true) end
             imgui.EndTabBar()
         end
         imgui.EndTabItem()
