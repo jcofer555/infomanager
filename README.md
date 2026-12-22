@@ -252,7 +252,9 @@ Each EXP or limit point gain in chat ("You gain 120 experience points", includin
 
 ## Settings tab
 
-The Settings tab has these pages: **General** (with its own tabs: Reminders, Gil, ENM messages, Effects Reminders, Window & checks, Share Locations & Highwind, Mouse & quick logout, Window layers and Outpost warps), Items window panel, Bags, Clock, TrueFont, TrueFPS, Arrange tabs, Show / Hide bar and Credits.
+The Settings tab has these pages: **General** (with its own tabs: Reminders, Gil, ENM messages, Effects Reminders, Window & checks, Share Locations & Highwind, Mouse & quick logout, Window layers and Outpost warps, plus Aggro warning), Items window panel, Bags, Clock, TrueFont, TrueFPS, Arrange tabs, Show / Hide bar and Credits.
+
+**Aggro warning** (Settings > General > Aggro warning): the tint on / off, **Off while on a chocobo** (back on with 1 minute left) and **Ignore monsters this many yalms above / below** (0 = every height). The Aggro checkbox above the tabs still turns the tint on or off.
 
 **Gil** (Settings > General > Gil): the gil session options, plus two alerts: **Tell me when my gil goes above an amount** and **Tell me when my gil falls below an amount**. Each has its own amount, chat line (`{gil}`, and `{amount}` for the low one) and flash / sound, and tells you once each time you cross it.
 

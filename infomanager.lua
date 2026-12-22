@@ -5554,9 +5554,9 @@ local function Draw()
     local jump = info.selectSettings
     info.selectSettings = nil
     -- Pages shown as tabs inside General (in this order); every other page has its own tab.
-    local GENERAL = { 'Reminders', 'Gil', 'ENM messages', 'Effects Reminders', 'Window & checks',
+    local GENERAL = { 'Reminders', 'Gil', 'ENM messages', 'Effects Reminders', 'Aggro warning', 'Window & checks',
         'Share Locations & Highwind', 'Mouse & quick logout', 'Window layers', 'Outpost warps' }
-    local pages, inGeneral = { ['Window & checks'] = DrawGeneral }, {}
+    local pages, inGeneral = { ['Window & checks'] = DrawGeneral, ['Aggro warning'] = function() info.aggro.DrawSettings() end }, {}
     for _, n in ipairs(GENERAL) do inGeneral[n] = true end
     for _, m in ipairs(info.mods) do
         for _, pg in ipairs(m.settings or {}) do pages[pg.name] = pg.draw end
@@ -5947,9 +5947,18 @@ local function DrawOption()
     if (imgui.IsItemHovered()) then
         imgui.SetTooltip('Light blue tint: within 13 yalms of an aggressive monster that aggros you by sound.\nLight red tint: within 20 yalms of an aggressive one that aggros you by sight.\nUses the HorizonXI wiki bestiary. Ignores facing and walls.')
     end
-    imgui.SameLine()
-    if (imgui.SmallButton('...##aggroopts')) then imgui.OpenPopup('aggroopts') end
-    if (imgui.BeginPopup('aggroopts')) then
+    -- Its options are on Settings > General > Aggro warning (DrawAggroSettings).
+end
+local function DrawAggroSettings()
+    local v = { Enabled() }
+    if (imgui.Checkbox('Aggro warning tint##aggroset', v)) then
+        info.windowSettings = info.windowSettings or {}
+        info.windowSettings.aggroTint = v[1] or nil
+        info.SaveWindowSettings()
+    end
+    imgui.TextDisabled('Light blue tint: within 13 yalms of an aggressive monster that aggros you by sound.')
+    imgui.TextDisabled('Light red tint: within 20 yalms of one that aggros you by sight. Sleeping monsters don\'t count.')
+    do
         local ws = info.windowSettings or {}
         local ch = { ws.aggroChoco ~= false }
         if (imgui.Checkbox('Off while on a chocobo (back on with 1 minute left)##aggroch', ch)) then
@@ -5961,8 +5970,17 @@ local function DrawOption()
             info.windowSettings = ws; ws.aggroHeight = hz[1]; info.SaveWindowSettings()
         end
         imgui.TextDisabled('A monster on a floor above or below you doesn\'t count. 0 = count every height.')
-        imgui.EndPopup()
     end
+    if (info.C ~= nil and info.C.ResetButton ~= nil) then
+        info.C.ResetButton('aggro', function()
+            local ws = info.windowSettings or {}
+            ws.aggroChoco, ws.aggroHeight = nil, nil
+            info.windowSettings = ws
+            info.SaveWindowSettings()
+        end, 'the aggro warning options')
+    end
+end
+local function DrawOnTopOption()
     -- Always on top, right under it so every tab can toggle it (same setting as on the Settings tab).
     local top = { info.windowSettings ~= nil and info.windowSettings.onTop == true }
     if (imgui.Checkbox('Always on top##aggroontop', top)) then
@@ -6017,7 +6035,7 @@ local function Diag()
     if (shown == 0) then say('  No monsters within 25 yalms.') end
 end
 
-return { Present = Present, DrawOption = DrawOption, Diag = Diag }
+return { Present = Present, DrawOption = function() DrawOption(); DrawOnTopOption() end, DrawSettings = DrawAggroSettings, Diag = Diag }
 end)()
 -- ===== end Aggro warning tint =====
 
