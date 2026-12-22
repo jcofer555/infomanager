@@ -6185,6 +6185,8 @@ end)()
 -- because the main chunk is close to Lua's 200 local limit.
 info.windowFile = infoDir .. '\\window_settings.lua'
 function info.SaveWindowSettings()
+    -- Never write before the saved settings were read (that would replace them, tab order and all).
+    if (not info.windowLoaded) then return end
     ashita.fs.create_dir(infoDir)
     local f = io.open(info.windowFile, 'w')
     if (not f) then return end
@@ -6193,7 +6195,12 @@ function info.SaveWindowSettings()
 end
 function info.LoadWindowSettings()
     local saved = ReadInfo(info.windowFile)
+    if (saved == false) then return end -- the file is there but unreadable: keep it, don't save over it
+    -- Anything set before the file was read (defaults) is kept unless the file has its own value.
+    local early = info.windowSettings or {}
     info.windowSettings = (type(saved) == 'table') and saved or {}
+    for k, v in pairs(early) do if (info.windowSettings[k] == nil) then info.windowSettings[k] = v end end
+    info.windowLoaded = true
     local ws = info.windowSettings
     if (info.skills) then pcall(info.skills.StartSaved) end
     if (tonumber(ws.showX) and tonumber(ws.showY)) then
@@ -8035,6 +8042,12 @@ ashita.events.register('key', 'infomanager_mods_key_cb', function(e) info.ModEac
 -- ===== addon events =====
 ashita.events.register('load', 'infomanager_load_cb', function()
     pcall(info.LoadWindowSettings)
+    -- Write the full tab order on every load, so every tab (new ones too) has its saved place.
+    pcall(function()
+        if (not info.windowLoaded) then return end
+        info.windowSettings.tabOrder = info.settings.Order()
+        info.SaveWindowSettings()
+    end)
     LoadInfo()
     LoadBar()
     LoadConquest()
