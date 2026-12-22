@@ -79,7 +79,9 @@ These are two small windows drawn behind other windows: the **Gil window** (Gil,
 - Silent Oil and Prism Powder (green above 7, orange from 3 to 7, red at 2 or fewer)
 - Shihei and Shinobi-Tabi (green above 20, orange from 6 to 20, red at 5 or fewer)
 - Instant Warp and Instant Reraise
-- Chariot Band (3 charges), Emperor Band (5 charges) and Empress Band (10 charges). A ring only shows if you own it, and each one has its own recast countdown.
+- Chariot Band (3 charges), Emperor Band (5 charges) and Empress Band (10 charges). A ring only shows if you own it.
+
+**Cooldowns window:** the recast countdowns of your Chariot / Emperor / Empress Band, Warp Cudgel and Reraise Earring / Hairpin have their own small window (a row only while it counts down). Show or hide it with the **Cooldowns** button on the Show / Hide bar, a Bindings shortcut, or `/info cooldowns`; Shift + drag to move it (saved per character).
 - Warp Cudgel, Reraise Earring and Reraise Hairpin uses (added up across every copy you own)
 - Food rows for your current main job, always at the bottom:
   - **BST:** Tuna Sushi, with the Silent Oil colors.

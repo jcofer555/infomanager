@@ -7326,11 +7326,13 @@ local function LoadTallyPos()
     if (type(saved) == 'table') then
         -- gx / gy: the Gil window, ix / iy: the Items window, bx / by: the Show / Hide bar.
         -- Older saves had one panel at x / y (and a collapsed Gil spot at cx / cy).
-        for _, k in ipairs({ 'gx', 'gy', 'gb', 'ix', 'iy', 'ib', 'bx', 'by' }) do
+        -- kx / ky / kb: the Cooldowns window.
+        for _, k in ipairs({ 'gx', 'gy', 'gb', 'ix', 'iy', 'ib', 'bx', 'by', 'kx', 'ky', 'kb' }) do
             if (tonumber(saved[k])) then tallyPos[k] = saved[k] end
         end
         tallyPos.gilHidden = (saved.gilHidden == true)
         tallyPos.itemsHidden = (saved.itemsHidden == true)
+        tallyPos.coolHidden = (saved.coolHidden == true)
         if (tallyPos.gx == nil and tonumber(saved.cx) and tonumber(saved.cy)) then tallyPos.gx, tallyPos.gy = saved.cx, saved.cy end
     end
     if (tallyPos.gx == nil) then tallyPos.gx, tallyPos.gy = tallyPos.x, tallyPos.y end
@@ -7351,7 +7353,7 @@ end
 
 local function DrawTallyWindow()
     if (not tallyVisible[1] or not IsLoggedIn()) then return end
-    if (tallyPos.gilHidden and tallyPos.itemsHidden) then info.tallyClickRects = {}; return end
+    if (tallyPos.gilHidden and tallyPos.itemsHidden and tallyPos.coolHidden) then info.tallyClickRects = {}; return end
     if (tallyPos.gx == nil) then tallyPos.gx, tallyPos.gy = tallyPos.x, tallyPos.y end
     if (tallyPos.ix == nil) then tallyPos.ix, tallyPos.iy = tallyPos.x, tallyPos.y + 52 end
     RefreshTally()
@@ -7377,8 +7379,9 @@ local function DrawTallyWindow()
         { 'Total gil: ' .. FormatNumber(totalGil), GilColor(totalGil), nil, 0, nil, panelScale },
     }
 
-    -- Recast countdowns: a row under the item, only while it is still counting down. With several
-    -- copies the row shows the one that comes back first, and disappears once any copy is usable.
+    -- Recast countdowns go in their own Cooldowns window (user's ask), only while counting down,
+    -- whether or not the item has a row in the Items window. With several copies the row shows the
+    -- one that comes back first, and disappears once any copy is usable.
     local function FormatWait(sec)
         return string.format('%d:%02d:%02d', math.floor(sec / 3600), math.floor(sec / 60) % 60, sec % 60)
     end
@@ -7387,7 +7390,7 @@ local function DrawTallyWindow()
         local left = coolAt - os.time()
         if (left > 0) then
             local extra = ((readyCount or 0) > 0) and ('  (' .. readyCount .. ' ready)') or ''
-            lines[#lines + 1] = { label .. ' recast: ' .. FormatWait(left) .. extra, ORANGE, label, 1, nil, scale }
+            lines[#lines + 1] = { label .. ': ' .. FormatWait(left) .. extra, ORANGE, label, 1, nil, scale, nil, true }
         end
     end
 
@@ -7438,15 +7441,16 @@ local function DrawTallyWindow()
             end
             if (not (c.hideNone and not have)) then
                 lines[#lines + 1] = { text, col or cfg.Color(c, n), nil, 0, def.food and 4 or nil, scale, def.key }
-                if (def.kind == 'ring') then
-                    local rr = (tally.rings or {})[def.key]
-                    if (rr ~= nil) then AddRecast(def.label, rr.coolAt, rr.readyCount, scale) end
-                elseif (def.kind == 'charged') then
-                    local ch = tally.charged[def.key]
-                    if (ch ~= nil) then AddRecast(def.label, ch.coolAt, ch.readyCount, scale) end
-                end
             end
         end
+    end
+    for _, r in ipairs(RINGS) do
+        local rr = (tally.rings or {})[r.key]
+        if (rr ~= nil) then AddRecast(r.label, rr.coolAt, rr.readyCount, panelScale) end
+    end
+    for key, ci in pairs(CHARGE_ITEMS) do
+        local ch = tally.charged[key]
+        if (ch ~= nil) then AddRecast(ci.label, ch.coolAt, ch.readyCount, panelScale) end
     end
 
     -- Extra rows from modules (gil session tracking); they set their own rank in [5].
@@ -7472,9 +7476,11 @@ local function DrawTallyWindow()
     end)
 
     -- Gil rows (Gil, Total gil, gil session) go in the Gil window, the rest in the Items window.
-    local gilLines, itemLines = {}, {}
+    -- Recast rows (l[8]) go in the Cooldowns window.
+    local gilLines, itemLines, coolLines = {}, {}, {}
     for _, l in ipairs(lines) do
-        if (Rank(l) < 3) then gilLines[#gilLines + 1] = l else itemLines[#itemLines + 1] = l end
+        if (l[8]) then coolLines[#coolLines + 1] = l
+        elseif (Rank(l) < 3) then gilLines[#gilLines + 1] = l else itemLines[#itemLines + 1] = l end
     end
 
     -- Each row can have its own text size (l[6], 1 = normal), set in Item options.
@@ -7503,7 +7509,7 @@ local function DrawTallyWindow()
         for _, l in ipairs(rows) do w = math.max(w, LW(l)); h = h + LH(l) end
         w = w + (extraW or 0)
         -- The bottom edge stays put (gb / ib): rows coming and going grow or shrink it upward.
-        local posB = (which == 'gil') and 'gb' or 'ib'
+        local posB = (which == 'gil') and 'gb' or ((which == 'cool') and 'kb' or 'ib')
         if (tallyPos[posB] == nil) then tallyPos[posB] = tallyPos[posY] + h; SaveTallyPos() end
         local x, y = tallyPos[posX], tallyPos[posB] - h
         tallyPos[posY] = y
@@ -7545,6 +7551,11 @@ local function DrawTallyWindow()
     end
 
     if (not tallyPos.gilHidden) then Panel('gil', gilLines, 'gx', 'gy') end
+    if (not tallyPos.coolHidden) then
+        -- First time: just right of the Items window.
+        if (tallyPos.kx == nil) then tallyPos.kx, tallyPos.ky = (tallyPos.ix or 20) + 200, tallyPos.iy or 252 end
+        Panel('cool', coolLines, 'kx', 'ky')
+    end
     info.tallyClickRects = {}
     if (not tallyPos.itemsHidden) then
         -- Room on the right for the reminder toggles (im_items.lua).
@@ -7577,6 +7588,7 @@ function info.WindowBarStates()
         { key = 'gil', label = 'Gil', shown = info.settings.On('tally') and not tallyPos.gilHidden },
         { key = 'bags', label = 'Bags', shown = bags ~= nil and bags.IsShown() or false, missing = bags == nil },
         { key = 'items', label = 'Items', shown = info.settings.On('tally') and not tallyPos.itemsHidden },
+        { key = 'cooldowns', label = 'Cooldowns', shown = info.settings.On('tally') and not tallyPos.coolHidden },
         { key = 'timers', label = 'Timers', shown = info.timersWin ~= nil and info.timersWin.IsShown() or false, missing = info.timersWin == nil },
         { key = 'clock', label = 'Clock', shown = info.clockWin ~= nil and info.clockWin.IsShown() or false, missing = info.clockWin == nil, extra = true },
     }
@@ -7634,11 +7646,11 @@ function info.ToggleWindow(key)
         if (info.timersWin ~= nil) then info.timersWin.Toggle() end
         return
     end
-    local f = (key == 'gil') and 'gilHidden' or 'itemsHidden'
+    local f = (key == 'gil') and 'gilHidden' or ((key == 'cooldowns') and 'coolHidden' or 'itemsHidden')
     if (not info.settings.On('tally')) then
         -- Panels were turned off in Settings: turn them on with only this one showing.
         info.settings.Set('off', 'tally', true)
-        tallyPos.gilHidden, tallyPos.itemsHidden = true, true
+        tallyPos.gilHidden, tallyPos.itemsHidden, tallyPos.coolHidden = true, true, true
         tallyPos[f] = false
     else
         tallyPos[f] = not tallyPos[f]
@@ -7663,7 +7675,7 @@ info.RegisterPos('bottombar', function() return { bar.x, bar.y } end, function(t
     barApply = true
     SaveBar()
 end)
-info.TALLY_KEYS = { 'gx', 'gy', 'gb', 'ix', 'iy', 'ib', 'bx', 'by' }
+info.TALLY_KEYS = { 'gx', 'gy', 'gb', 'ix', 'iy', 'ib', 'bx', 'by', 'kx', 'ky', 'kb' }
 info.RegisterPos('gilitems', function()
     local t = {}
     for i, k in ipairs(info.TALLY_KEYS) do t[i] = tallyPos[k] or false end
@@ -8352,6 +8364,8 @@ ashita.events.register('command', 'infomanager_command_cb', function(e)
         else
             info.ToggleWindow('gil')
         end
+    elseif (arg == 'cooldowns' or arg == 'cooldown' or arg == 'cd') then
+        info.ToggleWindow('cooldowns') -- /info cooldowns: the Cooldowns window
     elseif (arg == 'ki') then
         if (args[3] and args[3]:lower() == 'dump') then
             info.KeyItemDump()

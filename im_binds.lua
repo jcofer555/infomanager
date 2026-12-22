@@ -33,7 +33,7 @@ local function KeyName(vk) return KEYS[vk] or string.format('Key 0x%02X', vk) en
 local function BtnName(dev, b) return (dev == 'pad') and (PAD[b] or ('Button ' .. b)) or KeyName(b) end
 
 local WINDOWS = { { 'main', 'Character Info window (/info)' }, { 'metrics', 'Metrics window' }, { 'gil', 'Gil window' },
-    { 'bags', 'Bags window' }, { 'items', 'Items window' }, { 'timers', 'Timers window' }, { 'clock', 'Clock' },
+    { 'bags', 'Bags window' }, { 'items', 'Items window' }, { 'cooldowns', 'Cooldowns window' }, { 'timers', 'Timers window' }, { 'clock', 'Clock' },
     { 'efparty', 'Send the wore-off party message (Effects Reminders)' } }
 local function WinName(k) for _, w in ipairs(WINDOWS) do if (w[1] == k) then return w[2] end end return k end
 
