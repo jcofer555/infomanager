@@ -71,7 +71,7 @@ local function DrawQuit()
     if (not open[1]) then quit.ask = nil end
 end
 -- Outpost menu cursor from the keyboard (key down and held-key repeats, like the menu itself).
-local OP_KEYS = { [0x26] = 'up', [0x68] = 'up', [0x28] = 'down', [0x62] = 'down', [0x0D] = 'ok' }
+local OP_KEYS = { [0x26] = 'up', [0x68] = 'up', [0x28] = 'down', [0x62] = 'down', [0x0D] = 'ok', [0x1B] = 'cancel' }
 local function OutpostKey(e)
     if (info.OutpostMenuMove == nil) then return end
     local what = OP_KEYS[e.wparam]
@@ -79,7 +79,7 @@ local function OutpostKey(e)
     local lp = tonumber(e.lparam) or 0
     if (lp < 0) then lp = lp + 4294967296 end
     if (lp >= 2147483648) then return end -- key up
-    if (what == 'ok' and (lp % 2147483648) >= 1073741824) then return end -- held Enter doesn't repeat a pick
+    if ((what == 'ok' or what == 'cancel') and (lp % 2147483648) >= 1073741824) then return end -- held Enter / Esc doesn't repeat
     info.OutpostMenuMove(what)
 end
 function M.key(e)
@@ -177,7 +177,7 @@ end
 function M.xinput_button(e)
     local b, down = e.button, (e.state == 1)
     if (down and info.OutpostMenuMove ~= nil) then
-        if (b == 0) then info.OutpostMenuMove('up') elseif (b == 1) then info.OutpostMenuMove('down') elseif (b == 12) then info.OutpostMenuMove('ok') end
+        if (b == 0) then info.OutpostMenuMove('up') elseif (b == 1) then info.OutpostMenuMove('down') elseif (b == 12) then info.OutpostMenuMove('ok') elseif (b == 13) then info.OutpostMenuMove('cancel') end
     end
     if (PadTabButton(b, down)) then e.blocked = true; return end
     if (QuitButton(b, down)) then e.blocked = true end
@@ -341,18 +341,27 @@ end
 -- it is counted from your presses: Up / Down (arrow keys, numpad 8 / 2, D-pad) move it, Enter /
 -- numpad Enter / A picks the line. The menu (as the user read it off Conrad): 3 regions a page, then
 -- "Next Page", in this order; the last page ends with "Go Back" (back to page 1). Regions you don't
--- have the warp for are left out and the rest move up. Down on the last line wraps to the top.
+-- have the warp for, or are too high level for, are left out and the rest move up. Vollbow is last
+-- (user confirmed). Down on the last line wraps to the top. B / Esc closes; after a region is picked
+-- the Yes / No question's A / Enter (either answer) or B / Esc closes this window too.
 -- Mouse clicks can't be followed: click a row in this window to put the highlight back in step.
 local MENU_ORDER = { 'ronfaure', 'norvallen', 'kuzotz', 'litelor', 'qufim', 'valdeaunia', 'fauregandi', 'aragoneu',
     'zulkheim', 'kolshushu', 'sarutabaruta', 'derfland', 'gustaberg', 'tavnazian', 'elshimolow', 'elshimoup',
-    'vollbow' } -- Vollbow's place is a guess (not in the user's menu yet)
+    'vollbow' }
 local MENU_POS = {}
 for i, k in ipairs(MENU_ORDER) do MENU_POS[k] = i end
 -- Region keys by display name (rows carry names; OutpostRows sorts by name).
+-- The menu leaves out regions you don't have the warp for and ones your level is too low for.
+local function MyLevel()
+    local ok, lv = pcall(function() return C.Mem():GetPlayer():GetMainJobLevel() end)
+    return (ok and tonumber(lv)) or nil
+end
 local function MenuPages(rows)
     local have = {}
-    for _, r in ipairs(rows) do if (r.have) then have[r.key] = true end end
-    if (next(have) == nil) then for _, r in ipairs(rows) do have[r.key] = true end end -- nothing marked: assume all
+    local lv = MyLevel()
+    local function LevelOk(r) return lv == nil or (tonumber(r.level) or 0) <= lv end
+    for _, r in ipairs(rows) do if (r.have and LevelOk(r)) then have[r.key] = true end end
+    if (next(have) == nil) then for _, r in ipairs(rows) do if (LevelOk(r)) then have[r.key] = true end end end -- nothing marked: assume all
     local list = {}
     for _, k in ipairs(MENU_ORDER) do if (have[k]) then list[#list + 1] = k end end
     local pages = {}
@@ -373,8 +382,15 @@ local function MenuCur()
     return pg and pg[op.line] or nil
 end
 local function MenuMove(what)
-    if (not op.open or op.manual or op.chosen or op.pages == nil) then return end
-    if (S.outpostFollow == false) then return end
+    if (not op.open or op.manual) then return end
+    -- B / Esc closes the teleporter menu (or its Yes / No question). After a region is picked, the
+    -- Yes / No question comes up: A / Enter on either answer (or B / Esc) ends it, so close then.
+    if (what == 'cancel') then op.open = false; return end
+    if (op.chosen) then
+        if (what == 'ok') then op.open = false end
+        return
+    end
+    if (op.pages == nil or S.outpostFollow == false) then return end
     local pg = op.pages[op.page] or op.pages[1]
     if (what == 'up') then op.line = op.line - 1; if (op.line < 1) then op.line = #pg end
     elseif (what == 'down') then op.line = op.line + 1; if (op.line > #pg) then op.line = 1 end
