@@ -63,11 +63,11 @@ do
     if (plainLeft) then pcall(Save) end -- encrypt keys saved by older versions
 end
 local lastLogged = { from = nil, msg = nil, at = -10 }
-local function LogBlocked(from, msg)
+local function LogBlocked(from, msg, kind)
     -- The same tell can be seen twice (as a packet and as a chat line): log it once.
     if (lastLogged.from == from and lastLogged.msg == msg and os.clock() - lastLogged.at < 3) then return end
     lastLogged.from, lastLogged.msg, lastLogged.at = from, msg, os.clock()
-    table.insert(S.blockLog, 1, { t = os.time(), from = from, msg = msg })
+    table.insert(S.blockLog, 1, { t = os.time(), from = from, msg = msg, kind = kind })
     while (#S.blockLog > 200) do table.remove(S.blockLog) end
     Save()
 end
@@ -143,9 +143,10 @@ M.packet_in = function(e)
         -- Party / alliance invite.
         local from = PacketName(data, 0x0C, 16)
         if (Blocked(from)) then
+            local what = 'party invite'
             C.Queue('/decline')
-            ctx.say('Declined a party invite from ' .. from .. ' (blacklisted).')
-            pcall(LogBlocked, from, '(party invite, declined)')
+            ctx.say('Declined a ' .. what .. ' from ' .. from .. ' (blacklisted).')
+            pcall(LogBlocked, from, 'Declined ' .. what, 'invite')
         end
     end
 end
@@ -484,18 +485,20 @@ local function DrawFriends()
         if (imgui.InputText('##frblreptxt', bt, 120)) then S.blackReplyText = bt[1]; Save() end
     end
     -- What the blacklist stopped, newest first (kept up to 200).
-    if (imgui.CollapsingHeader('Blocked tells (' .. #S.blockLog .. ')##frblog')) then
+    if (imgui.CollapsingHeader('Blocked tells and declined invites (' .. #S.blockLog .. ')##frblog')) then
         if (#S.blockLog == 0) then imgui.TextDisabled('Nothing blocked yet.')
         else
             if (imgui.SmallButton('Clear##frblclear')) then S.blockLog = {}; Save() end
-            if (imgui.BeginTable('##frbltbl', 3, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders))) then
-                imgui.TableSetupColumn('When'); imgui.TableSetupColumn('From'); imgui.TableSetupColumn('Message')
+            if (imgui.BeginTable('##frbltbl', 4, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders))) then
+                imgui.TableSetupColumn('When'); imgui.TableSetupColumn('From'); imgui.TableSetupColumn('What'); imgui.TableSetupColumn('Message')
                 imgui.TableHeadersRow()
                 for _, b in ipairs(S.blockLog) do
                     imgui.TableNextRow()
                     imgui.TableNextColumn(); imgui.Text(os.date('%m/%d %H:%M', b.t or 0))
                     imgui.TableNextColumn(); imgui.Text(b.from or '?')
-                    imgui.TableNextColumn(); imgui.TextWrapped(b.msg or '')
+                    local inv = (b.kind == 'invite') or (b.msg or ''):find('invite', 1, true) ~= nil and (b.msg or ''):sub(1, 1) == '('
+                    imgui.TableNextColumn(); imgui.Text(inv and 'Invite' or 'Tell')
+                    imgui.TableNextColumn(); imgui.TextWrapped(inv and (b.kind == 'invite' and b.msg or 'Declined party invite') or (b.msg or ''))
                 end
                 imgui.EndTable()
             end
