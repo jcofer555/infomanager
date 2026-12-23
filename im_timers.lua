@@ -128,7 +128,7 @@ function M.DrawOverlay()
             rows[#rows + 1] = { t = t, st = st, left = Left(t, now) }
         end
     end
-    if (#rows == 0) then return end
+    -- With nothing running the window still shows (you turned it on), with one line saying so.
     table.sort(rows, function(a, b) return a.left < b.left end)
     -- Shift + drag to move it; a drag started with Shift keeps going. Without Shift it is pinned
     -- to its spot every frame, so a plain drag can't move it.
@@ -145,6 +145,7 @@ function M.DrawOverlay()
     if (imgui.Begin('Timers##imtimersov', { true }, flags)) then
         pcall(info.snap.After, 'infomanager:timers')
         -- Each row's text first, so the Share buttons can line up in one column on the right.
+        if (#rows == 0) then imgui.TextDisabled('No timers running.') end
         local texts = {}
         for i, r in ipairs(rows) do
             local txt = string.format('%s  %s', Fmt(math.max(0, r.left)), r.t.name)
