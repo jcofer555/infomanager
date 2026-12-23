@@ -713,34 +713,31 @@ function M.ShareHighwind(a, ch, toName)
     local pre, err = HwPrefix(ch, toName)
     if (pre == nil) then return false, err end
     -- "HW {Bastok} available in 1h 20m" / "in 34m" (the user's wording; the airship as auto-translate),
-    -- or "available now" when under a minute is left.
+    -- or "timer unknown" when no kill is recorded or 4 hours have passed with no newer kill reported
+    -- (the same cases the Resets tab shows as unknown).
     local function When(n)
         local k = S.highwind[n]
-        if (k == nil) then return nil end
-        local left = k + 4 * 3600 - os.time()
-        if (left < 60) then return 'available now' end
+        local left = (k ~= nil) and (k + 4 * 3600 - os.time()) or 0
+        if (left <= 0) then return 'timer unknown' end
+        left = math.max(left, 60) -- the last minute says "in 1m"
         local h, m = math.floor(left / 3600), math.floor((left % 3600) / 60)
         if (h > 0) then return string.format('available in %dh %02dm', h, m) end
         return string.format('available in %dm', m)
     end
     local msg
     if (a ~= nil) then
-        local w = When(a)
-        if (w == nil) then return false, 'No kill time for ' .. a .. ' yet.' end
-        msg = 'HW {' .. a .. '} ' .. w
+        msg = 'HW {' .. a .. '} ' .. When(a)
     else
-        -- Soonest first (the one that can spawn next leads the line).
-        local order = {}
+        -- Running timers first, soonest leading the line, then the unknown ones.
+        local order, unknown, now = {}, {}, os.time()
         for _, n in ipairs(AIRSHIPS) do
-            if (S.highwind[n] ~= nil) then order[#order + 1] = n end
+            local k = S.highwind[n]
+            if (k ~= nil and k + 4 * 3600 > now) then order[#order + 1] = n else unknown[#unknown + 1] = n end
         end
         table.sort(order, function(x, y) return S.highwind[x] < S.highwind[y] end)
+        for _, n in ipairs(unknown) do order[#order + 1] = n end
         local parts = {}
-        for _, n in ipairs(order) do
-            local w = When(n)
-            if (w ~= nil) then parts[#parts + 1] = '{' .. n .. '} ' .. w end
-        end
-        if (#parts == 0) then return false, 'No Highwind kill times yet.' end
+        for _, n in ipairs(order) do parts[#parts + 1] = '{' .. n .. '} ' .. When(n) end
         msg = 'HW ' .. table.concat(parts, ', ')
     end
     if (info.autotrans ~= nil) then
@@ -828,7 +825,7 @@ function info.DrawResetsExtra(d)
     if (imgui.Button('Share all in chat##hwshall')) then
         local ok, err = M.ShareHighwind(nil); if (not ok) then HW.msg = err end
     end
-    C.Tip('Sends one line with every airship that has a time, like\n"HW {Bastok} available in 1h 20m, {Kazham} available now". Also: /hwshare [p|l|l2|s|sh|yell|t name]')
+    C.Tip('Sends one line with every airship, like\n"HW {Bastok} available in 1h 20m, {Kazham} timer unknown". Also: /hwshare [p|l|l2|s|sh|yell|t name]')
     imgui.SameLine()
     imgui.SetNextItemWidth(110)
     local cur = HW_CHANNELS[S.hwShare.ch] or HW_CHANNELS[1]

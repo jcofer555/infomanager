@@ -132,7 +132,7 @@ The bottom bar shows your job, EXP, EXP/hr and TNL. While an EXP boost buff is o
 | `/imgil reset` | Starts a new gil session on the panel |
 | `/clock` | Shows or hides the Vana'diel clock |
 | `/hwwatch` | Starts or stops the hidden Highwind clipboard helper (imports a copied Highwind TOD Bot reply) |
-| `/hwshare [p\|l\|l2\|s\|sh\|yell\|t name]` | Says each airship's Highwind time in chat (`HW {Bastok} available in 1h 20m`) (in the channel picked on the Resets tab, or the one you type) |
+| `/hwshare [p\|l\|l2\|s\|sh\|yell\|t name]` | Says each airship's Highwind time in chat (`HW {Bastok} available in 1h 20m`, or `timer unknown` when there is no current kill time) (in the channel picked on the Resets tab, or the one you type) |
 | `/friendshare` | Starts or stops the hidden friend location helper (see Sharing locations with friends) |
 | `/lookup <name>` | Opens the Lookup tab and searches items for the name |
 | `/info aggro` | Lists monsters within 25 yalms and why each one does or doesn't trigger the aggro tint |
