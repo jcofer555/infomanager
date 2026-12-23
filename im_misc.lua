@@ -271,7 +271,11 @@ local function DrawDing()
         if (imgui.Button(ding.text .. '##dingbtn')) then
             local msg = ding.send or ding.text
             if (ding.test) then ctx.say('(Preview: this would say "' .. msg .. '" in linkshell and linkshell 2.)')
-            else C.Queue('/l ' .. msg); C.Queue('/l2 ' .. msg) end
+            else
+                C.Queue('/l ' .. msg)
+                -- 2 seconds apart, like the other multi-line sends, so the game doesn't drop the second one.
+                ;(function() C.Queue('/l2 ' .. msg) end):once(2)
+            end
             ding = nil
         elseif (imgui.IsItemHovered()) then
             imgui.SetTooltip('Says "' .. (ding.send or ding.text) .. '" in linkshell and linkshell 2 (the game turns <job> into your job and level).')
