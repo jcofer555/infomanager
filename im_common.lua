@@ -44,6 +44,13 @@ function C.MyServerId()
     local ok, v = pcall(function() return C.Mem():GetParty():GetMemberServerId(0) end)
     return ok and v or 0
 end
+-- Server id of the character in a zone-in packet (0x00A). It arrives before that character's key item
+-- lists (0x055), so modules use it to forget the last character's when another one logs in.
+function C.ZoneInId(data)
+    local a, b, c, d = data:byte(0x04 + 1, 0x04 + 4)
+    if (d == nil) then return 0 end
+    return a + b * 256 + c * 65536 + d * 16777216
+end
 function C.HasSpell(id)
     local ok, v = pcall(function() return C.Mem():GetPlayer():HasSpell(id) end)
     return ok and v or false

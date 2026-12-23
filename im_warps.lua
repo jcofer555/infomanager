@@ -71,6 +71,7 @@ local function Say(note) if (note ~= nil and note ~= '') then ctx.say(note) end 
 
 -- Key items held, from 0x055 (table number at 0x84, owned bits from 0x04; 512 ids per table).
 local held, tables = {}, {}
+local owner = C.MyServerId() -- whose they are
 local function Holds(id)
     local t = math.floor(id / 512)
     if (tables[t] == nil) then return nil end
@@ -177,9 +178,13 @@ local function OnEvent(data)
 end
 
 function M.packet_in(e)
-    if (not On()) then return end
     local data = e.data_modified or e.data
     if (type(data) ~= 'string') then return end
+    if (e.id == 0x00A) then -- another character logged in: forget the last one's key items
+        local id = C.ZoneInId(data)
+        if (id ~= owner) then held, tables, owner = {}, {}, id end
+    end
+    if (not On()) then return end
     if (e.id == 0x055) then pcall(OnKeyItems, data)
     elseif (e.id == 0x034) then pcall(OnEvent, data) end
 end

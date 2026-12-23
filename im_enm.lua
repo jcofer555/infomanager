@@ -47,6 +47,7 @@ end
 
 -- Held key items, from 0x055 (each packet covers 512 ids: type * 512 + bit).
 local held, known = {}, {}
+local owner = C.MyServerId() -- whose they are
 local function Has(e)
     local id = KiIds()[e.key]
     if (id == nil) then return nil end
@@ -62,6 +63,7 @@ local function Record(e, why)
 end
 
 local floridTold = false
+local lastBoss = {}
 local function FloridReminder()
     local tym = ENMS[1]
     if (Has(tym) ~= false) then return false end -- have it already (or not known yet)
@@ -72,6 +74,12 @@ local function FloridReminder()
 end
 
 M.packet_in = function(e)
+    -- Another character logged in: forget the last one's key items, or the ones this character doesn't
+    -- have would look used up and record the ENM as done. (Before the tab check: always kept right.)
+    if (e.id == 0x00A) then
+        local id = C.ZoneInId(e.data_modified or e.data)
+        if (id ~= owner) then held, known, lastBoss, owner = {}, {}, {}, id end
+    end
     if (not info.settings.Tab('Resets')) then return end
     if (e.id == 0x055) then
         local data = e.data_modified or e.data
@@ -95,7 +103,6 @@ M.packet_in = function(e)
     end
 end
 
-local lastBoss = {}
 M.text_in = function(e)
     if (not info.settings.Tab('Resets')) then return end
     local msg = e.message_modified or e.message
