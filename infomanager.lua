@@ -2048,11 +2048,28 @@ local function DrawRank(d)
     local r = d.rank
     if (r == nil or (r.rank or 0) == 0) then
         imgui.TextDisabled('No rank data yet. Run /info on this character.')
-    elseif (imgui.BeginTable('rank', 2, ImGuiTableFlags_RowBg)) then
-        StatRow('Nation', NationNames[r.nation] or ('Unknown (' .. tostring(r.nation) .. ')'))
-        StatRow('Rank', tostring(r.rank))
-        StatRow('Rank points', tostring(r.points or 0))
-        imgui.EndTable()
+    else
+        -- Each nation in its own color, the rank as a 1-10 bar (user's ask: pretty up the Rank tab).
+        local NATION_COLOR = { [0] = { 1.0, 0.45, 0.45, 1 }, [1] = { 0.5, 0.7, 1.0, 1 }, [2] = { 0.5, 0.95, 0.5, 1 } }
+        imgui.Text('Nation and rank')
+        imgui.Separator()
+        local flags = bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_BordersInnerH or 0, ImGuiTableFlags_SizingFixedFit or 0x2000)
+        if (imgui.BeginTable('rankp', 2, flags)) then
+            imgui.TableNextRow()
+            imgui.TableSetColumnIndex(0); imgui.TextDisabled('Nation')
+            imgui.TableSetColumnIndex(1)
+            imgui.TextColored(NATION_COLOR[r.nation] or { 1, 1, 1, 1 }, NationNames[r.nation] or ('Unknown (' .. tostring(r.nation) .. ')'))
+            imgui.TableNextRow()
+            imgui.TableSetColumnIndex(0); imgui.TextDisabled('Rank')
+            imgui.TableSetColumnIndex(1)
+            imgui.TextColored({ 1.0, 0.85, 0.4, 1 }, tostring(r.rank))
+            imgui.SameLine()
+            imgui.ProgressBar(math.min((tonumber(r.rank) or 0) / 10, 1), { 160, 0 }, tostring(r.rank) .. ' / 10')
+            imgui.TableNextRow()
+            imgui.TableSetColumnIndex(0); imgui.TextDisabled('Rank points')
+            imgui.TableSetColumnIndex(1); imgui.Text(FormatNumber(tonumber(r.points) or 0))
+            imgui.EndTable()
+        end
     end
     end
     fns.fame = function()
@@ -2060,10 +2077,12 @@ local function DrawRank(d)
     imgui.Separator()
     local fame = d.fame or {}
     -- Type a level you already know; talking to the fame NPC or a fame achievement line replaces it.
-    if (imgui.BeginTable('fame', 3, ImGuiTableFlags_RowBg)) then
+    if (imgui.BeginTable('famep', 4, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_BordersInnerH or 0, ImGuiTableFlags_SizingFixedFit or 0x2000))) then
         imgui.TableSetupColumn('Area')
         imgui.TableSetupColumn('Level', ImGuiTableColumnFlags_WidthFixed, 110)
+        imgui.TableSetupColumn('')
         imgui.TableSetupColumn('From')
+        imgui.TableHeadersRow()
         for _, key in ipairs(FameOrder) do
             local f = fame[key]
             imgui.TableNextRow()
@@ -2079,6 +2098,10 @@ local function DrawRank(d)
                 fameSeen[key] = nil
                 SaveInfo()
             end
+            -- A small bar for the level (fame goes up to 9).
+            imgui.TableNextColumn()
+            local lv = (f and f.level) or 0
+            if (lv > 0) then imgui.ProgressBar(lv / 9, { 110, 0 }, lv .. ' / 9') else imgui.TextDisabled('unknown') end
             imgui.TableNextColumn()
             if (f ~= nil) then
                 local from = (f.src == 'manual') and 'typed in' or ((f.src == 'achievement') and 'achievement (at least)' or 'fame NPC')
@@ -2640,7 +2663,9 @@ local function DrawKeyItems(d)
         imgui.TextDisabled('No key item data yet. Run /info on this character.')
         return
     end
-    imgui.InputText('Search', kiSearch, 64)
+    imgui.Text('Search:'); imgui.SameLine(110); imgui.SetNextItemWidth(220)
+    imgui.InputText('##kisearch', kiSearch, 64)
+    imgui.SameLine(); imgui.TextDisabled('a key item name')
     local filter = (kiSearch[1] or ''):lower()
     local show = { info.kiShowMissing == true }
     if (imgui.Checkbox('Also list key items I don\'t have (named by quests and missions)', show)) then info.kiShowMissing = show[1] end
@@ -3064,9 +3089,15 @@ local function DrawLog(d, kind, areas)
     local areaOptions = { 'All' }
     for _, a in ipairs(areas) do areaOptions[#areaOptions + 1] = a.label end
 
-    f.status = DrawFilterCombo('Status##' .. kind, StatusOptions, f.status)
-    f.area = DrawFilterCombo('Nation / Area##' .. kind, areaOptions, f.area)
-    imgui.InputText('Search##' .. kind, LogSearch[kind], 64)
+    -- Laid out like the History tab: label on the left, narrow boxes (user's ask).
+    local LX = 110
+    imgui.Text('Status:'); imgui.SameLine(LX); imgui.SetNextItemWidth(220)
+    f.status = DrawFilterCombo('##status' .. kind, StatusOptions, f.status)
+    imgui.Text('Nation / Area:'); imgui.SameLine(LX); imgui.SetNextItemWidth(220)
+    f.area = DrawFilterCombo('##area' .. kind, areaOptions, f.area)
+    imgui.Text('Search:'); imgui.SameLine(LX); imgui.SetNextItemWidth(220)
+    imgui.InputText('##search' .. kind, LogSearch[kind], 64)
+    imgui.SameLine(); imgui.TextDisabled('a name')
     local filter = (LogSearch[kind][1] or ''):lower()
     imgui.Separator()
 
@@ -3930,10 +3961,10 @@ end
 local function ItemsDrawResults()
     local showCharacter = (ItemsUI.character == ITEMS_ALL)
     local columns = showCharacter and 4 or 3
-    local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable)
+    local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable, ImGuiTableFlags_SizingFixedFit or 0x2000) -- columns fit their text, like History
 
     -- Separate ids so each layout keeps its own column widths.
-    if (imgui.BeginTable('##items_results' .. columns, columns, flags, { 0, 0 })) then
+    if (imgui.BeginTable('##items_resultsf' .. columns, columns, flags, { 0, 0 })) then
         imgui.TableSetupScrollFreeze(0, 1)
         imgui.TableSetupColumn('Item')
         if (showCharacter) then imgui.TableSetupColumn('Character') end
@@ -5953,8 +5984,8 @@ local function Draw()
     imgui.Text(string.format('%d shown', #rows))
 
     local cols = { 'Name', 'Job', 'Level', 'Type', 'Needs' }
-    local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable)
-    if (imgui.BeginTable('##abilities', #cols, flags, { 0, -190 })) then
+    local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable, ImGuiTableFlags_SizingFixedFit or 0x2000) -- columns fit their text, like History
+    if (imgui.BeginTable('##abilitiesf', #cols, flags, { 0, -190 })) then
         imgui.TableSetupScrollFreeze(0, 1)
         imgui.TableSetupColumn('Name')
         imgui.TableSetupColumn('Job', ImGuiTableColumnFlags_WidthFixed, 45)
