@@ -6540,12 +6540,15 @@ local function DrawInfoWindow()
     local themeCount = info.theme.Push()
     info.KeepOnTop()
     local mainFlags = (info.C and info.C.Layer) and info.C.Layer('main') or 0
-    if (info.MainDimFlags ~= nil) then mainFlags = info.MainDimFlags(mainFlags) end
+    if (info.MainDimFlags ~= nil) then
+        local okD, f = pcall(info.MainDimFlags, mainFlags)
+        if (okD and type(f) == 'number') then mainFlags = f end
+    end
     info.snap.Before('infomanager:main')
     if (imgui.Begin('Character Info', infoVisible, mainFlags)) then
         info.snap.After('infomanager:main')
         info.NoteFocus()
-        if (info.MainDimRect ~= nil) then info.MainDimRect() end
+        if (info.MainDimRect ~= nil) then pcall(info.MainDimRect) end
         -- Save the window's spot and size once you let go after dragging or resizing it. Only a
         -- mouse press on this window counts, so nothing else (loading, the game resizing) moves it.
         if (imgui.IsMouseDown(0) and info.HoveredHere()) then info.mainDrag = true end
@@ -6764,7 +6767,7 @@ local function DrawInfoWindow()
         end
     end
     imgui.End()
-    if (info.MainDimEnd ~= nil) then info.MainDimEnd() end
+    if (info.MainDimEnd ~= nil) then pcall(info.MainDimEnd) end
     -- Walkthrough and key item windows (opened by double-clicking in the Quests, Missions and Key Items tabs).
     do
         local gd = infoSelected and infoData[infoSelected]

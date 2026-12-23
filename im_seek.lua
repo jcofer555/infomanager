@@ -78,12 +78,17 @@ end
 -- where /info sits (or the game window closing) puts it back as your settings have it.
 local dim = nil -- { at = os.clock(), seen = menu was open }
 local rect = nil
+-- Ashita's imgui gives positions as two numbers (x, y); some builds give one table {x, y}.
+-- Never index a number (Ashita's math sugar turns that into an error).
+local function Pair(a, b)
+    if (type(a) == 'table') then return a.x or a[1], a.y or a[2] end
+    if (type(a) == 'number' and type(b) == 'number') then return a, b end
+    return nil, nil
+end
 local function MouseIn()
     if (rect == nil) then return false end
-    local ok, p = pcall(imgui.GetMousePos)
-    if (not ok or p == nil) then return false end
-    local mx, my = p.x or p[1], p.y or p[2]
-    return mx ~= nil and mx >= rect[1] and my >= rect[2] and mx <= rect[3] and my <= rect[4]
+    local ok, mx, my = pcall(function() return Pair(imgui.GetMousePos()) end)
+    return ok and mx ~= nil and my ~= nil and mx >= rect[1] and my >= rect[2] and mx <= rect[3] and my <= rect[4]
 end
 function info.MainDimFlags(flags)
     if (dim == nil) then return flags end
@@ -101,10 +106,8 @@ function info.MainDimFlags(flags)
         ImGuiWindowFlags_NoFocusOnAppearing or 4096)
 end
 function info.MainDimRect()
-    local okP, p = pcall(imgui.GetWindowPos)
-    if (not okP or p == nil) then return end
-    local x, y = p.x or p[1], p.y or p[2]
-    if (x == nil) then return end
+    local okP, x, y = pcall(function() return Pair(imgui.GetWindowPos()) end)
+    if (not okP or x == nil or y == nil) then return end
     rect = { x, y, x + imgui.GetWindowWidth(), y + imgui.GetWindowHeight() }
 end
 function info.MainDimEnd()
