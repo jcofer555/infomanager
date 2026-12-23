@@ -52,15 +52,46 @@ local function Rows()
     return out
 end
 
+-- The game refuses a /sea while one of its windows is open ("You must close the currently open
+-- window to use that command."), e.g. the Search Results from the other button. So on your click,
+-- any open game window is closed first (Esc, at most twice), then the search is typed.
+local escKey = nil
+do
+    local okF, ffi = pcall(require, 'ffi')
+    if (okF) then
+        pcall(ffi.cdef, 'void __stdcall keybd_event(unsigned char bVk, unsigned char bScan, unsigned long dwFlags, uintptr_t dwExtraInfo);')
+        local okU, user32 = pcall(ffi.load, 'user32')
+        if (okU) then
+            escKey = function()
+                pcall(user32.keybd_event, 0x1B, 0x01, 0, 0)
+                pcall(user32.keybd_event, 0x1B, 0x01, 2, 0) -- key up
+            end
+        end
+    end
+end
+local function MenuOpen()
+    local m = info.MenuShort and info.MenuShort() or ''
+    return m ~= '' and m ~= 'inline'
+end
+local function Search(cmd, tries)
+    tries = tries or 0
+    if (MenuOpen() and escKey ~= nil and tries < 2) then -- never 3 (Esc x3 hides the Character Info window)
+        escKey()
+        ;(function() Search(cmd, tries + 1) end):once(0.35)
+        return
+    end
+    C.Queue(cmd)
+end
+
 function info.DrawSeekers()
     -- The game's own member search: /sea with "inv" finds players with the Seeking party (invite)
     -- flag and opens its Search Results window, the same list as Party > Find Member. One click =
     -- one search, typed for you.
-    if (imgui.Button('Find members seeking a party (all areas)##lfpseaall')) then C.Queue('/sea all inv') end
+    if (imgui.Button('Find members seeking a party (all areas)##lfpseaall')) then Search('/sea all inv') end
     C.Tip('Runs /sea all inv: the game\'s Search Results window opens with everyone who has the Seeking party flag up, in any area you have been to.')
     imgui.SameLine()
-    if (imgui.Button('This area##lfpseahere')) then C.Queue('/sea inv') end
-    C.Tip('Runs /sea inv: only players in your area.')
+    if (imgui.Button('This area##lfpseahere')) then Search('/sea inv') end
+    C.Tip('Runs /sea inv: only players in your area.\nAn open game window (like the other search\'s results) is closed first.')
     local rows = Rows()
     local title = string.format('Seeking a party near you (%d)###lfpseek', #rows)
     if (not imgui.CollapsingHeader(title)) then return end
