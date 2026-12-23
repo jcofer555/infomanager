@@ -438,7 +438,7 @@ local function EffectTick(ef, st)
     local activeId = nil
     for _, id in ipairs(ef.ids) do if (have[id]) then activeId = id; break end end
     local function Tell(msg) if (C.AlertChat(ef.alert)) then ctx.say(msg) end; pcall(C.Alert, ef.alert) end
-    if (activeId == nil and st.wasOn and ef.instant) then
+    if (activeId == nil and st.wasOn and (ef.instant or ef.dropOnly)) then
         -- Tell right away when it drops (shadows stripped, etc.), not after the wait.
         Tell(ef.name .. ' just wore off.')
         st.since, st.lastTold = os.clock(), os.clock()
@@ -463,6 +463,8 @@ local function EffectTick(ef, st)
         return
     end
     st.warnedEnd = false
+    -- "Only when it wears off": the moment it drops was told above; no "is not on" reminders.
+    if (ef.dropOnly) then return end
     if (st.since == nil) then st.since = os.clock() end
     local unit = ef.secs and 1 or 60 -- times are in seconds or minutes, per entry
     local wait = (tonumber(ef.wait) or 1) * unit
@@ -524,11 +526,16 @@ local function DrawEffects()
             end
             local un = ef.secs and 'seconds' or 'minutes'
             local mx, mxb = ef.secs and 600 or 30, ef.secs and 300 or 10
+            local dro = { ef.dropOnly == true }
+            if (imgui.Checkbox('Only tell me when it wears off##efdo' .. i, dro)) then ef.dropOnly = dro[1] or nil; Save() end
+            C.Tip('Says "' .. ef.name .. ' just wore off." (and flashes / beeps if set) the moment it goes away, and nothing else:\nno "' .. ef.name .. ' is not on." reminders while it stays off.')
             imgui.PushItemWidth(160)
-            local w = { tonumber(ef.wait) or 1 }
-            if (imgui.SliderInt(un:gsub('^%l', string.upper) .. ' without it before the first reminder##efw' .. i, w, 0, mx)) then ef.wait = w[1]; Save() end
-            local ag = { tonumber(ef.again) or 0 }
-            if (imgui.SliderInt('Remind again every (' .. un .. ', 0 = only once)##efa' .. i, ag, 0, mx)) then ef.again = ag[1]; Save() end
+            if (not ef.dropOnly) then
+                local w = { tonumber(ef.wait) or 1 }
+                if (imgui.SliderInt(un:gsub('^%l', string.upper) .. ' without it before the first reminder##efw' .. i, w, 0, mx)) then ef.wait = w[1]; Save() end
+                local ag = { tonumber(ef.again) or 0 }
+                if (imgui.SliderInt('Remind again every (' .. un .. ', 0 = only once)##efa' .. i, ag, 0, mx)) then ef.again = ag[1]; Save() end
+            end
             local bf = { tonumber(ef.before) or 0 }
             if (imgui.SliderInt('Warn before it wears off (' .. un .. ', 0 = off)##efb' .. i, bf, 0, mxb)) then ef.before = bf[1]; Save() end
             imgui.PopItemWidth()
@@ -537,9 +544,9 @@ local function DrawEffects()
             if (imgui.Checkbox('Zoning starts the count again##efz' .. i, zr)) then ef.zoneReset = zr[1]; Save() end
             local tw = { ef.town == true }
             if (imgui.Checkbox('Remind me in town too##eft' .. i, tw)) then ef.town = tw[1]; Save() end
-            local ins = { ef.instant == true }
-            if (imgui.Checkbox('Tell me the moment it drops##efi' .. i, ins)) then ef.instant = ins[1] or nil; Save() end
-            C.Tip('Says "' .. ef.name .. ' just wore off." (and flashes / beeps if set) as soon as it goes away,\ne.g. when all your shadows are taken at once, instead of waiting for the first reminder.')
+            local ins = { ef.instant == true or ef.dropOnly == true }
+            if (not ef.dropOnly and imgui.Checkbox('Tell me the moment it drops##efi' .. i, ins)) then ef.instant = ins[1] or nil; Save() end
+            if (not ef.dropOnly) then C.Tip('Says "' .. ef.name .. ' just wore off." (and flashes / beeps if set) as soon as it goes away,\ne.g. when all your shadows are taken at once, instead of waiting for the first reminder.') end
             local pt = { ef.party == true }
             if (imgui.Checkbox('When it wears off, offer a "Tell party" button##efp' .. i, pt)) then ef.party = pt[1] or nil; Save() end
             C.Tip('A small window pops up with a Tell party button ("' .. ef.name .. ' wore off.").\nNothing is said unless you click it (or press a Bindings shortcut set to "Send the wore-off party message").')
@@ -1419,7 +1426,7 @@ M.settings = {
         C.ResetButton('effects', function()
             for _, ef in ipairs(S.effects) do
                 ef.on, ef.wait, ef.again, ef.before, ef.zoneReset, ef.town = true, (ef.name == 'Food') and 3 or 1, 0, 0, true, false
-                ef.secs, ef.instant, ef.party, ef.alert = nil, nil, nil, C.AlertDefaults(nil)
+                ef.secs, ef.instant, ef.party, ef.dropOnly, ef.alert = nil, nil, nil, nil, C.AlertDefaults(nil)
             end
             S.efPos = nil; efPlaced = false
             Save()
