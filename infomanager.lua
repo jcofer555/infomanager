@@ -427,12 +427,23 @@ local function BeginCapture(sendCommand, hideLines)
     if (os.clock() < captureUntil) then return end -- already capturing
     -- Not while zoning or for 20 seconds after zoning in: the game refuses it then or prints it late.
     if (sendCommand and (info.cpZoning or os.clock() - (info.cpZoneAt or -999) < 20)) then return end
+    -- Not while a game window or the chat log is open (the game refuses it then): try again in 10 s.
+    if (sendCommand and info.MenuShort ~= nil) then
+        local okM, m = pcall(info.MenuShort)
+        if (okM and m ~= nil and m ~= '' and m ~= 'inline') then
+            info.cpMenuWaits = (info.cpMenuWaits or 0) + 1
+            if (info.cpMenuWaits <= 30) then (function() pcall(BeginCapture, true, hideLines) end):once(10) else info.cpMenuWaits = 0 end
+            return
+        end
+        info.cpMenuWaits = 0
+    end
     captureLines = {}
     captureHide = (hideLines == true)
     captureUntil = os.clock() + 2
     -- Lines that come in late are still hidden for a few more seconds.
     info.cpHideUntil = captureHide and (os.clock() + 7) or 0
     info.captureSent = (sendCommand == true) -- true when this addon sent the /checkparam itself
+    info.cpRefuseUntil = sendCommand and (os.clock() + 6) or 0
     info.FinishCheckparam:once(2.2)
     if (sendCommand) then
         AshitaCore:GetChatManager():QueueCommand(-1, '/checkparam <me>')
@@ -440,6 +451,19 @@ local function BeginCapture(sendCommand, hideLines)
 end
 
 local function OnCheckparamText(e)
+    -- The game's refusal of our own /checkparam is hidden whenever it comes (any chat mode, even
+    -- after the 2 s capture), and the retry below still happens.
+    if (os.clock() < (info.cpRefuseUntil or 0)) then
+        local low = CleanLine(tostring(e.message or '')):lower()
+        if (low:find('while viewing the chat log', 1, true) or low:find('close the currently open window', 1, true)
+            or low:find('cannot use that command at this time', 1, true)) then
+            e.blocked = true
+            info.cpRefuseUntil = 0
+            info.checkparamRetries = (info.checkparamRetries or 0) + 1
+            if (info.checkparamRetries <= 6) then (function() pcall(BeginCapture, true, true) end):once(10) else info.checkparamRetries = 0 end
+            return
+        end
+    end
     if (os.clock() >= captureUntil) then
         -- After a hidden capture closes, keep hiding stragglers (stat lines and the name header).
         if (os.clock() < (info.cpHideUntil or 0) and not ChatModes[(e.mode or 0) % 256]) then
