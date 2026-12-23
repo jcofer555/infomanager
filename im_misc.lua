@@ -242,7 +242,7 @@ end
 
 -- ----- level up: "Ding!" button (user's ask) -----
 -- When you attain a new level, a button shows for 10 seconds. Clicking it says
--- "Ding! <JOB> <level>" in linkshell and linkshell 2. Nothing is sent unless you click.
+-- "Ding! <job>" in linkshell and linkshell 2 (the game fills in job and level). Nothing is sent unless you click.
 local ding = nil -- { text, at }
 local dingPlaced = false
 local function DingCheck(msg)
@@ -254,7 +254,8 @@ local function DingCheck(msg)
     if (lv == nil) then return end
     local job = C.Jobs()
     local abbr = C.JOB[job] or ''
-    ding = { text = 'Ding! ' .. (abbr ~= '' and (abbr .. ' ') or '') .. lv, at = os.clock() }
+    -- Sent as "Ding! <job>": the game fills in <job> with your job and level (user's ask).
+    ding = { text = 'Ding! ' .. (abbr ~= '' and (abbr .. ' ') or '') .. lv, send = 'Ding! <job>', at = os.clock() }
 end
 local function DrawDing()
     if (ding == nil) then return end
@@ -268,11 +269,12 @@ local function DrawDing()
     flags = bit.bor(flags, C.Layer('ding'))
     if (C.Begin('Ding##imding', { true }, flags)) then
         if (imgui.Button(ding.text .. '##dingbtn')) then
-            if (ding.test) then ctx.say('(Preview: this would say "' .. ding.text .. '" in linkshell and linkshell 2.)')
-            else C.Queue('/l ' .. ding.text); C.Queue('/l2 ' .. ding.text) end
+            local msg = ding.send or ding.text
+            if (ding.test) then ctx.say('(Preview: this would say "' .. msg .. '" in linkshell and linkshell 2.)')
+            else C.Queue('/l ' .. msg); C.Queue('/l2 ' .. msg) end
             ding = nil
         elseif (imgui.IsItemHovered()) then
-            imgui.SetTooltip('Says "' .. ding.text .. '" in linkshell and linkshell 2.')
+            imgui.SetTooltip('Says "' .. (ding.send or ding.text) .. '" in linkshell and linkshell 2 (the game turns <job> into your job and level).')
         end
         imgui.SameLine()
         imgui.TextDisabled(string.format('%ds', math.ceil(left)))
@@ -291,7 +293,7 @@ local function DrawDing()
     end
     C.End()
 end
-info.dingTest = function() ding = { text = 'Ding! WAR 75', at = os.clock(), test = true } end
+info.dingTest = function() ding = { text = 'Ding! WAR 75', send = 'Ding! <job>', at = os.clock(), test = true } end
 
 function M.text_in(e)
     local msg = e.message_modified or e.message
@@ -619,7 +621,7 @@ local function DrawFood()
     imgui.Separator()
     local dv = { not S.dingOff }
     if (imgui.Checkbox('When I level up, show a "Ding!" button for 10 seconds##dingon', dv)) then S.dingOff = (not dv[1]) or nil; Save() end
-    C.Tip('Clicking it says "Ding! <job> <level>" (e.g. Ding! BST 62) in linkshell and linkshell 2.\nNothing is said unless you click it. Drag the button to move it.')
+    C.Tip('Clicking it says "Ding! <job>" in linkshell and linkshell 2; the game fills in your job and level.\nNothing is said unless you click it. Drag the button to move it.')
     imgui.SameLine()
     if (imgui.SmallButton('Test##dingtest')) then info.dingTest() end
 end
