@@ -1015,7 +1015,7 @@ function info.CollectInfo()
 
     -- Reset timers (/testyourmite etc.) are only set by their commands, so always carry them over
     -- (from resets.lua if this character's entry was missing).
-    if (prev) then d.resets = prev.resets end
+    if (prev) then d.resets, d.resetsHand = prev.resets, prev.resetsHand end
 
     -- Which Eco Warrior nations are done is also only set by commands.
     if (prev) then d.eco = prev.eco end
@@ -2692,8 +2692,6 @@ end
 -- Packet 0x056 holds one area's log: 32 bytes of "ongoing" bits at 0x04, 32 bytes of "completed"
 -- bits at 0x24, and the area's type word (uint16) at 0x84. It is sent at login and zoning, so zone
 -- once after loading the addon. The raw bytes are saved per character in d.logFlags[typeWord].
--- UNVERIFIED: the type words below are from memory (quests 0x80+, missions are a guess). Run
--- /info log and tell me which type words show up if a list is empty or in the wrong area.
 -- Type words from the server's 0x056 packets: each quest area has one packet for quests in
 -- progress (cur) and one for completed quests (done). Missions are different: completed nation and
 -- Zilart missions come in packet 0xD0 (64 bits each), ToAU and WotG in 0xD8, and the current
@@ -5083,6 +5081,19 @@ local function Combo(id, label, current, list, width)
     return pick
 end
 
+-- The newest `max` rows, newest first. Rows are saved in the order they happened, so rows from the
+-- same second keep that order (table.sort alone would shuffle them).
+local function Newest(rows, max)
+    local at = {}
+    for i, r in ipairs(rows) do at[r] = i end
+    table.sort(rows, function(a, b)
+        local x, y = a.t or 0, b.t or 0
+        if (x ~= y) then return x > y end
+        return at[a] > at[b]
+    end)
+    for i = #rows, max + 1, -1 do rows[i] = nil end
+    return rows
+end
 local function SortedSet(set)
     local t = {}
     for k in pairs(set) do t[#t + 1] = k end
@@ -5113,8 +5124,7 @@ local function Draw()
     local rows = AllRows()
 
     -- Choices for the dropdowns come from the history itself.
-    local chars, srcs, whos, months = {}, {}, {}, {}
-    for char in pairs(H.all) do chars[char] = true end
+    local srcs, whos, months = {}, {}, {}
     for _, x in ipairs(rows) do
         srcs[x.r.src or 'Other'] = true
         if (x.r.who) then whos[x.r.who] = true end
@@ -5229,7 +5239,7 @@ local function Attach(char, text, secs)
 end
 
 return { Tick = Tick, Draw = Draw, OnPacketIn = OnPacketIn, OnPacketOut = OnPacketOut, OnText = OnText, H = H,
-    Combo = Combo, SortedSet = SortedSet, DateCombo = DateCombo, DateOk = DateOk, Explain = Explain, Attach = Attach }
+    Combo = Combo, SortedSet = SortedSet, Newest = Newest, DateCombo = DateCombo, DateOk = DateOk, Explain = Explain, Attach = Attach }
 end)()
 -- ===== end Gil History tab =====
 -- History tab: Gil, EXP and Item history in one tab, picked with a dropdown. Item history is
@@ -5359,9 +5369,8 @@ local function Draw()
     if (X.all == nil) then Load() end
     X.fChar = info.HistChar() -- the character picked at the top of the window
     local rows = {}
-    local chars, srcs, jobs, months = {}, {}, {}, {}
+    local srcs, jobs, months = {}, {}, {}
     for char, e in pairs(X.all) do
-        chars[char] = true
         if (type(e) == 'table' and type(e.rows) == 'table' and (X.fChar == nil or X.fChar == char)) then
             for _, r in ipairs(e.rows) do
                 rows[#rows + 1] = { char = char, r = r }
@@ -5559,7 +5568,7 @@ local function Run(key)
     return t == nil or Any(unpack(t))
 end
 
--- Every tab name in the order chosen on Settings > General > Window & checks (new tabs go at the end).
+-- Every tab name in the order chosen on Settings > Arrange tabs (new tabs go at the end).
 local function Order()
     local all, known = {}, {}
     for _, n in ipairs(TABS) do all[#all + 1] = n end
@@ -5717,8 +5726,8 @@ local function Draw()
     local GENERAL = { 'Checks', 'Aggro warning', 'Helpers', 'Windows', 'Outpost warps' }
     local pages, inGeneral = { ['Checks'] = DrawGeneral, ['Aggro warning'] = function() info.aggro.DrawSettings() end }, {}
     for _, n in ipairs(GENERAL) do inGeneral[n] = true end
-    -- Pages drawn somewhere else: inside Reminders, on General itself, or (ENM messages) on the Resets tab.
-    local elsewhere = { ['Effects Reminders'] = true, ['Show / Hide bar'] = true, ['Wiki data'] = true, ['ENM messages'] = true, ['Window layers'] = true }
+    -- Pages drawn somewhere else: inside Reminders or on General itself.
+    local elsewhere = { ['Effects Reminders'] = true, ['Show / Hide bar'] = true, ['Wiki data'] = true, ['Window layers'] = true }
     for _, m in ipairs(info.mods) do
         for _, pg in ipairs(m.settings or {}) do pages[pg.name] = pg.draw end
     end
@@ -5994,7 +6003,7 @@ function info.DrawLookup()
     imgui.Separator()
     if (info.lookupKind == 'Items') then info.itemLookup.Draw() else info.abilities.Draw() end
 end
--- ===== end Exp Camps tab =====
+-- ===== end Lookup tab =====
 
 -- ===== Aggro warning tint =====
 -- Optional (Status tab checkbox, saved in window_settings.lua as aggroTint). Tints the screen
@@ -6210,7 +6219,7 @@ local function DrawAggroSettings()
     if (info.C ~= nil and info.C.ResetButton ~= nil) then
         info.C.ResetButton('aggro', function()
             local ws = info.windowSettings or {}
-            ws.aggroChoco, ws.aggroHeight, ws.aggroSound, ws.aggroSight = nil, nil, nil, nil
+            ws.aggroChoco, ws.aggroHeight, ws.aggroSound, ws.aggroSight, ws.aggroNames = nil, nil, nil, nil, nil
             info.windowSettings = ws
             info.SaveWindowSettings()
         end, 'the aggro warning options')
@@ -6224,7 +6233,7 @@ local function DrawOnTopOption()
         info.windowSettings.onTop = top[1] or nil
         info.SaveWindowSettings()
     end
-    if (imgui.IsItemHovered()) then imgui.SetTooltip('Keeps this window in front of other addon windows and the game menus.\nSame as Settings > Always on top.') end
+    if (imgui.IsItemHovered()) then imgui.SetTooltip('Keeps this window in front of other addon windows and the game menus.\nSame as Settings > General > Always on top.') end
 end
 
 -- /info aggro : lists the monsters within 25 yalms and why each one does or doesn't tint.
@@ -6409,7 +6418,7 @@ info.theme = (function()
 end)()
 -- ===== end Window color themes =====
 
--- The Character Info window's spot and size and the Show button's spot are saved to
+-- The Character Info window's spot and size (and most settings) are saved to
 -- window_settings.lua so they survive an addon reload. Kept in the `info` table (not new locals)
 -- because the main chunk is close to Lua's 200 local limit.
 info.windowFile = infoDir .. '\\window_settings.lua'
@@ -6432,10 +6441,7 @@ function info.LoadWindowSettings()
     info.windowLoaded = true
     local ws = info.windowSettings
     if (info.skills) then pcall(info.skills.StartSaved) end
-    if (tonumber(ws.showX) and tonumber(ws.showY)) then
-        info.hideButtonPos = { ws.showX, ws.showY }
-        info.showMoved = true
-    end
+    ws.showX, ws.showY = nil, nil -- the old Show button's spot
     info.windowApplied = false
 end
 
@@ -6452,7 +6458,7 @@ local function DrawInfoWindow()
     end
 
     -- Open by default: on addon load and after every login, the window opens on its own
-    -- (/info, the X and the Hide button all hide it to the Show button).
+    -- (hidden until /info shows it).
     if (info.autoOpen) then
         info.autoOpen = false
         local nm = AshitaCore:GetMemoryManager():GetParty():GetMemberName(0)
@@ -6460,15 +6466,6 @@ local function DrawInfoWindow()
         infoVisible[1] = true
         -- Starts hidden: /info shows it.
         info.windowHidden = true
-        if (info.hideButtonPos == nil) then
-            -- No saved Show button spot yet: put it near the top right of the saved window spot.
-            local ws = info.windowSettings or {}
-            if (tonumber(ws.winX) and tonumber(ws.winY) and tonumber(ws.winW)) then
-                info.hideButtonPos = { ws.winX + ws.winW - 50, ws.winY + 26 }
-            else
-                info.hideButtonPos = { 100, 100 }
-            end
-        end
         lastAutoRefresh = -AUTO_REFRESH_SECONDS -- refresh this character's data right away
     end
 
@@ -6533,14 +6530,7 @@ local function DrawInfoWindow()
         -- Hide button right after the Character picker: hides the whole window (/info shows it again).
         do
             imgui.SameLine(0, 12)
-            local bx, by = imgui.GetCursorScreenPos()
-            info.lastHideButtonPos = { bx, by } -- used when the X hides the window
-            if (imgui.Button('Hide##infowindow')) then
-                -- The Show button appears where Hide was, unless it was moved with Shift + drag
-                -- (then it keeps that spot until the addon is reloaded).
-                if (not info.showMoved) then info.hideButtonPos = { bx, by } end
-                info.windowHidden = true
-            end
+            if (imgui.Button('Hide##infowindow')) then info.windowHidden = true end
         end
 
         local d = infoSelected and infoData[infoSelected]
@@ -6585,7 +6575,7 @@ local function DrawInfoWindow()
             info.mainDrawnAt = os.clock()
             if (imgui.BeginTabBar('infotabs' .. (info.tabBarGen or ''))) then
                 -- Each built-in tab draws itself (BeginTabItem ... EndTabItem); module tabs come from
-                -- info.ModTabs(). They are drawn in the order set on Settings > General > Window & checks.
+                -- info.ModTabs(). They are drawn in the order set on Settings > Arrange tabs.
                 if (info.tabEntries == nil) then
                     -- info.tabContent[name] = the tab's contents alone (for combined tabs shown as sections).
                     info.tabContent = {}
@@ -6744,7 +6734,6 @@ local function DrawInfoWindow()
     -- The window's X hides it like the Hide button instead of closing it (/info does the same).
     if (not infoVisible[1]) then
         infoVisible[1] = true
-        if (not info.showMoved and info.lastHideButtonPos ~= nil) then info.hideButtonPos = info.lastHideButtonPos end
         info.windowHidden = true
     end
 end
@@ -7160,7 +7149,7 @@ info.tallycfg = (function()
     }
     local file = infoDir .. '\\tally_items.lua'
     local S = nil -- saved settings: { includeSub, size, items = { [key] = {...} }, custom = { { key, label, name } } }
-    local W = { open = false, newName = { '' }, newMsg = nil }
+    local W = { newName = { '' }, newMsg = nil }
 
     local function Copy(c) return { c[1], c[2], c[3], c[4] } end
     local function Default(def)
@@ -7280,8 +7269,6 @@ info.tallycfg = (function()
         for _, d in ipairs(Defs()) do if (d.kind == 'name') then out[#out + 1] = d.name end end
         return out
     end
-
-    local function Open() W.open = true end
 
     local function Grid(set, tag)
         local ids = SortedKeys(JobNames)
@@ -7437,7 +7424,7 @@ info.tallycfg = (function()
     end
 
     return { Defs = Defs, Get = Get, ForJobs = ForJobs, Color = Color, Scale = Scale, Names = Names,
-        Open = Toggle, DrawBody = DrawBody, Settings = Load, Toggle = Toggle }
+        DrawBody = DrawBody, Settings = Load, Toggle = Toggle }
 end)()
 -- ===== end Item options =====
 
@@ -7637,7 +7624,6 @@ local function DrawTallyWindow()
     if (thBg ~= nil) then bg = { thBg[1], thBg[2], thBg[3], 0.88 } end
     local btnCol = thBtn and { thBtn[1], thBtn[2], thBtn[3], 0.85 } or { 0.25, 0.3, 0.45, 0.8 }
     local btnColH = thBtnH and { thBtnH[1], thBtnH[2], thBtnH[3], 0.95 } or { 0.35, 0.45, 0.65, 0.9 }
-    info.tallyBg = bg
     local thBorder = info.theme.Color('ImGuiCol_Border')
     local dl = imgui.GetBackgroundDrawList()
 
@@ -7710,7 +7696,7 @@ local function DrawTallyWindow()
             local okA, errA = pcall(info.tallyAfter, { dl = dl, x = x, y = y, w = w, h = h, iconW = iconW,
                 lines = itemLines, rowY = rowY, LH = LH, collapsed = false, mx = mx, my = my, bg = bg,
                 btnCol = btnCol, btnColH = btnColH, clicks = info.tallyClickRects })
-            if (not okA) then info.tallyAfterErr = tostring(errA) end
+            if (not okA) then info.modErrors['items window'] = tostring(errA) end
         end
     end
 end
@@ -7846,7 +7832,7 @@ local function DrawWindowBar()
         ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_NoSavedSettings,
         ImGuiWindowFlags_NoFocusOnAppearing)
     if (info.C and info.C.Layer) then flags = bit.bor(flags, info.C.Layer('bar')) end
-    if (not barFirst) then info.snap.Before('infomanager:winbar') end
+    info.snap.Before('infomanager:winbar')
     if (imgui.Begin('Windows##imwinbar', { true }, flags)) then
         info.snap.After('infomanager:winbar')
         local hideBtn = (info.windowSettings and info.windowSettings.barHide) or {}
@@ -8548,8 +8534,7 @@ ashita.events.register('command', 'infomanager_command_cb', function(e)
         if (now - lastInfoCmd > 0.4) then
             lastInfoCmd = now
             if (infoVisible[1] and not info.windowHidden) then
-                -- Showing: /info hides it like the Hide button .
-                if (not info.showMoved and info.lastHideButtonPos ~= nil) then info.hideButtonPos = info.lastHideButtonPos end
+                -- Showing: /info hides it like the Hide button.
                 info.windowHidden = true
             else
                 -- Hidden (or not open yet): /info shows the full window and refreshes it.
@@ -8577,9 +8562,9 @@ ashita.events.register('d3d_present', 'infomanager_bar_cb', function() if (info.
 ashita.events.register('d3d_present', 'infomanager_tally_cb', function()
     if (info.settings.On('tally')) then DrawTallyWindow() else info.tallyClickRects = {} end
     local ok, err = pcall(info.DrawWindowBar)
-    if (not ok) then info.barErr = tostring(err) end
+    if (not ok) then info.modErrors['Show / Hide bar'] = tostring(err) end
 end)
--- Left clicks on the Show / Hide buttons (gil panel and main window) are handled here and
+-- Left clicks on the Show / Hide bar's buttons and the Items window's reminder dots are handled here and
 -- blocked, so they don't also click in the game. (A blocked click never reaches ImGui either, so
 -- the button's action is done here.) With Shift held nothing is blocked, so Shift + drag still
 -- moves the buttons and the panel.

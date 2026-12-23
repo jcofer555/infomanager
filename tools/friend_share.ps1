@@ -1,7 +1,7 @@
 # InfoManager: friend location helper.
 # Started hidden by InfoManager (Friends tab > Share locations, or /friendshare). Every 20 seconds
 # it sends your zone and map square (written by InfoManager to share_out.txt) to the relay server
-# you set (server\im_friends.php), and saves your friends' spots from it to share_in.txt for the
+# you set (its im_friends.php), and saves your friends' spots from it to share_in.txt for the
 # Friends tab.
 # It stops by itself when the game closes or when you stop it in game.
 # It only talks to the server URL you typed in; nothing else.

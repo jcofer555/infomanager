@@ -12,7 +12,7 @@ An Ashita v4 addon for HorizonXI. It keeps a record of every character you log i
 
 ## The Character Info window
 
-The window starts hidden, with only a small **Show** button on screen. Click **Show** or type `/info` to open it.
+The window starts hidden. Type `/info`, or click **Main** on the Show / Hide bar, to open it.
 
 Use the **Character** box at the top to pick which saved character to look at. Total gil across all your characters is shown next to it. In the Jobs, Skills and Warps tabs you can click a column header to sort by it (click again to reverse). Under that, on every tab, are the Theme dropdown, the Aggro warning tint and Always on top checkboxes, and your job, level, EXP, TNL and EXP boost.
 
@@ -70,7 +70,7 @@ These are **mock-ups**, not in-game screenshots: they are drawn in HTML to show 
 
 ### Show / Hide bar
 
-A small bar on screen with five buttons: **Main**, **Gil**, **Bags**, **Items** and **Timers**. Main shows or hides the Character Info window, the same as typing `/info`. Each one shows or hides its own window, and they work separately. The Timers window (the on-screen list of running timers) only appears while a timer is running; its button is the same switch as "Show running timers on screen" in the Timers tab. Highwind rows in it have a small **Share** button that pops up where to send it. A button reads **Hide** while its window is showing and **Show** while it's hidden. Drag the bar by its edge (or Shift + drag) to move it. Its spot is saved. All these windows and the bar use the theme picked on the Status tab. Settings > General > Window & checks can turn the bar off.
+A small bar on screen with a button for each window: **Main**, **Metrics**, **Gil**, **Bags**, **Items**, **Cooldowns** and **Timers** (you can hide any of them, and add **Clock** or your own). Main shows or hides the Character Info window, the same as typing `/info`. Each one shows or hides its own window, and they work separately. The Timers window (the on-screen list of running timers) only appears while a timer is running; its button is the same switch as "Show running timers on screen" in the Timers tab. Highwind rows in it have a small **Share** button that pops up where to send it. A button reads **Hide** while its window is showing and **Show** while it's hidden. Drag the bar by its edge (or Shift + drag) to move it. Its spot is saved. All these windows and the bar use the theme picked on the Status tab. Settings > General > Windows can turn the bar off.
 
 ## Items window panel
 
@@ -213,7 +213,7 @@ It only counts monsters that would aggro you: ones the wiki marks aggressive (A)
 
 It turns off while you're on a chocobo and comes back when the chocobo has 1 minute left, and it ignores monsters more than 8 yalms above or below you (other floors) and other players, and monsters that are asleep (Sleep, Lullaby and the like, until they take damage or wake up). The **...** button next to the checkbox changes both.
 
-**Always on top** sits right under it on every tab (same setting as Settings > Always on top).
+**Always on top** sits right under it on every tab (same setting as Settings > General > Always on top).
 
 ## LFP tab
 
@@ -285,7 +285,7 @@ In the Character Info window, click **Total gil** at the top to switch it to the
 
 Every Up / Down list in the addon (tabs, combined tabs, order inside tabs, Show / Hide bar, Bags order, Lists items, Timers) also has Move to top / bottom.
 
-**Chat line on notifications:** Effects Reminders (each effect) and the Highwind spawn alert have a **Message in chat** box next to the flash / sound options; untick it to get only the flash / sound and no chat line. Settings > ENM messages turns the "<ENM> recorded as done" line and the Florid Stone reminder in chat on or off (the Resets tab still shows both). The Gil alerts have their own Chat message boxes, and each timer has its own "tell me in chat".
+**Chat line on notifications:** Effects Reminders (each effect) and the Highwind spawn alert have a **Message in chat** box next to the flash / sound options; untick it to get only the flash / sound and no chat line. The checkboxes under the ENM key items on the Resets tab turn the "<ENM> recorded as done" line and the Florid Stone reminder in chat on or off (the Resets tab still shows both). The Gil alerts have their own Chat message boxes, and each timer has its own "tell me in chat".
 
 **Sync settings** (Settings > Sync settings): share your settings with another player who uses InfoManager. Tick what to share (or All): tab layout, window / checks / aggro / layers / theme, Show / Hide bar buttons, Items window panel rows, Bags window, gil session and gil alerts, reminder options, Effects Reminders, mouse / quick logout / TrueFont / TrueFPS / outpost options, clock and Highwind alert / share options, ENM messages, Bindings, your own timers, To-Do lists, blacklist and friends (names and notes only). Click **Make the code**, then **Copy to clipboard** (paste it to them) or **Save as a file** (`config\addons\infomanager\sync_out.txt`; send it when the code is too long for one Discord message). They click **Read code from clipboard** (or save your file as `sync_in.txt` in the same folder and click **Read sync_in.txt**), see who it's from and what's in it, untick anything they don't want and click **Import these** (asks first). Their files are backed up to `sync_backups\<time>` and the addon reloads with the new settings; **Undo it** puts the backup back. Lists (friends, blacklist, to-do lists, timers, bindings, effects) are added to theirs, never replacing them. Location keys, Highwind kill times, gil history, item reminders, window positions and character data are never in a code, and a code is only read as data, never run. Nothing goes through the game or a server.
 

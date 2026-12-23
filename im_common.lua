@@ -44,10 +44,6 @@ function C.MyServerId()
     local ok, v = pcall(function() return C.Mem():GetParty():GetMemberServerId(0) end)
     return ok and v or 0
 end
-function C.HasKeyItem(id)
-    local ok, v = pcall(function() return C.Mem():GetPlayer():HasKeyItem(id) end)
-    return ok and v or false
-end
 function C.HasSpell(id)
     local ok, v = pcall(function() return C.Mem():GetPlayer():HasSpell(id) end)
     return ok and v or false
@@ -258,7 +254,6 @@ local function ser(v, ind)
     out[#out + 1] = ind .. '}'
     return table.concat(out)
 end
-C.Serialize = ser
 function C.Path(name) return ctx.dir .. '\\' .. name end
 -- Loads a settings file. If it is missing or broken (a save cut short, a file locked by another
 -- program), the last good copy (.bak) or the unfinished new one (.tmp) is used instead, so a bad
@@ -290,7 +285,6 @@ function C.Save(name, t)
     end
     return true
 end
--- Data file shipped next to infomanager.lua.
 -- Wiki data files (rebuilt weekly from the HorizonXI wiki). With "Keep my wiki data as it is"
 -- (Settings > General) they load from frozen copies in the config folder, so neither
 -- the download button nor an addon update changes what you see.
@@ -466,7 +460,6 @@ end
 -- Up / Down / Top / Bottom buttons for row i of n. Returns the new position, or nil.
 -- ids must be unique in the window.
 function C.MoveButtons(i, n, id)
-    local imgui = require('imgui')
     local to = nil
     if (i > 1) then
         if (imgui.SmallButton('Top##mvt' .. id)) then to = 1 end
@@ -524,7 +517,7 @@ C.LAYER_WINDOWS = {
 function C.LayerOf(key)
     local ws = info.windowSettings or {}
     local v = type(ws.layer) == 'table' and ws.layer[key] or nil
-    if (key == 'main') then -- "Always on top" under Aggro tint is the same switch
+    if (key == 'main') then -- "Always on top" above the tabs is the same switch
         if (ws.onTop) then return 'top' end
         if (v == 'top') then v = 'normal' end
     end
@@ -577,7 +570,6 @@ end
 function C.Green(text) imgui.TextColored({ 0.45, 1.0, 0.45, 1.0 }, text) end
 function C.Red(text) imgui.TextColored({ 1.0, 0.45, 0.45, 1.0 }, text) end
 function C.Orange(text) imgui.TextColored({ 1.0, 0.75, 0.3, 1.0 }, text) end
-function C.Gray(text) imgui.TextDisabled(text) end
 -- Combo from a list of strings; returns the new index (or the same).
 function C.Combo(id, cur, list, width)
     if (width) then imgui.SetNextItemWidth(width) end
@@ -601,13 +593,6 @@ function C.FitWidth(list, extra)
         end
     end
     return w + (extra or 40)
-end
-function C.MousePos()
-    local ok, a, b = pcall(imgui.GetMousePos)
-    if (not ok) then return 0, 0 end
-    if (type(a) == 'table') then return a.x or a[1], a.y or a[2] end
-    if (type(a) == 'userdata') then return a.x, a.y end
-    return a, b
 end
 
 -- ----- action packet (0x028) -----
@@ -782,7 +767,6 @@ end
 -- Called every frame (by any module; only the first call each frame draws).
 function C.AlertPresent()
     if (#alert.flashes == 0) then return end
-    local imgui = require('imgui')
     local okF, frame = pcall(imgui.GetFrameCount)
     if (okF and frame == alert.frame) then return end
     alert.frame = frame
@@ -806,7 +790,6 @@ end
 -- withChat: also show "Message in chat" (cfg.chat; nil counts as on). The caller checks C.AlertChat(cfg).
 function C.AlertChat(cfg) return cfg == nil or cfg.chat ~= false end
 function C.AlertSettings(cfg, id, withChat)
-    local imgui = require('imgui')
     local changed = false
     local v
     if (withChat) then

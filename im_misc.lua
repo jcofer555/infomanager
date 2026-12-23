@@ -368,6 +368,7 @@ local function MergeVariants()
     end
 end
 local efState = {}
+local efWho = nil -- the character efState is about
 local efPending = {} -- effects that just wore off with "offer a party message" on: { name, at }
 local efPlaced, efDrag = false, false
 if (info.RegisterPos ~= nil) then
@@ -477,7 +478,14 @@ local function EffectsTick()
     if (#S.effects == 0 or os.clock() - efCheckAt < 1) then return end
     pcall(MergeVariants)
     efCheckAt = os.clock()
-    if (not C.InGame()) then efState = {}; return end
+    if (not C.InGame()) then
+        -- Zoning: keep each effect's count ("Zoning starts the count again" decides in EffectTick), but
+        -- don't take the buff list being empty for a moment as the effect wearing off.
+        for _, st in pairs(efState) do st.wasOn, st.zone = false, nil end
+        return
+    end
+    local who = C.PlayerName()
+    if (who ~= efWho) then efState, efWho = {}, who end
     for i, ef in ipairs(S.effects) do
         efState[i] = efState[i] or {}
         pcall(EffectTick, ef, efState[i])
@@ -636,7 +644,7 @@ end
 -- numpad Enter / A picks the line. The menu (as the user read it off Conrad): 3 regions a page, then
 -- "Next Page", in this order; the last page ends with "Go Back" (back to page 1). Regions you don't
 -- have the warp for, or are too high level for, are left out and the rest move up. Vollbow is last
--- (user confirmed). Down on the last line wraps to the top. B / Esc closes; after a region is picked
+-- (user confirmed). Up / Down stop at the first and last line. B / Esc closes; after a region is picked
 -- the Yes / No question's A / Enter (either answer) or B / Esc closes this window too.
 -- Mouse clicks can't be followed: click a row in this window to put the highlight back in step.
 local MENU_ORDER = { 'ronfaure', 'norvallen', 'kuzotz', 'litelor', 'qufim', 'valdeaunia', 'fauregandi', 'aragoneu',
@@ -848,7 +856,10 @@ end
 -- order (the server can send the effect before or after the item use), = that item was food.
 local foodUse = nil      -- { id, t } last item you used
 local foodStart = -100   -- os.clock() when the Food effect last started
-local foodPrev = { on = false, left = nil }
+-- What was seen last: on = nil until known (just loaded, or another character), ends = os.time() when
+-- the effect runs out (nil if it can't be read).
+local foodPrev = { on = nil, ends = nil, who = nil }
+local foodIn = nil -- os.clock() when you came into the game or the zone
 local function FoodSave(id)
     local nm = C.Mem():GetParty():GetMemberName(0)
     local item = C.ItemName(id)
@@ -867,11 +878,19 @@ local function FoodPacket(e)
     if (os.clock() - foodStart <= 10) then FoodSave(a.param); foodUse = nil end
 end
 local function FoodTick()
-    if (not C.InGame()) then foodPrev = { on = false, left = nil }; return end
+    if (not C.InGame()) then foodIn = nil; return end
+    foodIn = foodIn or os.clock()
+    local who = C.PlayerName()
+    if (who ~= foodPrev.who) then foodPrev = { who = who } end
     local on = C.Buffs()[C.BUFF_FOOD] == true
+    -- The buff list is empty for a moment after zoning: that isn't the food running out.
+    if (not on and os.clock() - foodIn < 10) then return end
     local left = (on and C.BuffSeconds ~= nil) and C.BuffSeconds(C.BUFF_FOOD) or nil
-    local started = on and (not foodPrev.on or (left ~= nil and foodPrev.left ~= nil and foodPrev.left >= 0 and left > foodPrev.left + 30))
-    foodPrev = { on = on, left = left }
+    local ends = (left ~= nil and left >= 0) and (os.time() + left) or nil
+    -- Started: it was off before, or it now ends later than it did (food eaten over food). Food that
+    -- was already on when the addon loaded, or before a zone line, doesn't count.
+    local started = on and (foodPrev.on == false or (foodPrev.on == true and ends ~= nil and foodPrev.ends ~= nil and ends > foodPrev.ends + 30))
+    foodPrev.on, foodPrev.ends = on, ends or (on and foodPrev.ends or nil)
     if (not started) then return end
     foodStart = os.clock()
     if (foodUse ~= nil and os.clock() - foodUse.t <= 10) then FoodSave(foodUse.id); foodUse = nil end

@@ -1,6 +1,5 @@
 -- InfoManager: extras for the Items window panel (the on-screen Gil / items panel).
---  * Bag fullness column to the right of the panel, with the bags to show and XIUI-style
---    color steps set in Settings > Bags.
+--  * Bags window: how full each bag you pick is, with XIUI-style color steps (Settings > Bags).
 --  * Gil session tracking (gain since the session started and gil per hour), like XIUI's gil tracker.
 --  * Item reminders: a small toggle next to each item row; while it is on and you have none of
 --    that item outside town, a popup says so. Warp is special: Instant Warp, a Warp Cudgel, or
@@ -75,6 +74,8 @@ local function Session()
     if (name == nil or not C.InGame()) then return nil end
     local gil = C.Gil()
     local s = S.gil.sessions[name]
+    -- Right after login the bags aren't loaded yet and gil reads 0: don't start a session from that.
+    if ((gil or 0) <= 0 and not seenThisLoad[name]) then return nil end
     if (s == nil or (S.gil.resetOnLoad and not seenThisLoad[name])) then
         s = { start = os.time(), gil = gil }
         S.gil.sessions[name] = s
@@ -402,7 +403,6 @@ info.bags = {
     end,
 }
 
--- ----- events -----
 -- ----- gil goal -----
 -- When this character's gil reaches the amount you set: a chat line (your text, {gil} = the amount)
 -- and/or a screen flash and beep. Once per crossing: it re-arms after gil drops below again.
@@ -444,7 +444,8 @@ local function GilGoalTick()
     goalAt = os.clock()
     local name = C.Mem():GetParty():GetMemberName(0)
     local gil = C.Gil()
-    if (name == nil or name == '' or gil == nil) then return end
+    -- 0 is also what it reads before the bags load after login, so it never counts.
+    if (name == nil or name == '' or (gil or 0) <= 0) then return end
     GilLowCheck(name, gil)
     if (not S.gilGoal.on) then return end
     local amount = tonumber(S.gilGoal.amount) or 0

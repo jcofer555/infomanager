@@ -165,9 +165,8 @@ function M.Draw()
     if (H.all == nil) then Load() end
     H.fChar = info.HistChar and info.HistChar() or nil -- the character picked at the top of the window
     local gh = info.gilhist
-    local rows, chars, months = {}, {}, {}
+    local rows, months = {}, {}
     for char, e in pairs(H.all) do
-        chars[char] = true
         if (H.fChar == nil or H.fChar == char) then
             for i, r in ipairs(e.rows or {}) do
                 rows[#rows + 1] = { char = char, r = r, i = i } -- i: saved order, for lines in the same second

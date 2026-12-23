@@ -1,5 +1,5 @@
 -- InfoManager: window positions per character (user's ask). Every window that registered its
--- position with info.RegisterPos (Character Info, bottom bar, Gil / Items windows, Show / Hide bar,
+-- position with info.RegisterPos (Character Info, Exp Bar, Gil / Items windows, Show / Hide bar,
 -- Bags, Timers, Clock, Effect popup, Outpost window) is remembered separately for each of your
 -- characters in window_pos.lua. Logging in on another character puts that character's windows
 -- where you left them; a character seen for the first time starts from where they are now.

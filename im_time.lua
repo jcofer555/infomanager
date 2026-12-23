@@ -76,7 +76,7 @@ local DIRS = { 'N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW' }
 local DAY_ELEMENT = { 'Fire', 'Earth', 'Water', 'Wind', 'Ice', 'Lightning', 'Light', 'Dark' }
 local CDEF = { layout = 'stacked', vdate = false, dayElement = false, sec = false, h12 = false, coords = false, xyz = false, cfollow = false,
     zone = false, cstyle = 'ring', csize = 22, ctext = true, cneedle = { 1.0, 0.85, 0.25, 1 }, cring = { 1, 1, 1, 0.65 },
-    cnorth = { 1.0, 0.45, 0.45, 1 }, text = { 1, 1, 1, 1 }, hideMenus = true, hideSmall = true, lock = false }
+    cnorth = { 1.0, 0.45, 0.45, 1 }, text = { 1, 1, 1, 1 }, hideMenus = true, hideSmall = true, lock = false, mwater = true }
 for k, v in pairs(CDEF) do if (S.clock[k] == nil) then S.clock[k] = v end end
 
 -- Game menu / cutscene detection (memory signatures by Velyn, as used by XIUI).
@@ -676,7 +676,7 @@ function M.ImportHighwind(text)
             local last = seg:match('last%s*:?%s*(.-)%s*next') or seg:match('last%s*:?%s*(.*)')
             local ep = last and tonumber(last:match('epoch(%d+)'))
             local ts = ep or (last and ParseWhen(last, now))
-            -- A kill reported with AM / PM swapped shows up to 12 hours in the future: take 12 hours off.
+            -- A time read from text that is in the future (AM / PM swapped, say) is left out.
             -- An exact Discord time is kept as reported, even a future one (the TOD Bot shows it that way too).
             if (ts ~= nil and (ep ~= nil or ts <= now + 60)) then
                 S.highwind[sk[2]] = ts

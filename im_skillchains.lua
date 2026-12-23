@@ -32,8 +32,6 @@ local RESULTS = { 'Light', 'Darkness', 'Fusion', 'Fragmentation', 'Gravitation',
 local ELEM = { Light = 'Fire Wind Thunder Light', Darkness = 'Earth Water Ice Dark', Fusion = 'Fire Light', Fragmentation = 'Wind Thunder',
     Gravitation = 'Earth Dark', Distortion = 'Water Ice', Liquefaction = 'Fire', Scission = 'Earth', Reverberation = 'Water',
     Detonation = 'Wind', Induration = 'Ice', Impaction = 'Thunder', Transfixion = 'Light', Compression = 'Dark' }
-local SKILL_ID = { ['Hand-to-Hand'] = 1, Dagger = 2, Sword = 3, ['Great Sword'] = 4, Axe = 5, ['Great Axe'] = 6, Scythe = 7,
-    Polearm = 8, Katana = 9, ['Great Katana'] = 10, Club = 11, Staff = 12, Archery = 25, Marksmanship = 26 }
 
 local WS, TYPES = nil, nil
 local UI = { mode = 1, opener = nil, result = 'Light', tOpen = nil, tClose = nil, known = { false }, search = { '' } }

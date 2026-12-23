@@ -16,7 +16,7 @@ S.friends = S.friends or {}   -- list of { name, note }
 S.black = S.black or {}       -- list of { name, note }
 S.checks, S.rc = nil, nil      -- the Ready Check tab was removed
 S.seen = S.seen or {}          -- [lowercase name] = { zone = id, t = os.time(), how = 'party' | 'nearby' }
--- Location sharing through your relay server (server\im_friends.php; see the README).
+-- Location sharing through the relay server (see the README).
 S.share = S.share or {}
 if (S.share.on == nil) then S.share.on = true end
 if (S.share.url == nil or S.share.url == '') then S.share.url = 'https://infomanager.jonshome.us' end
@@ -218,7 +218,7 @@ local function ScanWhere()
 end
 -- ----- shared locations (friends who also run InfoManager) -----
 -- tools\friend_share.ps1 (started hidden from here) sends your zone and map square to the relay
--- you set (server\im_friends.php) and saves everyone's from it to share_in.txt.
+-- you set (its im_friends.php) and saves everyone's from it to share_in.txt.
 local share = { outAt = -100, inAt = -100, list = {}, status = nil, sentOff = true }
 local SHARE_HELPER = 'share_watch'
 local function WriteOut(on)
@@ -596,14 +596,14 @@ local function DrawBlacklist()
 end
 
 local function DrawShareSettings()
-    imgui.TextWrapped('Friends who also run InfoManager can see each other\'s zone and map square (like J-5) here. Everyone uses the same server address. Each friend has their own key (Key on their row), so a friend only sees you if you both entered the same key on each other\'s row. The server is the InfoManager relay (server folder in the addon: Unraid Docker templates with a Cloudflare Tunnel; see the README). It keeps only character name, zone, map square and time, for 15 minutes.')
+    imgui.TextWrapped('Friends who also run InfoManager can see each other\'s zone and map square (like J-5) here. Everyone uses the same server address. Each friend has their own key (Key on their row), so a friend only sees you if you both entered the same key on each other\'s row. The server is a small relay (see the README). It keeps only character name, zone, map square and time, for 15 minutes.')
     local v = { S.share.on == true }
     if (imgui.Checkbox('Share my location and show theirs##shon', v)) then S.share.on = v[1]; share.outAt = -100; Save() end
     local url = { S.share.url or '' }
     imgui.SetNextItemWidth(360)
     if (imgui.InputText('Server address##shurl', url, 200)) then S.share.url = url[1]; share.sentOff = false; share.outAt = -100; Save() end
     C.Tip('Your server\'s address, like https://im.yourdomain.com (adding /im_friends.php is fine too)')
-    imgui.TextDisabled('Each friend gets their own location key: click Key on their row above. They put the same key on your row.')
+    imgui.TextDisabled('Each friend gets their own location key: click Key on their row on the Friends tab. They put the same key on your row.')
     local alive = C.HelperAlive(SHARE_HELPER)
     if (imgui.SmallButton((alive and 'Stop' or 'Start') .. ' helper##shhelp')) then
         if (alive) then C.StopHelper(SHARE_HELPER) else local ok, err = C.StartHelper('friend_share.ps1', SHARE_HELPER); if (not ok) then ctx.say(err) end end

@@ -363,7 +363,7 @@ local function Draw()
     if (imgui.CollapsingHeader('Options##tmopts')) then
         local ov = { S.overlay.on == true }
         if (imgui.Checkbox('Show running timers on screen##tmov', ov)) then S.overlay.on = ov[1]; Save() end
-        C.Tip('A small window listing every running timer, soonest first. Shift + drag it anywhere.\nIts Timers button opens this tab.')
+        C.Tip('A small window listing every running timer, soonest first. Shift + drag it anywhere.')
         imgui.SameLine()
         local ovp = { S.overlay.paused == true }
         if (imgui.Checkbox('Paused ones too##tmovp', ovp)) then S.overlay.paused = ovp[1]; Save() end

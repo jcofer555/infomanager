@@ -136,7 +136,7 @@ local function Draw(d)
         local n = F.newName[1]:gsub('^%s+', ''):gsub('%s+$', '')
         if (n == '') then n = 'List ' .. (#S.lists + 1) end
         S.lists[#S.lists + 1] = { name = n, items = {} }
-        S.cur = #S.lists; F.newName[1] = ''; Save()
+        S.cur = #S.lists; F.newName[1] = ''; F.edit = nil; Save()
         L = S.lists[S.cur]
     end
     if (imgui.CollapsingHeader('Rename or delete this list##lsopts')) then
@@ -148,7 +148,7 @@ local function Draw(d)
         imgui.SameLine()
         if (imgui.SmallButton('Remove done lines##lsclr')) then
             for i = #L.items, 1, -1 do if (L.items[i].done) then table.remove(L.items, i) end end
-            Save()
+            F.edit = nil; Save()
         end
         imgui.SameLine()
         if (#S.lists > 1) then
@@ -156,7 +156,7 @@ local function Draw(d)
             if (imgui.BeginPopup('lsdelq')) then
                 imgui.Text('Delete "' .. L.name .. '" and its ' .. #L.items .. ' lines?')
                 if (imgui.Button('Delete##lsdely')) then
-                    table.remove(S.lists, S.cur); S.cur = math.max(1, S.cur - 1); Save()
+                    table.remove(S.lists, S.cur); S.cur = math.max(1, S.cur - 1); F.edit = nil; Save()
                     imgui.CloseCurrentPopup()
                 end
                 imgui.SameLine()
@@ -218,7 +218,7 @@ local function Draw(d)
         end
         imgui.PopID()
     end
-    if (move ~= nil and C.MoveTo(L.items, move[1], move[2])) then Save() end
+    if (move ~= nil and C.MoveTo(L.items, move[1], move[2])) then F.edit = nil; Save() end
     if (del ~= nil) then table.remove(L.items, del); F.edit = nil; Save() end
 end
 

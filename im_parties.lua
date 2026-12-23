@@ -108,7 +108,7 @@ end
 function M.present()
     pcall(Tick)
     -- Keep the saved party fresh (its time says whether it can be trusted after a reload).
-    if (H.me ~= nil and H.all ~= nil and H.all[H.me] ~= nil and os.time() - (H.all[H.me].rosterAt or 0) > 300 and H.last ~= nil) then
+    if (C.InGame() and H.me ~= nil and H.all ~= nil and H.all[H.me] ~= nil and os.time() - (H.all[H.me].rosterAt or 0) > 300 and H.last ~= nil) then
         H.all[H.me].roster, H.all[H.me].rosterAt = H.last, os.time(); H.dirty = true
     end
     if (H.dirty and os.clock() >= H.saveAt) then
@@ -222,8 +222,10 @@ function M.Draw()
     for _, r in ipairs(rows) do
         if (Match(r) and (H.fEv == nil or r.e == H.fEv)) then shown[#shown + 1] = r end
     end
-    table.sort(shown, function(a, b) return (a.t or 0) > (b.t or 0) end)
-    imgui.Text(string.format('%d entries', #shown))
+    local total = #shown
+    shown = gh.Newest(shown, 2000)
+    imgui.Text(string.format('%d entries', total))
+    if (total > #shown) then imgui.SameLine(); imgui.TextDisabled('(the newest 2000 are listed)') end
     local cols = { 'Date and time', 'Name', 'Event', 'Party', 'Job' }
     if (imgui.BeginTable('##ptevents', #cols, flags, { 0, -4 })) then
         imgui.TableSetupScrollFreeze(0, 1)
@@ -233,8 +235,7 @@ function M.Draw()
             function(r) return r.t or 0 end, function(r) return (r.n or ''):lower() end, function(r) return r.e or '' end,
             function(r) return r.p or 0 end, function(r) return r.j or '' end,
         })
-        for i = 1, math.min(#shown, 2000) do
-            local r = shown[i]
+        for _, r in ipairs(shown) do
             imgui.TableNextRow()
             imgui.TableSetColumnIndex(0); imgui.Text(os.date('%Y-%m-%d %H:%M:%S', r.t or 0))
             imgui.TableSetColumnIndex(1); imgui.Text(r.n or '?')

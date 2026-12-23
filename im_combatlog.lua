@@ -12,7 +12,7 @@ local MAX_ROWS = 8000 -- per character; the oldest go first
 local TYPES = { [1] = 'Melee', [2] = 'Ranged', [3] = 'Weapon skill', [4] = 'Spell', [5] = 'Item', [6] = 'Ability',
     [13] = 'Pet ability', [14] = 'Ability', [15] = 'Ability' }
 -- Message ids: misses / evades, critical hits, healing (cures, regen, drain to self...).
-local MISS = { [15] = true, [63] = true, [85] = true, [158] = true, [188] = true, [245] = true, [282] = true,
+local MISS = { [15] = true, [63] = true, [158] = true, [188] = true, [245] = true, [282] = true,
     [324] = true, [354] = true, [32] = true, [106] = true }
 local CRIT = { [67] = true, [353] = true }
 local HEAL = { [7] = true, [24] = true, [102] = true, [103] = true, [238] = true, [263] = true, [306] = true, [318] = true,
@@ -202,9 +202,10 @@ function M.Draw()
         end
         if (ok) then shown[#shown + 1] = r; dmg = dmg + (r.d or 0); heal = heal + (r.h or 0) end
     end
-    table.sort(shown, function(a, b) return (a.t or 0) > (b.t or 0) end)
-    imgui.Text(string.format('%d actions   Damage: %d   Healed: %d', #shown, dmg, heal))
-    if (#shown > 2000) then imgui.SameLine(); imgui.TextDisabled('(the newest 2000 are listed)') end
+    local total = #shown
+    shown = gh.Newest(shown, 2000)
+    imgui.Text(string.format('%d actions   Damage: %d   Healed: %d', total, dmg, heal))
+    if (total > #shown) then imgui.SameLine(); imgui.TextDisabled('(the newest 2000 are listed)') end
     local cols = { 'Date and time', 'Who', 'Party', 'Type', 'Action', 'Target', 'Result' }
     local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable, ImGuiTableFlags_SizingFixedFit or 0x2000) -- columns fit their text
     if (imgui.BeginTable('##cblog', #cols, flags, { 0, -4 })) then
@@ -218,8 +219,7 @@ function M.Draw()
             function(r) return r.k or '' end, function(r) return r.a or '' end, function(r) return (r.g or ''):lower() end,
             function(r) return (r.d or 0) + (r.h or 0) end,
         })
-        for i = 1, math.min(#shown, 2000) do
-            local r = shown[i]
+        for _, r in ipairs(shown) do
             imgui.TableNextRow()
             imgui.TableSetColumnIndex(0); imgui.Text(os.date('%Y-%m-%d %H:%M:%S', r.t or 0))
             imgui.TableSetColumnIndex(1); imgui.Text(r.w or '?')

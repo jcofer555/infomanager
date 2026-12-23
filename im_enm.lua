@@ -151,17 +151,5 @@ function info.DrawEnmStatus()
     C.Tip('Once each time you zone, while you hold a Florid Stone without the Astral Covenant.\nThe Resets tab still shows the reminder.')
 end
 
-local function DrawSettings()
-    imgui.Text('Chat messages')
-    local v = { S.chatDone == true }
-    if (imgui.Checkbox('Say "<ENM> recorded as done" in chat##enmcd', v)) then S.chatDone = v[1]; Save() end
-    C.Tip('When a used-up key item records Test Your Mite, Pulling the Strings or Pulling the Plug on the Resets tab.\nIt is still recorded; this only turns the chat line off.')
-    v = { S.chatFlorid == true }
-    if (imgui.Checkbox('Remind me in chat when I have a Florid Stone##enmcf', v)) then S.chatFlorid = v[1]; Save() end
-    C.Tip('Once each time you zone, while you hold a Florid Stone without the Astral Covenant.\nThe Resets tab still shows the reminder.')
-    C.ResetButton('enm', function() S.chatDone, S.chatFlorid = true, true; Save() end)
-end
-M.settings = { { name = 'ENM messages', draw = DrawSettings } }
-
 return M
 end
