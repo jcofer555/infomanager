@@ -641,6 +641,25 @@ function info.SaveFame(region, level, src)
     fameSeen[region] = level
 end
 
+-- im_warps: fn(d) changes the logged-in character's gate crystals (d.warps) and outpost warps
+-- (d.outposts) and returns a short note of what changed (or nil); saved only when it changed.
+function info.UpdateWarps(fn)
+    local name = AshitaCore:GetMemoryManager():GetParty():GetMemberName(0)
+    if (name == nil or name == '') then return nil end
+    LoadInfo()
+    local d = infoData[name] or { jobs = {}, combat = {}, magic = {}, crafts = {}, updated = os.time() }
+    d.warps = d.warps or {}
+    d.outposts = d.outposts or {}
+    local okF, note = pcall(fn, d)
+    if (okF and note ~= nil) then
+        infoData[name] = d
+        infoSelected = infoSelected or name
+        SaveInfo()
+        return note
+    end
+    return nil
+end
+
 -- Clamming skill (HorizonXI custom skill, same as the HXIClam addon reads it): the server only
 -- reports it in chat, "Your clamming skill has increased by 0.1 raising it to 0.6." It is saved per
 -- character as d.clamming and shown on the Crafting tab. /info clamming <value> sets it by hand.
@@ -2165,6 +2184,8 @@ local function DrawWarps(d)
     if (imgui.SmallButton('All##warpall')) then for _, c in ipairs(GateCrystals) do warps[c.key] = true end; SaveInfo() end
     imgui.SameLine()
     if (imgui.SmallButton('None##warpnone')) then for _, c in ipairs(GateCrystals) do warps[c.key] = nil end; SaveInfo() end
+    imgui.SameLine()
+    imgui.TextDisabled('(ticked for you when you get the gate crystal key item)')
     if (imgui.BeginTable('warps', 3, ImGuiTableFlags_RowBg)) then
         imgui.TableSetupColumn('Name')
         imgui.TableSetupColumn('Level')
@@ -2199,6 +2220,7 @@ local function DrawWarps(d)
     if (imgui.SmallButton('None##opnone')) then for _, o in ipairs(OutpostRegions) do outposts[o.key] = nil end; SaveInfo() end
     imgui.SameLine()
     imgui.TextDisabled('(rank 3 is needed to use outpost warps from Jeuno)')
+    imgui.TextDisabled('Ticked for you when you deliver supplies, and set from the game when you talk to a gate guard of your nation.')
     imgui.Separator()
     if (imgui.BeginTable('outposts', 5, ImGuiTableFlags_RowBg)) then
         imgui.TableSetupColumn('Region')
@@ -8440,7 +8462,7 @@ function info.DrawModTab(t, d)
 end
 function info.LoadMods()
     local files = { 'im_common.lua', 'im_items.lua', 'im_fame.lua', 'im_combat.lua', 'im_history.lua', 'im_social.lua', 'im_chathist.lua', 'im_parties.lua', 'im_combatlog.lua',
-        'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_timers.lua', 'im_lists.lua', 'im_enm.lua', 'im_binds.lua', 'im_misc.lua', 'im_arrange.lua', 'im_sync.lua', 'im_seek.lua', 'im_winpos.lua' }
+        'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_timers.lua', 'im_lists.lua', 'im_enm.lua', 'im_warps.lua', 'im_binds.lua', 'im_misc.lua', 'im_arrange.lua', 'im_sync.lua', 'im_seek.lua', 'im_winpos.lua' }
     local base = (addon ~= nil and type(addon.path) == 'string') and addon.path or (AshitaCore:GetInstallPath() .. 'addons\\infomanager\\')
     for _, f in ipairs(files) do
         local chunk, err = loadfile(base .. f)
