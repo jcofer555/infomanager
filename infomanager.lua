@@ -5633,7 +5633,7 @@ end)()
 -- off[key]. A hidden History or Metrics tab also stops that tab's recording.
 info.settings = (function()
 local TABS = { 'Status', 'Jobs', 'Skills', 'Rank', 'Currencies', 'Resets', 'Warps',
-    'Key Items', 'Quests', 'Missions', 'Items', 'LFP', 'History', 'Lookup', 'Exp Camps', 'Metrics' }
+    'Key Items', 'Quests', 'Missions', 'Items', 'LFP', 'History', 'Lookup', 'Exp Camps', 'Metrics', 'Reminders' }
 -- Tabs whose background work stops when the tab is hidden.
 local TAB_WORK = {
     ['Items'] = 'saving bag contents for the Items tab and /find',
@@ -5866,18 +5866,51 @@ local function DrawGilPanel()
     info.tallycfg.DrawBody()
 end
 
+-- Reminders tab (on the main row, user's ask). Two tabs: Food (the Items window panel settings, then the
+-- item reminders) and Effects (Effects Reminders). The modules' settings lists still supply both pages.
+-- info.selectReminders = 'Food' or 'Effects' opens that one once.
+local function DrawReminders()
+    local sub = info.selectReminders
+    info.selectReminders = nil
+    local remFn, effFn
+    for _, m in ipairs(info.mods) do
+        for _, pg in ipairs(m.settings or {}) do
+            if (pg.name == 'Reminders') then remFn = pg.draw elseif (pg.name == 'Effects Reminders') then effFn = pg.draw end
+        end
+    end
+    local function Food()
+        if (imgui.CollapsingHeader('Items window panel##fdpanel', ImGuiTreeNodeFlags_DefaultOpen or 32)) then DrawGilPanel() end
+        if (remFn ~= nil and imgui.CollapsingHeader('Reminders##fdrem', ImGuiTreeNodeFlags_DefaultOpen or 32)) then remFn() end
+    end
+    local function Page(name, fn)
+        if (fn == nil) then return end
+        local op
+        if (sub == name) then op = imgui.BeginTabItem(name .. '##remtab', nil, ImGuiTabItemFlags_SetSelected or 2)
+        else op = imgui.BeginTabItem(name .. '##remtab') end
+        if (op) then
+            local ok, err = pcall(fn)
+            if (not ok) then imgui.TextColored({ 1, 0.4, 0.4, 1 }, 'Error: ' .. tostring(err)) end
+            imgui.EndTabItem()
+        end
+    end
+    if (imgui.BeginTabBar('##reminderstabs')) then
+        Page('Food', Food)
+        Page('Effects', effFn)
+        imgui.EndTabBar()
+    end
+end
+
 local function Draw()
-    -- /info item options jumps straight to the Gil panel page.
     local jump = info.selectSettings
     info.selectSettings = nil
     -- Pages shown as tabs inside General (in this order); every other page has its own tab.
     -- (User's layout, Dec 23: General holds the window options, Exp Bar, Show / Hide bar, help tooltips
-    -- and wiki data itself, then these tabs. Reminders and Gil are their own Settings tabs.)
+    -- and wiki data itself, then these tabs. Gil is its own Settings tab; Reminders is a main tab.)
     local GENERAL = { 'Checks', 'Aggro warning', 'Helpers', 'Windows', 'Outpost warps' }
     local pages, inGeneral = { ['Checks'] = DrawGeneral, ['Aggro warning'] = function() info.aggro.DrawSettings() end }, {}
     for _, n in ipairs(GENERAL) do inGeneral[n] = true end
-    -- Pages drawn somewhere else: inside Reminders or on General itself.
-    local elsewhere = { ['Effects Reminders'] = true, ['Show / Hide bar'] = true, ['Wiki data'] = true, ['Window layers'] = true }
+    -- Pages drawn somewhere else: on the Reminders main tab or on General itself.
+    local elsewhere = { ['Reminders'] = true, ['Effects Reminders'] = true, ['Show / Hide bar'] = true, ['Wiki data'] = true, ['Window layers'] = true }
     for _, m in ipairs(info.mods) do
         for _, pg in ipairs(m.settings or {}) do pages[pg.name] = pg.draw end
     end
@@ -5885,38 +5918,6 @@ local function Draw()
     if (jump == 'general' or jump == 'Window & checks') then jump = 'Checks' end
     if (jump == 'Window layers') then jump = 'Windows' end
     if (jump == 'Wiki data' or jump == 'Show / Hide bar') then jump = 'General' end
-    -- Reminders holds two tabs (user's ask): Food (the item reminders) and Effects (Effects Reminders).
-    local subJump = nil
-    if (jump == 'Effects Reminders') then jump, subJump = 'Reminders', 'Effects' end
-    if (jump == 'items') then jump, subJump = 'Reminders', 'Food' end
-    do
-        local remFn, effFn = pages['Reminders'], pages['Effects Reminders']
-        -- Food tab = the Items window panel settings, then the item reminders (user's ask).
-        local foodFn = function()
-            if (imgui.CollapsingHeader('Items window panel##fdpanel', ImGuiTreeNodeFlags_DefaultOpen or 32)) then DrawGilPanel() end
-            if (remFn ~= nil and imgui.CollapsingHeader('Reminders##fdrem', ImGuiTreeNodeFlags_DefaultOpen or 32)) then remFn() end
-        end
-        pages['Effects Reminders'] = nil
-        if (foodFn ~= nil or effFn ~= nil) then
-            pages['Reminders'] = function()
-                if (imgui.BeginTabBar('##reminderstabs')) then
-                    for _, t in ipairs({ { 'Food', foodFn }, { 'Effects', effFn } }) do
-                        if (t[2] ~= nil) then
-                            local fl = (subJump == t[1]) and (ImGuiTabItemFlags_SetSelected or 2) or 0
-                            local op
-                            if (fl ~= 0) then op = imgui.BeginTabItem(t[1] .. '##remtab', nil, fl) else op = imgui.BeginTabItem(t[1] .. '##remtab') end
-                            if (op) then
-                                local ok, err = pcall(t[2])
-                                if (not ok) then imgui.TextColored({ 1, 0.4, 0.4, 1 }, 'Error: ' .. tostring(err)) end
-                                imgui.EndTabItem()
-                            end
-                        end
-                    end
-                    imgui.EndTabBar()
-                end
-            end
-        end
-    end
     local function Page(name, fn)
         local pf = (jump == name) and (ImGuiTabItemFlags_SetSelected or 2) or 0
         local op
@@ -5957,7 +5958,7 @@ local function Draw()
     end
 end
 
-return { Tab = Tab, On = On, Run = Run, Any = Any, CHECK_TABS = CHECK_TABS, Draw = Draw, Order = Order, Set = Set, TopOrder = TopOrder, SetTopOrder = SetTopOrder, Shown = Shown, TAB_WORK = TAB_WORK }
+return { Tab = Tab, On = On, Run = Run, Any = Any, CHECK_TABS = CHECK_TABS, Draw = Draw, DrawReminders = DrawReminders, Order = Order, Set = Set, TopOrder = TopOrder, SetTopOrder = SetTopOrder, Shown = Shown, TAB_WORK = TAB_WORK }
 end)()
 -- ===== end Settings tab =====
 -- ===== Abilities tab =====
@@ -6833,6 +6834,7 @@ local function DrawInfoWindow()
                         ['Lookup'] = Simple('Lookup', function() info.DrawLookup() end),
                         ['Exp Camps'] = Simple('Exp Camps', function() info.expcamps.Draw() end),
                         ['Metrics'] = Simple('Metrics', function() info.metrics.Draw() end),
+                        ['Reminders'] = Simple('Reminders', function() info.settings.DrawReminders() end),
                     }
                 end
                 local modByName = {}
@@ -7573,10 +7575,12 @@ info.tallycfg = (function()
             if (not ok) then imgui.TextWrapped('Error: ' .. tostring(err)) end
     end
 
-    -- /info item options and the old button: open the Character Info window on Settings > Items window panel.
+    -- /info item options and the old button: open the Character Info window on Reminders > Food.
     local function Toggle()
         info.windowHidden = false
-        info.selectSettings = 'items'
+        -- Hidden on Arrange tabs (and in no combined tab): show it again, or there would be nothing to open.
+        if (not info.settings.Tab('Reminders')) then info.settings.Set('hiddenTabs', 'Reminders', true) end
+        info.selectTab, info.selectReminders = 'Reminders', 'Food'
     end
 
     return { Defs = Defs, Get = Get, ForJobs = ForJobs, Color = Color, Scale = Scale, Names = Names,
