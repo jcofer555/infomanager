@@ -73,6 +73,44 @@ local function MenuOpen()
     local m = info.MenuShort and info.MenuShort() or ''
     return m ~= '' and m ~= 'inline'
 end
+-- After a search click the /info window steps aside (user's ask): it goes see-through and lets
+-- clicks pass to the game, so the game's Search Results window can be seen and used. A click
+-- where /info sits (or the game window closing) puts it back as your settings have it.
+local dim = nil -- { at = os.clock(), seen = menu was open }
+local rect = nil
+local function MouseIn()
+    if (rect == nil) then return false end
+    local ok, p = pcall(imgui.GetMousePos)
+    if (not ok or p == nil) then return false end
+    local mx, my = p.x or p[1], p.y or p[2]
+    return mx ~= nil and mx >= rect[1] and my >= rect[2] and mx <= rect[3] and my <= rect[4]
+end
+function info.MainDimFlags(flags)
+    if (dim == nil) then return flags end
+    local t = os.clock() - dim.at
+    local open = MenuOpen()
+    if (open) then dim.seen = true end
+    if ((t > 0.4 and imgui.IsMouseClicked(0) and MouseIn())
+        or (dim.seen and not open) or (not dim.seen and t > 6)) then
+        dim = nil
+        return flags
+    end
+    imgui.PushStyleVar(ImGuiStyleVar_Alpha or 0, 0.2)
+    dim.pushed = true
+    return bit.bor(flags, ImGuiWindowFlags_NoInputs or 512, ImGuiWindowFlags_NoBringToFrontOnFocus or 8192,
+        ImGuiWindowFlags_NoFocusOnAppearing or 4096)
+end
+function info.MainDimRect()
+    local okP, p = pcall(imgui.GetWindowPos)
+    if (not okP or p == nil) then return end
+    local x, y = p.x or p[1], p.y or p[2]
+    if (x == nil) then return end
+    rect = { x, y, x + imgui.GetWindowWidth(), y + imgui.GetWindowHeight() }
+end
+function info.MainDimEnd()
+    if (dim ~= nil and dim.pushed) then dim.pushed = nil; imgui.PopStyleVar(1) end
+end
+
 local function Search(cmd, tries)
     tries = tries or 0
     if (MenuOpen() and escKey ~= nil and tries < 2) then -- never 3 (Esc x3 hides the Character Info window)
@@ -81,6 +119,7 @@ local function Search(cmd, tries)
         return
     end
     C.Queue(cmd)
+    dim = { at = os.clock() }
 end
 
 function info.DrawSeekers()
