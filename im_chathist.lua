@@ -22,7 +22,7 @@ local CHANNELS = { 'Say', 'Tell', 'Party', 'Linkshell', 'Linkshell 2', 'Shout', 
 local COLORS = {
     ['Say'] = { 1, 1, 1, 1 }, ['Tell'] = { 0.95, 0.55, 0.95, 1 }, ['Party'] = { 0.45, 0.85, 1, 1 },
     ['Linkshell'] = { 0.55, 1, 0.55, 1 }, ['Linkshell 2'] = { 0.75, 1, 0.45, 1 },
-    ['Shout'] = { 1, 0.65, 0.35, 1 }, ['Yell'] = { 1, 0.85, 0.35, 1 },
+    ['Shout'] = { 1, 0.6, 0.55, 1 }, ['Yell'] = { 0.95, 0.38, 0.38, 1 }, -- two reds, like the game's
 }
 
 local H = { all = nil, dirty = false, saveAt = 0, fChar = nil, fCh = nil, fDate = 0, fMonth = nil, search = { '' } }
@@ -35,6 +35,7 @@ function M.Tidy(s)
     s = s:gsub('^%[[12]%]%s*', '')
     s = s:gsub('^(%S+) : ', '%1: ') -- say / shout: "Name: hi", not "Name : hi"
     s = s:gsub('^<([^>%s]+)>%s*', '%1: ') -- linkshell / linkshell 2: "Name: hi", not "<Name> hi"
+    s = s:gsub('^%((%a+)%)%s*', '%1: ') -- party: "Name: hi", not "(Name) hi"
     return s
 end
 local function Load()

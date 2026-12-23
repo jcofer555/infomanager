@@ -2086,11 +2086,43 @@ end
 local NationNames = { [0] = 'San d\'Oria', [1] = 'Bastok', [2] = 'Windurst' }
 
 local function DrawRank(d)
+    local FAME_WHERE = {
+        sandoria = 'Namonutice, Southern San d\'Oria (K-6), in the Lion Springs Tavern',
+        bastok = 'Flaco, Port Bastok (E-6), in front of the Steaming Sheep Restaurant',
+        windurst = 'Zabirego-Hajigo, Windurst Waters North (F-10), in the Timbre Timbers Tavern',
+        jeuno = 'Mendi, Lower Jeuno (H-8), across from Waag-Deeg\'s Magic Shop',
+        norg = 'Vaultimand, Norg (H-8)',
+    }
     local fns = {}
     fns.rank = function()
     local r = d.rank
+    -- Settings button: set nation, rank and rank points by hand (the game's numbers replace them
+    -- the next time /info reads them).
+    if (imgui.SmallButton('Settings##ranksettings')) then imgui.OpenPopup('##rankset') end
+    if (imgui.BeginPopup('##rankset')) then
+        d.rank = d.rank or { rank = 0, points = 0 }
+        local rr = d.rank
+        local changed = false
+        imgui.Text('Nation'); imgui.SameLine(110); imgui.SetNextItemWidth(160)
+        if (imgui.BeginCombo('##ranknation', NationNames[rr.nation] or 'Unknown')) then
+            for i = 0, 2 do
+                if (imgui.Selectable(NationNames[i] .. '##rn' .. i, rr.nation == i)) then rr.nation = i; changed = true end
+            end
+            imgui.EndCombo()
+        end
+        imgui.Text('Rank'); imgui.SameLine(110); imgui.SetNextItemWidth(160)
+        local rv = { tonumber(rr.rank) or 0 }
+        if (imgui.InputInt('##rankrank', rv)) then rr.rank = math.max(0, math.min(10, rv[1])); changed = true end
+        imgui.Text('Rank points'); imgui.SameLine(110); imgui.SetNextItemWidth(160)
+        local pv = { tonumber(rr.points) or 0 }
+        if (imgui.InputInt('##rankpoints', pv, 100, 1000)) then rr.points = math.max(0, pv[1]); changed = true end
+        if (changed) then rr.src = 'manual'; rr.updated = os.time(); SaveInfo() end
+        imgui.TextDisabled('The game\'s own numbers replace these the next time /info reads them.')
+        imgui.EndPopup()
+    end
+    r = d.rank
     if (r == nil or (r.rank or 0) == 0) then
-        imgui.TextDisabled('No rank data yet. Run /info on this character.')
+        imgui.SameLine(); imgui.TextDisabled('No rank data yet. Run /info on this character.')
     else
         -- Each nation in its own color, the rank as a 1-10 bar (user's ask: pretty up the Rank tab).
         local NATION_COLOR = { [0] = { 1.0, 0.45, 0.45, 1 }, [1] = { 0.5, 0.7, 1.0, 1 }, [2] = { 0.5, 0.95, 0.5, 1 } }
@@ -2099,17 +2131,17 @@ local function DrawRank(d)
         local flags = bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_BordersInnerH or 0, ImGuiTableFlags_SizingFixedFit or 0x2000)
         if (imgui.BeginTable('rankp', 2, flags)) then
             imgui.TableNextRow()
-            imgui.TableSetColumnIndex(0); imgui.TextDisabled('Nation')
+            imgui.TableSetColumnIndex(0); imgui.Text('Nation')
             imgui.TableSetColumnIndex(1)
             imgui.TextColored(NATION_COLOR[r.nation] or { 1, 1, 1, 1 }, NationNames[r.nation] or ('Unknown (' .. tostring(r.nation) .. ')'))
             imgui.TableNextRow()
-            imgui.TableSetColumnIndex(0); imgui.TextDisabled('Rank')
+            imgui.TableSetColumnIndex(0); imgui.Text('Rank')
             imgui.TableSetColumnIndex(1)
             imgui.TextColored({ 1.0, 0.85, 0.4, 1 }, tostring(r.rank))
             imgui.SameLine()
             imgui.ProgressBar(math.min((tonumber(r.rank) or 0) / 10, 1), { 160, 0 }, tostring(r.rank) .. ' / 10')
             imgui.TableNextRow()
-            imgui.TableSetColumnIndex(0); imgui.TextDisabled('Rank points')
+            imgui.TableSetColumnIndex(0); imgui.Text('Rank points')
             imgui.TableSetColumnIndex(1); imgui.Text(FormatNumber(tonumber(r.points) or 0))
             imgui.EndTable()
         end
@@ -2117,21 +2149,14 @@ local function DrawRank(d)
     end
     fns.fame = function()
     imgui.Text('Reputation')
-    imgui.Separator()
+    imgui.SameLine()
     local fame = d.fame or {}
-    -- Type a level you already know; talking to the fame NPC or a fame achievement line replaces it.
-    if (imgui.BeginTable('famep', 4, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_BordersInnerH or 0, ImGuiTableFlags_SizingFixedFit or 0x2000))) then
-        imgui.TableSetupColumn('Area')
-        imgui.TableSetupColumn('Level', ImGuiTableColumnFlags_WidthFixed, 110)
-        imgui.TableSetupColumn('')
-        imgui.TableSetupColumn('From')
-        imgui.TableHeadersRow()
+    -- Settings button: the levels you type in by hand.
+    if (imgui.SmallButton('Settings##famesettings')) then imgui.OpenPopup('##fameset') end
+    if (imgui.BeginPopup('##fameset')) then
         for _, key in ipairs(FameOrder) do
             local f = fame[key]
-            imgui.TableNextRow()
-            imgui.TableNextColumn(); imgui.Text(FameRegions[key])
-            imgui.TableNextColumn()
-            imgui.SetNextItemWidth(95)
+            imgui.Text(FameRegions[key]); imgui.SameLine(260); imgui.SetNextItemWidth(95)
             local v = { (f and f.level) or 0 }
             if (imgui.InputInt('##fame' .. key, v)) then
                 local lvl = math.max(0, math.min(9, v[1]))
@@ -2141,6 +2166,23 @@ local function DrawRank(d)
                 fameSeen[key] = nil
                 SaveInfo()
             end
+        end
+        imgui.TextDisabled('Type a level you know (0 = unknown). The fame NPC or a fame achievement in chat updates it.')
+        imgui.EndPopup()
+    end
+    imgui.Separator()
+    -- Type a level you already know; talking to the fame NPC or a fame achievement line replaces it.
+    if (imgui.BeginTable('famep', 3, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_BordersInnerH or 0, ImGuiTableFlags_SizingFixedFit or 0x2000))) then
+        imgui.TableSetupColumn('Area')
+        imgui.TableSetupColumn('Level')
+        imgui.TableSetupColumn('From')
+        imgui.TableHeadersRow()
+        for _, key in ipairs(FameOrder) do
+            local f = fame[key]
+            imgui.TableNextRow()
+            imgui.TableNextColumn(); imgui.Text(FameRegions[key])
+            -- Hover: who to talk to for this reputation, and where (HorizonXI wiki NPC pages).
+            if (imgui.IsItemHovered() and FAME_WHERE[key]) then imgui.SetTooltip('Check it with ' .. FAME_WHERE[key]) end
             -- A small bar for the level (fame goes up to 9).
             imgui.TableNextColumn()
             local lv = (f and f.level) or 0
@@ -2153,10 +2195,8 @@ local function DrawRank(d)
         end
         imgui.EndTable()
     end
-    imgui.TextDisabled('Type a level you know (0 = unknown). The fame NPC or a fame achievement in chat updates it.')
     if (next(fame) == nil) then
-        imgui.TextDisabled('Talk to each city\'s reputation NPC to record it:')
-        imgui.TextDisabled('Namonutice, Flaco, Zabirego-Hajigo, Mendi, Vaultimand')
+        imgui.TextDisabled('Talk to each city\'s reputation NPC to record it (hover an area for who and where).')
     end
     end
     info.DrawSections('Rank', fns)
@@ -2714,7 +2754,7 @@ local function DrawKeyItems(d)
     imgui.SameLine(); imgui.TextDisabled('a key item name')
     local filter = (kiSearch[1] or ''):lower()
     local show = { info.kiShowMissing == true }
-    if (imgui.Checkbox('Also list key items I don\'t have (named by quests and missions)', show)) then info.kiShowMissing = show[1] end
+    if (imgui.Checkbox('Also list key items I don\'t have', show)) then info.kiShowMissing = show[1] end
     if (imgui.IsItemHovered()) then imgui.SetTooltip('Adds a "Not owned" list at the bottom. Double-click any key item for its quests and missions.') end
 
     local temp, perm = {}, {}
@@ -2752,7 +2792,26 @@ local function DrawKeyItems(d)
     -- Key items you don't have yet that a quest or mission page names (search works here too).
     if (info.kiShowMissing) then
         local miss = {}
-        for _, n in ipairs(info.guides.MissingKIs(d)) do if (not d.kiManual[n]) then miss[#miss + 1] = n end end
+        local seen = {}
+        for n in pairs(have) do seen[n:lower()] = true end
+        for n in pairs(d.kiManual) do seen[n:lower()] = true end
+        local function Add(n)
+            if (type(n) == 'string' and n ~= '' and not seen[n:lower()]) then seen[n:lower()] = true; miss[#miss + 1] = n end
+        end
+        for _, n in ipairs(info.guides.MissingKIs(d)) do Add(n) end
+        -- Every other key item in the game's own list too (e.g. ENM key items no quest names).
+        if (info.allKiNames == nil) then
+            info.allKiNames = {}
+            pcall(function()
+                local rm = AshitaCore:GetResourceManager()
+                for id = 1, 3500 do
+                    local n = rm:GetString('keyitems.names', id)
+                    if (type(n) == 'string' and n ~= '' and n ~= '.' and not n:lower():find('%f[%a]map%f[%A]')) then info.allKiNames[#info.allKiNames + 1] = n end
+                end
+            end)
+        end
+        for _, n in ipairs(info.allKiNames) do Add(n) end
+        table.sort(miss, function(x, y) return x:lower() < y:lower() end)
         DrawKeyItemSection('Not owned', miss, filter, { 'Have it', function(n) d.kiManual[n] = true; SaveInfo() end,
             'Mark this key item as owned (the server list replaces the mark once it has it).' })
     end
