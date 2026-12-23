@@ -325,7 +325,9 @@ local function BagRows()
     for _, b in ipairs(BagOrder()) do
         if (S.bags.show[b.id]) then
             local used, max = C.BagUsage(b.id)
-            if (max > 0) then rows[#rows + 1] = { id = b.id, name = b.name, used = used, max = max } end
+            -- Safe 2 is reported with slots even where it can't be used (it isn't in HorizonXI's era),
+            -- so it only shows once something is actually in it.
+            if (max > 0 and not (b.id == 9 and used == 0)) then rows[#rows + 1] = { id = b.id, name = b.name, used = used, max = max } end
         end
     end
     return rows
@@ -545,7 +547,7 @@ local function DrawSettings()
     if (imgui.SmallButton('Reset position##bagspos')) then S.bags.x, S.bags.y, S.bags.b = 420, 300, nil; bagsFirst = true; bagsFrames = 0; Save() end
     Check('Show free slots instead of used / max', S.bags, 'free')
     imgui.Text('Bags to show:')
-    imgui.SameLine(); imgui.TextDisabled('(a bag you haven\'t unlocked is left out)')
+    imgui.SameLine(); imgui.TextDisabled('(a bag you haven\'t unlocked is left out; Safe 2 shows only when something is in it)')
     for i, b in ipairs(C.BAGS) do
         if (b.id ~= 3) then
             if ((i - 1) % 5 ~= 0) then imgui.SameLine() end
