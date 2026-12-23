@@ -101,7 +101,7 @@ end
 -- While the window is showing: D-pad Left / Right moves a highlight over the tabs (shown at the top
 -- of the window) and A opens that tab. Only those presses are kept from the game, and A only while
 -- a highlight is up (it goes away 4 seconds after the last press). Like xmacro, a blocked press
--- also has its release blocked. Settings > General > Window & checks > "Controller: D-pad picks a tab".
+-- also has its release blocked. Bindings tab > Built-in shortcuts > "Controller: D-pad picks a tab".
 local pad = { idx = nil, at = -10, blocked = {}, rep = nil, dpad = nil }
 local function PadTabs()
     local out = {}
@@ -1241,7 +1241,7 @@ local function DrawBarEdit(b, ws, SaveWs)
     if (done) then barEdit = nil end
 end
 local function DrawBarSettings()
-    imgui.TextDisabled('Add, edit, remove and reorder the Show / Hide bar\'s buttons. (Settings > General > Window & checks turns the whole bar off.)')
+    imgui.TextDisabled('Add, edit, remove and reorder the Show / Hide bar\'s buttons. (Settings > General turns the whole bar off.)')
     local ws = info.windowSettings or {}
     info.windowSettings = ws
     local function SaveWs()
@@ -1387,6 +1387,26 @@ M.settings = {
         end, 'every effect\'s options (the effects in your list are kept)')
     end },
     { name = 'Window layers', draw = function()
+        -- Show / hide each window from here too (user's ask), same as the Show / Hide bar's buttons.
+        imgui.Text('Show / hide')
+        if (info.WindowBarStates ~= nil and info.ToggleWindow ~= nil) then
+            local n = 0
+            for _, b in ipairs(info.WindowBarStates()) do
+                if (not b.missing and b.key:sub(1, 2) ~= 'c:') then
+                    local v = { b.shown == true }
+                    if (n % 4 ~= 0) then imgui.SameLine(n % 4 * 150) end
+                    if (imgui.Checkbox((b.name or b.label) .. '##winshow' .. b.key, v)) then pcall(info.ToggleWindow, b.key) end
+                    n = n + 1
+                end
+            end
+        end
+        for _, k in ipairs({ { 'winbar', 'Show / Hide bar' }, { 'bar', 'Exp Bar' } }) do
+            local v = { info.settings.On(k[1]) }
+            imgui.SameLine(0, 20)
+            if (imgui.Checkbox(k[2] .. '##winshow' .. k[1], v)) then info.settings.Set('off', k[1], v[1]) end
+        end
+        imgui.Separator()
+        imgui.Text('Layers')
         C.LayerSettings()
         C.ResetButton('layers', function()
             local ws = info.windowSettings or {}

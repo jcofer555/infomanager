@@ -292,7 +292,7 @@ function C.Save(name, t)
 end
 -- Data file shipped next to infomanager.lua.
 -- Wiki data files (rebuilt weekly from the HorizonXI wiki). With "Keep my wiki data as it is"
--- (Settings > General > Wiki data) they load from frozen copies in the config folder, so neither
+-- (Settings > General) they load from frozen copies in the config folder, so neither
 -- the download button nor an addon update changes what you see.
 C.WIKI_FILES = { 'guides_data.lua', 'log_guides.lua', 'battles_data.lua', 'sc_data.lua', 'aggro_mobs.lua' }
 function C.AddonDir()
@@ -371,7 +371,7 @@ function C.End()
     info.theme.Pop(table.remove(themeStack))
 end
 
--- Help tooltips can be turned off in Settings (General > Window & checks > Help tooltips). Every
+-- Help tooltips can be turned off in Settings (General > Help tooltips). Every
 -- imgui.SetTooltip in the addon goes through this; item tooltips (BeginTooltip) and C.DataTip don't.
 if (C.DataTip == nil) then
     local rawTip = imgui.SetTooltip
@@ -506,13 +506,13 @@ function C.ShareButton(label, id, send)
         imgui.EndPopup()
     end
 end
--- Per-window layer (Settings > Window layers): 'normal', 'top' (kept in front of other windows)
+-- Per-window layer (Settings > General > Windows): 'normal', 'top' (kept in front of other windows)
 -- or 'back' (never comes forward, so other windows cover it). Call right before Begin; it returns
 -- the window flags to add. Saved in window_settings.lua as layer[key].
 C.LAYER_WINDOWS = {
     { 'main', 'Character Info (/info)', 'normal' }, { 'bar', 'Show / Hide bar', 'normal' },
     { 'bags', 'Bags window', 'normal' }, { 'timers', 'Timers window', 'normal' },
-    { 'clock', 'Clock', 'back' }, { 'lvlbar', 'Bottom bar', 'normal' },
+    { 'clock', 'Clock', 'back' }, { 'lvlbar', 'Exp Bar', 'normal' },
     -- Gil / Items / Cooldowns are drawn on the screen itself: Normal and Behind both keep them under
     -- the windows, Always on top draws them over everything.
     { 'gilwin', 'Gil window', 'normal' }, { 'itemswin', 'Items window', 'normal' }, { 'coolwin', 'Cooldowns window', 'normal' },

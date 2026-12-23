@@ -261,8 +261,26 @@ local function DrawTab()
     C.Tip('Presses closer together than this count as one pattern. The binding runs this long after your last press.')
 end
 
+-- Built-in shortcuts (moved here from Settings > Checks, user's ask): Esc x3 and the controller ones.
+local BUILTIN = {
+    { 'eschide', 'Keyboard: Esc x3 hides the window', 'Press Esc three times quickly to hide the Character Info window (Esc still reaches the game)' },
+    { 'padtabs', 'Controller: D-pad picks a tab', 'While the Character Info window is showing, D-pad Left / Right moves a highlight over the tabs (shown at the top of the window) and A opens that tab. Only those presses are kept from the game, and A only while the highlight is up.' },
+    { 'padhide', 'Controller: B x3 hides, X x3 shows the window', 'On an Xbox controller, press B three times quickly to hide the Character Info window, or X three times quickly to show it (the presses still reach the game)' },
+}
+local function DrawBuiltin()
+    for _, c in ipairs(BUILTIN) do
+        local v = { info.settings.On(c[1]) }
+        if (imgui.Checkbox(c[2] .. '##bindbi' .. c[1], v)) then info.settings.Set('off', c[1], v[1]) end
+        C.Tip(c[3])
+    end
+end
 M.tabs = { { name = 'Bindings', draw = function()
     DrawTab()
+    imgui.Spacing()
+    if (imgui.CollapsingHeader('Built-in shortcuts##bindbuiltin', ImGuiTreeNodeFlags_DefaultOpen or 32)) then
+        local ok, err = pcall(DrawBuiltin)
+        if (not ok) then imgui.TextDisabled(tostring(err)) end
+    end
     if (info.DrawPadSettings ~= nil) then
         imgui.Spacing()
         if (imgui.CollapsingHeader('Mouse & quick logout##bindpad', ImGuiTreeNodeFlags_DefaultOpen or 32)) then

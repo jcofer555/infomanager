@@ -411,7 +411,7 @@ Def(S.gilGoal, 'chat', true)
 Def(S.gilGoal, 'text', 'Gil goal reached: {gil} gil!')
 Def(S.gilGoal, 'told', {})     -- [character] = true once told (until gil drops below again)
 S.gilGoal.alert = C.AlertDefaults(S.gilGoal.alert)
--- Gil falls below an amount (Settings > General > Gil).
+-- Gil falls below an amount (Settings > Gil).
 S.gilLow = S.gilLow or {}
 Def(S.gilLow, 'on', false)
 Def(S.gilLow, 'amount', 100000)

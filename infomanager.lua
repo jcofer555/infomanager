@@ -2219,6 +2219,7 @@ local function DrawResets(d)
                 local availableAt = ResetAvailableAt(def, ts)
                 local ready = os.time() >= availableAt or (key == 'eco' and d.eco ~= nil and d.eco.ready == true)
                 imgui.TableNextRow()
+                if (d.resetsHand ~= nil and d.resetsHand[key] == ts) then stamp = 'added by hand' end
                 imgui.TableSetColumnIndex(0); imgui.Text(def.label .. ' - ' .. stamp)
                 imgui.TableSetColumnIndex(1)
                 if (ready) then
@@ -2305,6 +2306,24 @@ function info.MakeEcoAvailable()
     d.eco.ready = true
     SaveInfo()
     print(chat.header('InfoManager'):append(chat.message('Eco Warrior is marked available again.')))
+end
+
+-- Lists an ENM as available now on the Resets tab (clicking its key item there): for one cleared by
+-- mistake. The row says "added by hand" instead of a done date.
+function info.ReadyReset(key)
+    local name = AshitaCore:GetMemoryManager():GetParty():GetMemberName(0)
+    local def = ResetEvents[key]
+    if (name == nil or name == '' or def == nil) then return end
+    LoadInfo()
+    local d = infoData[name]
+    if (d == nil) then return end
+    d.resets = d.resets or {}
+    local ts = os.time() - (def.days or 0) * 86400 - 60
+    d.resets[key] = ts
+    d.resetsHand = d.resetsHand or {}
+    d.resetsHand[key] = ts
+    SaveInfo()
+    if (info.SaveResetStore ~= nil) then pcall(info.SaveResetStore) end
 end
 
 -- /<command> reset : removes the entry from the Resets tab for the current character.
@@ -5457,7 +5476,7 @@ local TAB_WORK = {
 local CHECKS = {
     { 'tally', 'Gil and Items windows', 'The small Gil window (Gil, Total gil, session) and Items window on screen. Each also has its own Show / Hide on the Show / Hide bar. Item rows are set on the Items window panel page.' },
     { 'winbar', 'Show / Hide bar', 'A small bar with Show / Hide buttons for the Character Info (Main), Gil, Bags, Items and Timers windows. Drag it by its edge to move it.' },
-    { 'bar', 'Bottom bar', 'The job and level bar at the bottom of the screen' },
+    { 'bar', 'Exp Bar', 'The job, level and EXP bar at the bottom of the screen' },
     { 'expboost', 'EXP boost tracking', 'Watches for Dedication / EXP boost effects' },
     { 'currency', 'Currencies capture', 'Saves currencies when you open the Currencies menus' },
     { 'conquest', 'Conquest capture', 'Saves conquest region owners from the server' },
@@ -5566,8 +5585,20 @@ local function Set(field, key, value)
     info.SaveWindowSettings()
 end
 
-local function DrawGeneral()
-    imgui.Text('Window')
+-- Checks drawn on General itself or on the Bindings tab (user's ask), not on the Checks page.
+local NOT_ON_CHECKS = { bar = true, winbar = true, tips = true, eschide = true, padtabs = true, padhide = true }
+local function CheckRow(key)
+    for _, c in ipairs(CHECKS) do
+        if (c[1] == key) then
+            local v = { On(c[1]) }
+            if (imgui.Checkbox(c[2] .. '##setchk' .. c[1], v)) then Set('off', c[1], v[1]) end
+            if (imgui.IsItemHovered()) then imgui.SetTooltip(c[3]) end
+        end
+    end
+end
+-- Settings > General (its own content, above its tabs): the window options, Exp Bar, Show / Hide bar,
+-- help tooltips and wiki data.
+local function DrawGeneralTop(pages)
     local top = { WS().onTop == true }
     if (imgui.Checkbox('Always on top##setontop', top)) then
         info.windowSettings = info.windowSettings or {}
@@ -5589,8 +5620,35 @@ local function DrawGeneral()
         end
         imgui.Unindent(20)
     end
+    CheckRow('bar')
+    CheckRow('tips')
+    CheckRow('winbar')
+    if (pages['Show / Hide bar'] ~= nil) then
+        imgui.Indent(20)
+        if (imgui.CollapsingHeader('Show / Hide bar buttons##setbarbtns')) then
+            local ok, err = pcall(pages['Show / Hide bar'])
+            if (not ok) then imgui.TextColored({ 1, 0.4, 0.4, 1 }, 'Error: ' .. tostring(err)) end
+        end
+        imgui.Unindent(20)
+    end
+    if (pages['Wiki data'] ~= nil) then
+        local ok, err = pcall(pages['Wiki data'])
+        if (not ok) then imgui.TextColored({ 1, 0.4, 0.4, 1 }, 'Error: ' .. tostring(err)) end
+    end
+    if (info.C ~= nil and info.C.ResetButton ~= nil) then
+        info.C.ResetButton('generaltop', function()
+            local ws = info.windowSettings or {}
+            ws.onTop, ws.hideOverlays = nil, nil
+            if (type(ws.off) == 'table') then ws.off.bar, ws.off.tips, ws.off.winbar = nil, nil, nil end
+            info.windowSettings = ws
+            info.SaveWindowSettings()
+        end, 'these general settings')
+    end
     imgui.Separator()
-    imgui.Text('Background checks')
+end
+
+-- Settings > General > Checks: the background checks.
+local function DrawGeneral()
     imgui.TextDisabled('Untick to stop a check from running. Hover for what each one does.')
     local aggro = { WS().aggroTint == true }
     if (imgui.Checkbox('Aggro warning tint##setaggro', aggro)) then
@@ -5600,19 +5658,18 @@ local function DrawGeneral()
     end
     if (imgui.IsItemHovered()) then imgui.SetTooltip('Same as the Aggro checkbox above the tabs') end
     for _, c in ipairs(CHECKS) do
-        local v = { On(c[1]) }
-        if (imgui.Checkbox(c[2] .. '##setchk' .. c[1], v)) then Set('off', c[1], v[1]) end
-        if (imgui.IsItemHovered()) then imgui.SetTooltip(c[3]) end
+        if (not NOT_ON_CHECKS[c[1]]) then CheckRow(c[1]) end
     end
-    imgui.Spacing()
-    imgui.TextDisabled('Saved for next time. Changes take effect right away.')
     if (info.C ~= nil and info.C.ResetButton ~= nil) then
         info.C.ResetButton('general', function()
             local ws = info.windowSettings or {}
-            ws.onTop, ws.hideOverlays, ws.aggroTint, ws.off = nil, nil, nil, nil
+            ws.aggroTint = nil
+            if (type(ws.off) == 'table') then
+                for _, c in ipairs(CHECKS) do if (not NOT_ON_CHECKS[c[1]]) then ws.off[c[1]] = nil end end
+            end
             info.windowSettings = ws
             info.SaveWindowSettings()
-        end, 'the window and background check settings')
+        end, 'the background check settings')
     end
 end
 
@@ -5631,15 +5688,20 @@ local function Draw()
     local jump = info.selectSettings
     info.selectSettings = nil
     -- Pages shown as tabs inside General (in this order); every other page has its own tab.
-    local GENERAL = { 'Reminders', 'Gil', 'ENM messages', 'Aggro warning', 'Window & checks',
-        'Helpers', 'Window layers', 'Outpost warps', 'Wiki data' }
-    local pages, inGeneral = { ['Window & checks'] = DrawGeneral, ['Aggro warning'] = function() info.aggro.DrawSettings() end }, {}
+    -- (User's layout, Dec 23: General holds the window options, Exp Bar, Show / Hide bar, help tooltips
+    -- and wiki data itself, then these tabs. Reminders and Gil are their own Settings tabs.)
+    local GENERAL = { 'Checks', 'Aggro warning', 'Helpers', 'Windows', 'Outpost warps' }
+    local pages, inGeneral = { ['Checks'] = DrawGeneral, ['Aggro warning'] = function() info.aggro.DrawSettings() end }, {}
     for _, n in ipairs(GENERAL) do inGeneral[n] = true end
-    inGeneral['Effects Reminders'] = true
+    -- Pages drawn somewhere else: inside Reminders, on General itself, or (ENM messages) on the Resets tab.
+    local elsewhere = { ['Effects Reminders'] = true, ['Show / Hide bar'] = true, ['Wiki data'] = true, ['ENM messages'] = true, ['Window layers'] = true }
     for _, m in ipairs(info.mods) do
         for _, pg in ipairs(m.settings or {}) do pages[pg.name] = pg.draw end
     end
-    if (jump == 'general') then jump = 'Window & checks' end
+    pages['Windows'] = pages['Window layers']
+    if (jump == 'general' or jump == 'Window & checks') then jump = 'Checks' end
+    if (jump == 'Window layers') then jump = 'Windows' end
+    if (jump == 'Wiki data' or jump == 'Show / Hide bar') then jump = 'General' end
     -- Reminders holds two tabs (user's ask): Food (the item reminders) and Effects (Effects Reminders).
     local subJump = nil
     if (jump == 'Effects Reminders') then jump, subJump = 'Reminders', 'Effects' end
@@ -5683,10 +5745,12 @@ local function Draw()
         end
     end
     if (imgui.BeginTabBar('##settingspages')) then
-        local f = (jump ~= nil and inGeneral[jump]) and (ImGuiTabItemFlags_SetSelected or 2) or 0
+        local f = (jump ~= nil and (inGeneral[jump] or jump == 'General')) and (ImGuiTabItemFlags_SetSelected or 2) or 0
         local open
         if (f ~= 0) then open = imgui.BeginTabItem('General', nil, f) else open = imgui.BeginTabItem('General') end
         if (open) then
+            local okT, errT = pcall(DrawGeneralTop, pages)
+            if (not okT) then imgui.TextColored({ 1, 0.4, 0.4, 1 }, 'Error: ' .. tostring(errT)) end
             if (imgui.BeginTabBar('##settingsgeneral')) then
                 for _, n in ipairs(GENERAL) do
                     if (pages[n] ~= nil) then Page(n, pages[n]) end
@@ -5695,11 +5759,17 @@ local function Draw()
             end
             imgui.EndTabItem()
         end
+        -- Every other page is its own tab; Arrange tabs comes before Credits (user's ask).
+        local rest = {}
         for _, m in ipairs(info.mods) do
             for _, pg in ipairs(m.settings or {}) do
-                if (not inGeneral[pg.name]) then Page(pg.name, pg.draw) end
+                if (not inGeneral[pg.name] and not elsewhere[pg.name]) then rest[#rest + 1] = pg.name end
             end
         end
+        local ci, ai
+        for i, n in ipairs(rest) do if (n == 'Credits') then ci = i elseif (n == 'Arrange tabs') then ai = i end end
+        if (ci ~= nil and ai ~= nil and ci < ai) then rest[ci], rest[ai] = rest[ai], rest[ci] end
+        for _, n in ipairs(rest) do Page(n, pages[n]) end
         imgui.EndTabBar()
     end
 end
@@ -5996,6 +6066,9 @@ local function Scan()
     end
     -- Monsters on another level (a floor above or below) don't count: height difference over this.
     local maxDz = tonumber(ws.aggroHeight) or 8
+    -- How close counts (Settings > General > Aggro warning): sound (blue) and sight (red), in yalms.
+    local soundR, sightR = tonumber(ws.aggroSound) or SOUND_RANGE, tonumber(ws.aggroSight) or SIGHT_RANGE
+    local farR = math.max(soundR, sightR)
     -- Resting (status 33) makes even Too Weak monsters aggro.
     local myIndex = party:GetMemberTargetIndex(0)
     local myZ = ent:GetLocalPositionZ(myIndex)
@@ -6010,7 +6083,7 @@ local function Scan()
             and ent:GetClaimStatus(i) == 0) then
             local dist = math.sqrt(ent:GetDistance(i))
             local dz = (maxDz > 0 and myZ ~= nil) and math.abs((ent:GetLocalPositionZ(i) or myZ) - myZ) or 0
-            if (dist <= SIGHT_RANGE and (maxDz <= 0 or dz <= maxDz)) then
+            if (dist <= farR and (maxDz <= 0 or dz <= maxDz)) then
                 local r = Row(ent:GetName(i) or '', A.zoneName)
                 -- Only monsters the wiki marks aggressive ("a") count.
                 -- Asleep (Sleep, Lullaby...: seen in action packets, im_misc) doesn't count either.
@@ -6018,8 +6091,8 @@ local function Scan()
                 if (r ~= nil and r[3] >= minLvl and r[4]:find('a', 1, true)) then
                     local f = r[4]
                     local who = string.format('%s (%.0f yalms)', ent:GetName(i) or '?', dist)
-                    if (dist <= SOUND_RANGE and f:find('h', 1, true) and (not sneak or f:find('u', 1, true))) then A.sound = true; A.soundWho = A.soundWho or who end
-                    if (f:find('s', 1, true) and (not invis or f:find('t', 1, true))) then A.sight = true; A.sightWho = A.sightWho or who end
+                    if (dist <= soundR and f:find('h', 1, true) and (not sneak or f:find('u', 1, true))) then A.sound = true; A.soundWho = A.soundWho or who end
+                    if (dist <= sightR and f:find('s', 1, true) and (not invis or f:find('t', 1, true))) then A.sight = true; A.sightWho = A.sightWho or who end
                 end
             end
         end
@@ -6067,7 +6140,7 @@ local function DrawOption()
         info.SaveWindowSettings()
     end
     if (imgui.IsItemHovered()) then
-        imgui.SetTooltip('Light blue tint: within 13 yalms of an aggressive monster that aggros you by sound.\nLight red tint: within 20 yalms of an aggressive one that aggros you by sight.\nUses the HorizonXI wiki bestiary. Ignores facing and walls.')
+        imgui.SetTooltip('Light blue tint: close to an aggressive monster that aggros you by sound.\nLight red tint: close to an aggressive one that aggros you by sight.\n(Distances: Settings > General > Aggro warning.)\nUses the HorizonXI wiki bestiary. Ignores facing and walls.')
     end
     -- Its options are on Settings > General > Aggro warning (DrawAggroSettings).
 end
@@ -6078,10 +6151,23 @@ local function DrawAggroSettings()
         info.windowSettings.aggroTint = v[1] or nil
         info.SaveWindowSettings()
     end
-    imgui.TextDisabled('Light blue tint: within 13 yalms of an aggressive monster that aggros you by sound.')
-    imgui.TextDisabled('Light red tint: within 20 yalms of one that aggros you by sight. Sleeping monsters don\'t count.')
     do
         local ws = info.windowSettings or {}
+        local snd, sgt = tonumber(ws.aggroSound) or SOUND_RANGE, tonumber(ws.aggroSight) or SIGHT_RANGE
+        imgui.TextDisabled('Light blue tint: within ' .. snd .. ' yalms of an aggressive monster that aggros you by sound.')
+        imgui.TextDisabled('Light red tint: within ' .. sgt .. ' yalms of one that aggros you by sight. Sleeping monsters don\'t count.')
+        local sv = { snd }
+        imgui.SetNextItemWidth(140)
+        if (imgui.SliderInt('Sound distance (blue), yalms##aggrosnd', sv, 1, 40)) then
+            info.windowSettings = ws; ws.aggroSound = (sv[1] ~= SOUND_RANGE) and sv[1] or nil; info.SaveWindowSettings()
+        end
+        info.C.Tip('How close a monster that aggros by sound has to be before the screen turns blue (default ' .. SOUND_RANGE .. ').')
+        local gv = { sgt }
+        imgui.SetNextItemWidth(140)
+        if (imgui.SliderInt('Sight distance (red), yalms##aggrosgt', gv, 1, 40)) then
+            info.windowSettings = ws; ws.aggroSight = (gv[1] ~= SIGHT_RANGE) and gv[1] or nil; info.SaveWindowSettings()
+        end
+        info.C.Tip('How close a monster that aggros by sight has to be before the screen turns red (default ' .. SIGHT_RANGE .. ').')
         local an = { ws.aggroNames ~= false }
         if (imgui.Checkbox('Show which monster causes the tint (top of the screen)##aggronm', an)) then
             info.windowSettings = ws; ws.aggroNames = an[1] and nil or false; info.SaveWindowSettings()
@@ -6100,7 +6186,7 @@ local function DrawAggroSettings()
     if (info.C ~= nil and info.C.ResetButton ~= nil) then
         info.C.ResetButton('aggro', function()
             local ws = info.windowSettings or {}
-            ws.aggroChoco, ws.aggroHeight = nil, nil
+            ws.aggroChoco, ws.aggroHeight, ws.aggroSound, ws.aggroSight = nil, nil, nil, nil
             info.windowSettings = ws
             info.SaveWindowSettings()
         end, 'the aggro warning options')

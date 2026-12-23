@@ -13,7 +13,7 @@ return function(info, ctx)
 local imgui = require('imgui')
 local C = info.C
 local M = {}
--- Chat lines on/off (Settings > ENM messages): done = "... recorded as done", florid = Florid Stone reminder.
+-- Chat lines on/off (Resets tab, under the ENM key items): done = "... recorded as done", florid = Florid Stone reminder.
 local S = C.Load('enm_settings.lua') or {}
 if (S.chatDone == nil) then S.chatDone = true end
 if (S.chatFlorid == nil) then S.chatFlorid = true end
@@ -131,12 +131,24 @@ function info.DrawEnmStatus()
         if (h == true) then C.Green(en.label .. ': ready')
         elseif (h == false) then imgui.TextDisabled(en.label .. ': no ' .. en.ki)
         else imgui.TextDisabled(en.label .. ': ?') end
-        C.Tip((h == true) and ('You have the ' .. en.ki .. '.') or ('Needs the ' .. en.ki .. '. ' .. en.get) ..
-            (h == nil and '\n(Key items not read yet: they arrive after zoning.)' or ''))
+        -- Click one to list it as available in the table above (e.g. after clearing it by mistake).
+        local clicked = imgui.IsItemClicked ~= nil and imgui.IsItemClicked(0)
+        C.Tip(((h == true) and ('You have the ' .. en.ki .. '.') or ('Needs the ' .. en.ki .. '. ' .. en.get)) ..
+            (h == nil and '\n(Key items not read yet: they arrive after zoning.)' or '') ..
+            '\nClick to list ' .. en.label .. ' as available in the table above.')
+        if (clicked and info.ReadyReset ~= nil) then pcall(info.ReadyReset, en.key) end
     end
     if (FloridReminder()) then
         C.Orange('You have a Florid Stone: trade it to Ghebi Damomohe in Lower Jeuno (I-7) for the Astral Covenant.')
     end
+    -- The chat message options (were Settings > ENM messages), right under the key items (user's ask).
+    local v = { S.chatDone == true }
+    if (imgui.Checkbox('Say "<ENM> recorded as done" in chat##enmcd', v)) then S.chatDone = v[1]; Save() end
+    C.Tip('When a used-up key item records Test Your Mite, Pulling the Strings or Pulling the Plug on the Resets tab.\nIt is still recorded; this only turns the chat line off.')
+    imgui.SameLine()
+    v = { S.chatFlorid == true }
+    if (imgui.Checkbox('Remind me in chat when I have a Florid Stone##enmcf', v)) then S.chatFlorid = v[1]; Save() end
+    C.Tip('Once each time you zone, while you hold a Florid Stone without the Astral Covenant.\nThe Resets tab still shows the reminder.')
 end
 
 local function DrawSettings()

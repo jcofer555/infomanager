@@ -862,7 +862,6 @@ function info.DrawResetsExtra(d)
         end
     end
     if (HW.msg) then imgui.TextDisabled(HW.msg) end
-    imgui.TextDisabled('Clipboard helper (auto import from Discord): Settings > Helpers.')
     if (imgui.CollapsingHeader('Alert when Highwind can spawn##hwalert')) then
         local v = { S.hwAlert.on == true }
         if (imgui.Checkbox('Alert me when an airship\'s Highwind can spawn again##hwaon', v)) then S.hwAlert.on = v[1]; Save() end

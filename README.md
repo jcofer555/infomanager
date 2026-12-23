@@ -56,7 +56,7 @@ These are **mock-ups**, not in-game screenshots: they are drawn in HTML to show 
 |---|---|
 | ![Main window: header with Total gil (click to switch to the character's gil), the tab bar and the Status tab](docs/screenshots/example_main.png) | ![Show / Hide bar](docs/screenshots/example_bar.png) |
 | ![Items tab with its Owned and Lookup subtabs](docs/screenshots/example_items.png) | ![Lists tab with To-Do, Friends and Blacklist subtabs](docs/screenshots/example_lists.png) |
-| ![Settings > Arrange tabs: tab order, combined tabs, order inside tabs](docs/screenshots/example_arrange.png) | ![Settings > General > Gil: gil session and the above / below alerts](docs/screenshots/example_gil.png) |
+| ![Settings > Arrange tabs: tab order, combined tabs, order inside tabs](docs/screenshots/example_arrange.png) | ![Settings > Gil: gil session and the above / below alerts](docs/screenshots/example_gil.png) |
 | ![Effects Reminders and the Tell party popup](docs/screenshots/example_effects.png) | ![Resets tab: Eco nations with the Yell LFP choice, ENM key items, Highwind](docs/screenshots/example_resets.png) |
 | ![Settings > Sync settings](docs/screenshots/example_sync.png) | ![Outpost warp window next to the teleporter's menu](docs/screenshots/example_outpost.png) |
 | ![Clock with the map grid square and the ring compass](docs/screenshots/example_clock.png) | ![Item reminder popup and the Bags window](docs/screenshots/example_reminder.png) |
@@ -95,14 +95,14 @@ These are two small windows drawn behind other windows: the **Gil window** (Gil,
 - **Show / Hide:** use the Gil and Items buttons on the Show / Hide bar.
 - **Shift + drag the Gil or Items window** to move it. Each has its own saved spot. Their bottom edge stays where you put it, so rows coming and going grow or shrink them upward (the Bags window works the same way).
 - Both have a faint grey background so the text is easy to read. With a theme picked, they use the theme's colors.
-- **Gil session:** under Total gil, the gil gained (or lost) this session and gil per hour, like XIUI. Settings > General > Gil turns it on or off, keeps it across reloads or not, and resets it (`/imgil reset`).
+- **Gil session:** under Total gil, the gil gained (or lost) this session and gil per hour, like XIUI. Settings > Gil turns it on or off, keeps it across reloads or not, and resets it (`/imgil reset`).
 - **Bags window:** its own window showing how full each bag you pick is, colored by how full it is (warning and danger percentages and colors are set in Settings > Bags). Shift + drag it anywhere; its spot is saved. Show or hide it with the Bags button on the Show / Hide bar. **Order in the Bags window** (Settings > Bags & reminders) moves bags up or down.
-- **Reminder dots:** each item row has a dot on the right. Reminders are saved per character, so each one can have its own. Click it to turn on a reminder: when you have none of that item outside town, a popup says so. The popup can **Snooze** (5 minutes to 2 hours), hide until you zone, until the addon reloads, or turn the reminder off. In Settings > General > Reminders you choose whether the popup stays open until you answer it or closes itself after 10 seconds to 5 minutes, and which jobs each reminder is for: the same jobs as its panel row, every job, or jobs you pick (main or sub). Warp counts Instant Warp, a Warp Cudgel, or Black Mage (main or sub) level 17+ with the Warp spell.
+- **Reminder dots:** each item row has a dot on the right. Reminders are saved per character, so each one can have its own. Click it to turn on a reminder: when you have none of that item outside town, a popup says so. The popup can **Snooze** (5 minutes to 2 hours), hide until you zone, until the addon reloads, or turn the reminder off. In Settings > Reminders you choose whether the popup stays open until you answer it or closes itself after 10 seconds to 5 minutes, and which jobs each reminder is for: the same jobs as its panel row, every job, or jobs you pick (main or sub). Warp counts Instant Warp, a Warp Cudgel, or Black Mage (main or sub) level 17+ with the Warp spell.
 
 
 ### Items window panel settings
 
-Open **Settings > General > Reminders > Food** (the **Items window panel** section; or type `/info item options`, which opens it directly) to turn the gil panel on or off and choose what shows under Gil and Total gil:
+Open **Settings > Reminders > Food** (the **Items window panel** section; or type `/info item options`, which opens it directly) to turn the gil panel on or off and choose what shows under Gil and Total gil:
 
 - turn each item row on or off, and hide it when you have none;
 - pick the main jobs it shows for (none picked = every job), and the sub jobs that can actually use it (Shihei and Shinobi-Tabi: NIN). Those sub jobs count only with **Also show rows my sub job can use** on;
@@ -125,7 +125,7 @@ The bottom bar shows your job, EXP, EXP/hr and TNL. While an EXP boost buff is o
 | `/find [text]` | Opens the window on the Items tab and searches for the text you typed |
 | `/info gil` | Shows or hides the Gil window |
 | `/info gil pos <x> <y>` | Moves the Gil window |
-| `/info item options` | Opens Settings > General > Reminders > Food (which rows the panel shows, colors, sizes) |
+| `/info item options` | Opens Settings > Reminders > Food (which rows the panel shows, colors, sizes) |
 | `/imgil reset` | Starts a new gil session on the panel |
 | `/clock` | Shows or hides the Vana'diel clock |
 | `/hwwatch` | Starts or stops the hidden Highwind clipboard helper (imports a copied Highwind TOD Bot reply) |
@@ -178,7 +178,7 @@ Your own shortcuts. Click **Record a button or key** and press it (hold another 
 
 ## Resets from key items
 
-**Test Your Mite**, **Pulling the Strings** and **Pulling the Plug** read your key items (from the list the server sends when you zone): the Resets tab shows each as **ready** when you hold its entry key item (Astral Covenant, Shaft Gate Operating Dial, Censer of Acrimony). If you hold a **Florid Stone** but not the Astral Covenant, it reminds you in chat and on the Resets tab to trade it to Ghebi Damomohe in Lower Jeuno (I-7). The fight is recorded as done (same as `/testyourmite` etc.) when chat says its boss was defeated (Pasuk, Fantoccini, Memory Receptacle) or when the key item gets used up.
+**Test Your Mite**, **Pulling the Strings** and **Pulling the Plug** read your key items (from the list the server sends when you zone): the Resets tab shows each as **ready** when you hold its entry key item (Astral Covenant, Shaft Gate Operating Dial, Censer of Acrimony). If you hold a **Florid Stone** but not the Astral Covenant, it reminds you in chat and on the Resets tab to trade it to Ghebi Damomohe in Lower Jeuno (I-7). The fight is recorded as done (same as `/testyourmite` etc.) when chat says its boss was defeated (Pasuk, Fantoccini, Memory Receptacle) or when the key item gets used up. Click an ENM there to list it as available in the table above (for one you cleared by mistake; the row says *added by hand*). The two chat message options ("recorded as done" and the Florid Stone reminder) sit right under that line.
 
 ## Lists tab
 
@@ -198,7 +198,7 @@ Light. Your pick is saved in `window_settings.lua`.
 
 **Last food:** when you eat something, the line under your job and EXP (shown on every tab) says what it was and when, for each character.
 
-Settings > General > Reminders > **Effects**: one list of effects to keep up. **Food** is the first entry (on by default); add anything an ability or spell puts on you (Protect, Haste, Berserk, Reraise, Signet...; type part of the name and pick it from the game's list; effects with variants like Copy Image (2) / (3) / (4+) count as one, so it only reminds when none is on). When an effect isn't on, outside town, it says so in chat (plus an optional screen flash and/or beep). Each entry has the same options, in minutes or seconds (pick per entry, for short effects like Copy Image): time without it before the first reminder, remind again every N minutes (0 = once), warn N minutes before it wears off, whether zoning restarts the count, and whether to remind in town too. Each can be ticked off or removed. **Tell me the moment it drops** says so right away (e.g. when all your Copy Image shadows are taken at once) instead of waiting for the first reminder. **When it wears off, offer a "Tell party" button** (off by default) pops up a small window with a **Tell party** button ("Protect wore off." in /p); nothing is said unless you click it or press a Bindings shortcut set to *Send the wore-off party message*, so it stays within HorizonXI's no-automation rule. **Show the Tell party popup now** shows a preview (its button sends nothing); drag the popup where you want it and it opens there from then on (**Put the popup back** resets it). Each entry's **Counts as on when you have** checkboxes show which game effects count for it (untick any you don't want; Third Eye is its own effect, separate from Copy Image).
+Settings > Reminders > **Effects**: one list of effects to keep up. **Food** is the first entry (on by default); add anything an ability or spell puts on you (Protect, Haste, Berserk, Reraise, Signet...; type part of the name and pick it from the game's list; effects with variants like Copy Image (2) / (3) / (4+) count as one, so it only reminds when none is on). When an effect isn't on, outside town, it says so in chat (plus an optional screen flash and/or beep). Each entry has the same options, in minutes or seconds (pick per entry, for short effects like Copy Image): time without it before the first reminder, remind again every N minutes (0 = once), warn N minutes before it wears off, whether zoning restarts the count, and whether to remind in town too. Each can be ticked off or removed. **Tell me the moment it drops** says so right away (e.g. when all your Copy Image shadows are taken at once) instead of waiting for the first reminder. **When it wears off, offer a "Tell party" button** (off by default) pops up a small window with a **Tell party** button ("Protect wore off." in /p); nothing is said unless you click it or press a Bindings shortcut set to *Send the wore-off party message*, so it stays within HorizonXI's no-automation rule. **Show the Tell party popup now** shows a preview (its button sends nothing); drag the popup where you want it and it opens there from then on (**Put the popup back** resets it). Each entry's **Counts as on when you have** checkboxes show which game effects count for it (untick any you don't want; Third Eye is its own effect, separate from Copy Image).
 
 **Ding!** (same page, on by default): when you attain a new level, a button shows for 10 seconds; clicking it says "Ding! <job> <level>" (e.g. *Ding! BST 62*) in linkshell and linkshell 2. Nothing is said unless you click it. **Test** shows it without sending.
 
@@ -269,11 +269,11 @@ Each EXP or limit point gain in chat ("You gain 120 experience points", includin
 
 ## Settings tab
 
-The Settings tab has these pages: **General** (with its own tabs: Reminders (with Food and Effects tabs; Food holds the Items window panel settings), Gil, ENM messages, Window & checks, Helpers, Window layers and Outpost warps, plus Aggro warning), Bags, Clock, TrueFont, TrueFPS, Arrange tabs, Show / Hide bar, Sync settings and Credits.
+The Settings tab has these pages: **General** (at the top: Always on top and Hide overlays, **Exp Bar**, **Help tooltips**, the **Show / Hide bar** with its buttons, and **Update wiki data** (the **?** button explains it); then its own tabs: **Checks**, Aggro warning, Helpers, **Windows** and Outpost warps), Bags, **Reminders** (Food and Effects tabs; Food holds the Items window panel settings), **Gil**, Clock, TrueFont, TrueFPS, Arrange tabs, Credits and Sync settings. The keyboard Esc x3 and controller shortcuts are on the **Bindings** tab (Built-in shortcuts), and the ENM chat message options are on the **Resets** tab under the ENM key items.
 
-**Aggro warning** (Settings > General > Aggro warning): the tint on / off, **Off while on a chocobo** (back on with 1 minute left) and **Ignore monsters this many yalms above / below** (0 = every height). The Aggro checkbox above the tabs still turns the tint on or off.
+**Aggro warning** (Settings > General > Aggro warning): the tint on / off, **Sound distance (blue)** and **Sight distance (red)** in yalms (13 and 20 by default), **Off while on a chocobo** (back on with 1 minute left) and **Ignore monsters this many yalms above / below** (0 = every height). The Aggro checkbox above the tabs still turns the tint on or off.
 
-**Gil** (Settings > General > Gil): the gil session options, plus two alerts: **Tell me when my gil goes above an amount** and **Tell me when my gil falls below an amount**. Each has its own amount, chat line (`{gil}`, and `{amount}` for the low one) and flash / sound, and tells you once each time you cross it.
+**Gil** (Settings > Gil): the gil session options, plus two alerts: **Tell me when my gil goes above an amount** and **Tell me when my gil falls below an amount**. Each has its own amount, chat line (`{gil}`, and `{amount}` for the low one) and flash / sound, and tells you once each time you cross it.
 
 In the Character Info window, click **Total gil** at the top to switch it to the selected character's gil; click again to go back to the total.
 
@@ -291,13 +291,13 @@ Every Up / Down list in the addon (tabs, combined tabs, order inside tabs, Show 
 
 **Reset to defaults:** most Settings pages have a **Reset to defaults** button at the bottom (it asks first). It resets only that page's settings, never your own data: lists, friends and their keys, the blacklist, reminders, effects in your list, history and so on are kept. The Items window panel and the Show / Hide bar keep their own reset buttons.
 
-**Controller tabs** (General > Window & checks, on by default): while the Character Info window is showing, D-pad Left / Right moves a highlight over the tabs (shown at the top of the window) and A opens that tab. Only those presses are kept from the game, and A only while the highlight is up (4 seconds after your last press). B x3 / X x3 still hide / show the window.
+**Controller tabs** (Bindings tab > Built-in shortcuts, on by default): while the Character Info window is showing, D-pad Left / Right moves a highlight over the tabs (shown at the top of the window) and A opens that tab. Only those presses are kept from the game, and A only while the highlight is up (4 seconds after your last press). B x3 / X x3 still hide / show the window.
 
-**Window layers:** for each window (Character Info, Show / Hide bar, Bags, Timers, Clock, Bottom bar) pick Normal, **Always on top** or **Always behind**. The Clock is behind by default. The Gil and Items windows are drawn on the screen itself, so they're always behind.
+**Windows** (Settings > General > Windows): show or hide each window (the same as the Show / Hide bar's buttons, plus the bar itself and the Exp Bar), and pick a layer for each: Normal, **Always on top** or **Always behind** (Character Info, Show / Hide bar, Bags, Timers, Clock, Exp Bar, Gil, Items, Cooldowns, the reminder and wore-off popups, Ding!, Outpost warps, Walkthrough, Key item and the Log out / Shut down prompt). The Clock is behind by default. Gil, Items and Cooldowns are drawn on the screen itself: Always on top draws them over everything, otherwise they sit under the windows.
 
-**Help tooltips** (General > Window & checks) turns off the help text that pops up over buttons and options. Item tooltips still show.
+**Help tooltips** (Settings > General) turns off the help text that pops up over buttons and options. Item tooltips still show.
 
-**General > Window & checks**
+**General and General > Checks**
 
 **Window:** **Always on top** keeps the Character Info window and the walkthrough and key item windows in front of other addon windows (XIUI and others). Other windows still come forward while you click or drag them.
 XIUI (and similar overlays) draws on a layer that is always above every window, so the only way to keep it from covering the Character Info window is to hide it. With Always on top on, **Hide XIUI and other overlays while the window is open** (on by default) hides Ashita's on-screen text and overlays, which XIUI follows, while the window is showing, and brings them back as soon as you hide it.
@@ -306,7 +306,7 @@ XIUI (and similar overlays) draws on a layer that is always above every window, 
 
 **Auto /checkparam every 60 seconds** (a background check) refreshes the Status details while the window is showing. It never runs while zoning or for 20 seconds after, and its lines are kept out of chat.
 
-**Background checks:** untick to stop one from running: the aggro tint, the gil panel, the bottom bar, EXP boost tracking, currency capture, conquest capture, key item capture, quest and mission log capture (this is also how the addon tells if your subjob is unlocked), fame and clamming from chat, the controller shortcut (on an Xbox controller, press **B three times quickly** to hide the Character Info window and **X three times quickly** to show it; the presses still reach the game), and the keyboard shortcut (press **Esc three times quickly** to hide the window; Esc still reaches the game). Hover a check to see what it does. Choices are saved in `window_settings.lua`.
+**Background checks:** untick to stop one from running: the aggro tint, the gil panel, EXP boost tracking, currency capture, conquest capture, key item capture, quest and mission log capture (this is also how the addon tells if your subjob is unlocked), fame and clamming from chat, the controller shortcut (on an Xbox controller, press **B three times quickly** to hide the Character Info window and **X three times quickly** to show it; the presses still reach the game), and the keyboard shortcut (press **Esc three times quickly** to hide the window; Esc still reaches the game). Hover a check to see what it does. Choices are saved in `window_settings.lua`.
 
 **Items window panel** is the panel's on/off switch plus its item rows, colors and sizes (see [Items window panel settings](#items-window-panel-settings)).
 

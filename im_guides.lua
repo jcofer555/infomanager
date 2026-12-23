@@ -115,7 +115,7 @@ local function Draw()
     pcall(CheckUpdate)
     if (G.data == nil) then G.data = C.LoadData('guides_data.lua') or {} end
     if (C.WikiFrozen()) then
-        imgui.TextDisabled('Wiki data updates are off (Settings > General > Wiki data).')
+        imgui.TextDisabled('Wiki data updates are off (Settings > General).')
     else
         if (imgui.SmallButton(upd.busy and 'Downloading...##gdupd' or 'Get the newest wiki data##gdupd') and not upd.busy) then StartUpdate() end
         C.Tip('Downloads the newest guides, quest and mission walkthroughs, battles, weapon skills and aggressive monsters.\nThey are rebuilt from the HorizonXI wiki every week.')
@@ -190,10 +190,15 @@ local function DrawWikiSettings()
         end
         info.SaveWindowSettings()
     end
-    imgui.TextDisabled('Guides, quest and mission walkthroughs, battles, weapon skills and aggressive monsters are')
-    imgui.TextDisabled('rebuilt from the HorizonXI wiki every week; the Guides tab button downloads them.')
-    imgui.TextDisabled('Off: the button is hidden, and the addon keeps using copies of the files you have now')
-    imgui.TextDisabled('(saved in config\\addons\\infomanager\\data_frozen), even when the addon itself is updated.')
+    -- The explanation sits behind a ? button (user's ask).
+    imgui.SameLine()
+    if (imgui.SmallButton('?##wkhelp')) then G.wikiHelp = not G.wikiHelp end
+    if (G.wikiHelp) then
+        imgui.TextDisabled('Guides, quest and mission walkthroughs, battles, weapon skills and aggressive monsters are')
+        imgui.TextDisabled('rebuilt from the HorizonXI wiki every week; the Guides tab button downloads them.')
+        imgui.TextDisabled('Off: the button is hidden, and the addon keeps using copies of the files you have now')
+        imgui.TextDisabled('(saved in config\\addons\\infomanager\\data_frozen), even when the addon itself is updated.')
+    end
     if (G.wikiMsg) then imgui.Text(G.wikiMsg) end
 end
 M.settings = { { name = 'Wiki data', draw = DrawWikiSettings } }
