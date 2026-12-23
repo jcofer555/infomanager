@@ -407,9 +407,14 @@ local function DrawEffectPending()
             end
         end
         local drop = nil
+        -- The buttons line up in one column (user's ask): they start after the longest line.
+        local textW = 0
+        for _, p in ipairs(efPending) do textW = math.max(textW, C.TextW(p.name .. ' wore off.')) end
+        local okX, x0 = pcall(imgui.GetCursorPosX)
+        x0 = (okX and tonumber(x0)) or 8
         for i, p in ipairs(efPending) do
             imgui.Text(p.name .. ' wore off.')
-            imgui.SameLine()
+            imgui.SameLine(x0 + textW + 12)
             if (p.test) then
                 if (imgui.SmallButton('Tell party##efp' .. i)) then ctx.say('(Preview: this would say "' .. p.name .. ' wore off." in party chat.)'); drop = i end
             elseif (imgui.SmallButton('Tell party##efp' .. i)) then C.Queue('/p ' .. p.name .. ' wore off.'); drop = i end
