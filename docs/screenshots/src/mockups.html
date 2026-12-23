@@ -1,0 +1,158 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+body{margin:0;background:linear-gradient(135deg,#2f4a3a,#4a5a3e 60%,#6b6a4a);font-family:"DejaVu Sans Mono",monospace;font-size:15px;color:#e8e8e8;padding:20px}
+.shot{display:inline-block;padding:18px;background:linear-gradient(135deg,#2f4a3a,#4f5d42 60%,#6b6a4a);margin:10px;vertical-align:top}
+.win{background:#0f0f10;border:1px solid #3d4a66;min-width:300px}
+.title{background:#294a7a;padding:6px 12px}
+.body{padding:8px 12px}
+.tabs{display:flex;flex-wrap:wrap;gap:3px;margin:4px 0 8px;border-bottom:1px solid #3b6fb5;padding-bottom:0}
+.tab{background:#1f3b63;padding:3px 9px;border-radius:3px 3px 0 0}
+.tab.on{background:#3b7dd8}
+.sub .tab{background:#253247}.sub .tab.on{background:#4a73a8}
+.btn{display:inline-block;background:#2b4d7e;padding:1px 7px;border-radius:2px;margin:1px 2px}
+.btn.big{padding:3px 9px}
+.dis{color:#8a8a8a}.grn{color:#66ff66}.org{color:#ffa31a}.red{color:#ff5555}.yel{color:#ffd24d}
+.chk{display:inline-block;width:13px;height:13px;border:1px solid #555;background:#232733;vertical-align:-2px;margin-right:6px}
+.chk.on{background:#3b7dd8;border-color:#3b7dd8}
+.rad{display:inline-block;width:12px;height:12px;border-radius:7px;border:1px solid #666;background:#232733;vertical-align:-2px;margin-right:5px}
+.rad.on{background:radial-gradient(#cfe0ff 35%,#3b7dd8 40%)}
+table{border-collapse:collapse;width:100%;margin:4px 0}
+td,th{padding:3px 8px;text-align:left;border-bottom:1px solid #222}
+th{background:#252a3a}
+tr:nth-child(even) td{background:#16171c}
+.hdr{background:#2a3c5c;padding:3px 8px;margin:6px 0 4px}
+.sep{border-top:1px solid #444;margin:7px 0}
+.pop{position:absolute;background:#16161a;border:1px solid #556;padding:6px 10px;box-shadow:0 4px 14px #000a}
+.sel{padding:2px 6px}.sel.hi{background:#2b4d7e}
+.input{display:inline-block;background:#232733;padding:1px 6px;min-width:120px;border:1px solid #333}
+.game{background:linear-gradient(#20263acc,#14182add);border:2px solid #8a8fa8;border-radius:6px;padding:8px 14px;font-family:serif;font-size:17px;color:#f0f0f0}
+.game .row.hi{background:#3c4c8a88}
+.barw{display:inline-flex;gap:4px;background:#0f0f10cc;padding:5px;border:1px solid #3d4a66}
+.bar{display:inline-block;height:14px;background:#2a2a40;border:1px solid #444;vertical-align:-2px;position:relative}.bar i{position:absolute;left:0;top:0;bottom:0;background:#8a6fd0}.bar b{position:relative;font-weight:normal;font-size:11px;padding-left:6px}
+.lbl{display:inline-block;width:110px}
+.note{font-size:12px;color:#ccc;margin-top:6px}
+</style></head><body>
+<div class="shot" id="s_main"><div class="win" style="width:900px"><div class="title">Character Info</div><div class="body"><div><span class="lbl">Character</span><span class="input">Adventurer</span> <span class="btn">Hide</span> &nbsp; <u>Total gil: 4,812,350</u></div>
+<div><span class="dis">Theme</span> <span class="input" style="min-width:90px">Default</span> &nbsp;<span class="chk on"></span>Aggro warning tint &nbsp; <span class="chk"></span>Always on top</div>
+<div>BST 61 / NIN 30 &nbsp; EXP 17,265/20,000 &nbsp; TNL 2,735</div><div class="tabs"><span class="tab on">Status</span><span class="tab">Jobs</span><span class="tab">Skills</span><span class="tab">Rank</span><span class="tab">Currencies</span><span class="tab">Resets</span><span class="tab">Warps</span><span class="tab">Key Items</span><span class="tab">Quests</span><span class="tab">Missions</span><span class="tab">Items</span><span class="tab">Lists</span><span class="tab">History</span><span class="tab">Timers</span><span class="tab">Bindings</span><span class="tab">Settings</span></div><table style="width:auto"><tr><td style="vertical-align:top;border:0">
+<table style="width:220px"><tr><td>HP</td><td>1,104</td></tr><tr><td>MP</td><td>682</td></tr><tr><td>STR</td><td>62 +8</td></tr><tr><td>DEX</td><td>66 +12</td></tr><tr><td>VIT</td><td>58 +5</td></tr><tr><td>AGI</td><td>61</td></tr><tr><td>INT</td><td>70 +4</td></tr><tr><td>MND</td><td>72 +6</td></tr><tr><td>CHR</td><td>74 +10</td></tr><tr><td>Attack</td><td>312</td></tr><tr><td>Defense</td><td>298</td></tr></table>
+</td><td style="vertical-align:top;border:0"><table style="width:260px"><tr><td>Accuracy</td><td>288</td></tr><tr><td>Evasion</td><td>241</td></tr><tr><td>Magic Accuracy</td><td>+12</td></tr><tr><td>Magic Evasion</td><td>+18</td></tr><tr><td>Haste</td><td>10%</td></tr></table>
+</td><td style="vertical-align:top;border:0"><div class="hdr">Last mob: Goblin Leecher</div><table style="width:230px"><tr><td>Hit rate</td><td class="grn">93%</td></tr><tr><td>Crit rate</td><td>8%</td></tr><tr><td>Evaded</td><td>4 / 51</td></tr></table></td></tr></table>
+</div></div></div>
+
+<div class="shot" id="s_items"><div class="win" style="width:760px"><div class="title">Character Info</div><div class="body"><div class="tabs"><span class="tab">Status</span><span class="tab">Jobs</span><span class="tab">Skills</span><span class="tab">Rank</span><span class="tab">Currencies</span><span class="tab">Resets</span><span class="tab">Warps</span><span class="tab">Key Items</span><span class="tab">Quests</span><span class="tab">Missions</span><span class="tab on">Items</span><span class="tab">Lists</span><span class="tab">History</span><span class="tab">Timers</span><span class="tab">Bindings</span><span class="tab">Settings</span></div><div class="tabs sub"><span class="tab on">Owned</span><span class="tab">Lookup</span></div>
+<div><span class="lbl">Search:</span><span class="input" style="min-width:210px">silent oil</span> <span class="chk on"></span>All characters</div>
+<table style="width:auto"><tr><th>Item</th><th>Character</th><th>Where</th><th>Count</th></tr>
+<tr><td>Silent Oil</td><td>Adventurer</td><td>Inventory</td><td>12</td></tr>
+<tr><td>Silent Oil</td><td>Adventurer</td><td>Mog Satchel</td><td>24</td></tr>
+<tr><td>Silent Oil</td><td>Altchar</td><td>Mog Safe</td><td>6</td></tr></table>
+<div class="dis">Total: 42</div></div></div></div>
+
+<div class="shot" id="s_lists"><div class="win" style="width:760px"><div class="title">Character Info</div><div class="body"><div class="tabs"><span class="tab">Status</span><span class="tab">Jobs</span><span class="tab">Skills</span><span class="tab">Rank</span><span class="tab">Currencies</span><span class="tab">Resets</span><span class="tab">Warps</span><span class="tab">Key Items</span><span class="tab">Quests</span><span class="tab">Missions</span><span class="tab">Items</span><span class="tab on">Lists</span><span class="tab">History</span><span class="tab">Timers</span><span class="tab">Bindings</span><span class="tab">Settings</span></div><div class="tabs sub"><span class="tab">To-Do</span><span class="tab on">Friends</span><span class="tab">Blacklist</span></div>
+<div>Name <span class="input">Friendname</span> Note <span class="input">LS mate</span> <span class="btn">Add</span> <span class="btn">Use target</span> <span class="btn">Blacklist</span></div>
+<table><tr><th>Name</th><th>Zone</th><th>Note</th><th></th></tr>
+<tr><td>Tarutaru</td><td class="grn">Batallia Downs (J-8)</td><td>static</td><td><span class="btn">Tell</span><span class="btn">Key</span><span class="btn">Blacklist</span></td></tr>
+<tr><td>Elvaan</td><td>Port Jeuno <span class="dis">(party)</span></td><td>crafter</td><td><span class="btn">Tell</span><span class="btn">Key</span><span class="btn">Blacklist</span></td></tr>
+<tr><td>Mithra</td><td class="dis">last seen 2h ago, Qufim</td><td></td><td><span class="btn">Tell</span><span class="btn">Key</span><span class="btn">Blacklist</span></td></tr></table>
+</div></div></div>
+
+<div class="shot" id="s_arrange"><div class="win" style="width:860px"><div class="title">Character Info</div><div class="body"><div class="tabs"><span class="tab">Status</span><span class="tab">Jobs</span><span class="tab">Skills</span><span class="tab">Rank</span><span class="tab">Currencies</span><span class="tab">Resets</span><span class="tab">Warps</span><span class="tab">Key Items</span><span class="tab">Quests</span><span class="tab">Missions</span><span class="tab">Items</span><span class="tab">Lists</span><span class="tab">History</span><span class="tab">Timers</span><span class="tab">Bindings</span><span class="tab on">Settings</span></div><div class="tabs sub"><span class="tab">General</span><span class="tab">Bags</span><span class="tab">Reminders</span><span class="tab">Gil</span><span class="tab">Clock</span><span class="tab">TrueFont</span><span class="tab">TrueFPS</span><span class="tab on">Arrange tabs</span><span class="tab">Credits</span><span class="tab">Sync settings</span></div><b>Tabs</b><div class="dis">Untick a tab to take it off the tab bar (it still shows inside any combined tab it is in).</div>
+<table>
+<tr><td><span class="chk on"></span>Status</td><td><span class="dis">Top &nbsp;Up</span> <span class="btn">Down</span><span class="btn">Bottom</span></td></tr>
+<tr><td><span class="chk on"></span>Resets</td><td><span class="btn">Top</span><span class="btn">Up</span><span class="btn">Down</span><span class="btn">Bottom</span></td></tr>
+<tr><td><span class="chk on"></span>Items &nbsp;<span class="dis">(holds: Owned, Lookup)</span></td><td><span class="btn">Top</span><span class="btn">Up</span><span class="btn">Down</span><span class="btn">Bottom</span></td></tr>
+<tr><td><span class="chk"></span>Owned</td><td><span class="btn">Top</span><span class="btn">Up</span><span class="btn">Down</span><span class="btn">Bottom</span></td></tr>
+<tr><td><span class="chk on"></span>Lists &nbsp;<span class="dis">(holds: To-Do, Friends, Blacklist)</span></td><td><span class="btn">Top</span><span class="btn">Up</span><span class="dis">Down &nbsp;Bottom</span></td></tr></table>
+<div class="sep"></div><b>Combined tabs</b>
+<div>Show the tabs in it as: <span class="rad on"></span>Subtabs <span class="rad"></span>Sections on one page &nbsp; <span class="input">My stuff</span> <span class="btn big">Make a combined tab</span></div>
+<div class="hdr">▼ Items &nbsp;(2 tabs as subtabs)</div>
+<div style="padding-left:12px">Show as: <span class="rad on"></span>Subtabs <span class="rad"></span>Sections on one page<br>
+1. Owned &nbsp;&nbsp;<span class="dis">Top &nbsp;Up</span> <span class="btn">Down</span><span class="btn">Bottom</span> <span class="btn">Take out</span> <span class="input" style="min-width:90px">Move to...</span><br>
+2. Lookup &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="btn">Top</span><span class="btn">Up</span> <span class="dis">Down &nbsp;Bottom</span> <span class="btn">Take out</span> <span class="input" style="min-width:90px">Move to...</span><br>
+<span class="input">Add a tab...</span> &nbsp;<span class="input">Items</span> <span class="btn">Rename</span> <span class="btn">Delete</span></div>
+<div class="hdr">▶ Lists &nbsp;(3 tabs as subtabs)</div>
+<div class="sep"></div><b>Order inside tabs</b>
+<div class="hdr">▼ Warps tab</div><div style="padding-left:12px">1. Outpost Warps <span class="dis">Top &nbsp;Up</span> <span class="btn">Down</span><span class="btn">Bottom</span><br>2. Teleports &nbsp;&nbsp;&nbsp;&nbsp;<span class="btn">Top</span><span class="btn">Up</span> <span class="dis">Down &nbsp;Bottom</span></div>
+</div></div></div>
+
+<div class="shot" id="s_gil"><div class="win" style="width:820px"><div class="title">Character Info</div><div class="body"><div class="tabs"><span class="tab">Status</span><span class="tab">Jobs</span><span class="tab">Skills</span><span class="tab">Rank</span><span class="tab">Currencies</span><span class="tab">Resets</span><span class="tab">Warps</span><span class="tab">Key Items</span><span class="tab">Quests</span><span class="tab">Missions</span><span class="tab">Items</span><span class="tab">Lists</span><span class="tab">History</span><span class="tab">Timers</span><span class="tab">Bindings</span><span class="tab on">Settings</span></div><div class="tabs sub"><span class="tab">General</span><span class="tab">Bags</span><span class="tab">Reminders</span><span class="tab on">Gil</span><span class="tab">Clock</span><span class="tab">TrueFont</span><span class="tab">TrueFPS</span><span class="tab">Arrange tabs</span><span class="tab">Credits</span><span class="tab">Sync settings</span></div><b>Gil session</b><br><span class="chk on"></span>Show gil gained this session on the panel<br><span class="chk on"></span>Also show gil per hour<br><span class="btn big">Reset session now</span>
+<div class="sep"></div><b>Gil alerts</b><br>
+<span class="chk on"></span>Tell me when my gil goes above an amount<div style="padding-left:18px"><span class="input">5,000,000</span> Amount<br><span class="chk on"></span>Chat message <span class="input" style="min-width:250px">Gil goal reached: {gil} gil!</span><br><span class="chk on"></span>Flash the screen &nbsp; <span class="chk on"></span>Play a sound <span class="btn">Test</span></div>
+<span class="chk on"></span>Tell me when my gil falls below an amount<div style="padding-left:18px"><span class="input">100,000</span> Amount<br><span class="chk on"></span>Chat message <span class="input" style="min-width:250px">Gil is below {amount}: {gil} gil.</span><br><span class="chk"></span>Flash the screen &nbsp; <span class="chk on"></span>Play a sound <span class="btn">Test</span></div>
+<div class="sep"></div><span class="btn">Reset to defaults</span></div></div></div>
+
+<div class="shot" id="s_effects" style="position:relative;width:900px;height:640px"><div class="win" style="width:860px"><div class="title">Character Info</div><div class="body"><div class="tabs"><span class="tab">Status</span><span class="tab">Jobs</span><span class="tab">Skills</span><span class="tab">Rank</span><span class="tab">Currencies</span><span class="tab">Resets</span><span class="tab">Warps</span><span class="tab">Key Items</span><span class="tab">Quests</span><span class="tab">Missions</span><span class="tab">Items</span><span class="tab">Lists</span><span class="tab">History</span><span class="tab">Timers</span><span class="tab">Bindings</span><span class="tab on">Settings</span></div><div class="tabs sub"><span class="tab">General</span><span class="tab">Bags</span><span class="tab on">Reminders</span><span class="tab">Gil</span><span class="tab">Clock</span><span class="tab">TrueFont</span><span class="tab">TrueFPS</span><span class="tab">Arrange tabs</span><span class="tab">Credits</span><span class="tab">Sync settings</span></div><div class="tabs sub"><span class="tab">Food</span><span class="tab on">Effects</span></div>
+<div><span class="input" style="min-width:200px">Copy Image</span> <span class="btn big">Add effect</span></div>
+<div class="hdr">▼ Food &nbsp;<span class="grn">on</span></div>
+<div class="hdr">▼ Copy Image &nbsp;<span class="grn">on</span> &nbsp;<span class="btn">Remove</span></div>
+<div style="padding-left:14px">Times in: <span class="rad"></span>minutes <span class="rad on"></span>seconds<br>
+<span class="chk on"></span>Only tell me when it wears off<br>
+<span class="chk on"></span>When it wears off, offer a "Tell party" button<br>
+<span class="dis">Counts as on when you have:</span><br><span class="chk on"></span>Copy Image &nbsp;<span class="chk on"></span>Copy Image (2) &nbsp;<span class="chk on"></span>Copy Image (3) &nbsp;<span class="chk on"></span>Copy Image (4+) &nbsp;<span class="chk"></span>Third Eye<br>
+<span class="dis">How it tells you:</span><br><span class="chk on"></span>Message in chat &nbsp;<span class="chk on"></span>Flash the screen &nbsp;<span class="chk"></span>Play a sound</div>
+<div class="hdr">▶ Protect &nbsp;<span class="dis">off</span></div>
+<div class="sep"></div><span class="chk on"></span>When I level up, show a "Ding!" button for 10 seconds <span class="btn">Test</span></div></div>
+<div class="pop" style="left:20px;top:540px;white-space:nowrap"><table style="width:auto;margin:0"><tr><td style="border:0">Copy Image wore off.</td><td style="border:0"><span class="btn">Tell party</span><span class="btn">x</span></td></tr><tr><td style="border:0">Protect wore off.</td><td style="border:0"><span class="btn">Tell party</span><span class="btn">x</span></td></tr></table></div>
+<div class="pop" style="left:460px;top:560px"><span class="btn big">Ding! BST 62</span></div></div>
+
+<div class="shot" id="s_resets" style="position:relative;width:980px;height:520px"><div class="win" style="width:900px"><div class="title">Character Info</div><div class="body"><div class="tabs"><span class="tab">Status</span><span class="tab">Jobs</span><span class="tab">Skills</span><span class="tab">Rank</span><span class="tab">Currencies</span><span class="tab on">Resets</span><span class="tab">Warps</span><span class="tab">Key Items</span><span class="tab">Quests</span><span class="tab">Missions</span><span class="tab">Items</span><span class="tab">Lists</span><span class="tab">History</span><span class="tab">Timers</span><span class="tab">Bindings</span><span class="tab">Settings</span></div><table style="width:auto"><tr><th>Event</th><th>Available</th><th></th></tr><tr><td>Eco Warrior - 12/21/2026 9:14PM</td><td>No</td><td><span class="btn">Clear</span></td></tr><tr><td>Test Your Mite - 12/20/2026 6:02PM</td><td class="grn">Yes</td><td><span class="btn">Clear</span></td></tr></table>
+<b>Eco Warrior Nations</b><div class="sep"></div>
+<div>Bastok &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Ore &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Sneak needed &nbsp;&nbsp; <span class="btn">Yell LFP</span></div>
+<div class="dis">San d'Oria &nbsp; Stalagmite &nbsp; Sneak needed &nbsp;&nbsp; <span class="btn">Yell LFP</span></div>
+<div>Windurst &nbsp;&nbsp; Meat &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Invisible &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; <span class="btn">Yell LFP</span></div>
+<div class="sep"></div><b>ENM key items</b> <span class="dis">(click one to mark it available again)</span>
+<div><span class="grn">Test Your Mite: ready</span> &nbsp;<span class="dis">Pulling the Strings: ready (added by hand)</span> &nbsp;<span class="dis">Pulling the Plug: no key item</span></div>
+<div><span class="chk on"></span>Say "&lt;ENM&gt; recorded as done" in chat &nbsp; <span class="chk on"></span>Remind me in chat when I have a Florid Stone</div>
+<div class="sep"></div><b>Highwind on the airships</b>
+<table style="width:auto"><tr><th>Airship</th><th>Can spawn</th></tr><tr><td>Bastok</td><td class="org">in 1h 20m (05:42)</td></tr><tr><td>Kazham</td><td class="grn">Unknown</td></tr></table></div></div><div class="pop" style="left:540px;top:190px"><div class="dis">Yell that you are a...</div><div class="sel">Summoner</div><div class="sel hi">Puller</div><div class="sel">Summoner or Puller</div><div class="dis" style="font-size:12px;margin-top:4px">Yells: {Fisherman} {Looking for Party} Eco {Bastok} {/tell}</div></div></div>
+
+<div class="shot" id="s_sync"><div class="win" style="width:860px"><div class="title">Character Info</div><div class="body"><div class="tabs"><span class="tab">Status</span><span class="tab">Jobs</span><span class="tab">Skills</span><span class="tab">Rank</span><span class="tab">Currencies</span><span class="tab">Resets</span><span class="tab">Warps</span><span class="tab">Key Items</span><span class="tab">Quests</span><span class="tab">Missions</span><span class="tab">Items</span><span class="tab">Lists</span><span class="tab">History</span><span class="tab">Timers</span><span class="tab">Bindings</span><span class="tab on">Settings</span></div><div class="tabs sub"><span class="tab">General</span><span class="tab">Bags</span><span class="tab">Reminders</span><span class="tab">Gil</span><span class="tab">Clock</span><span class="tab">TrueFont</span><span class="tab">TrueFPS</span><span class="tab">Arrange tabs</span><span class="tab">Credits</span><span class="tab on">Sync settings</span></div><div>Share your settings with another player who uses InfoManager. Nothing is sent by the game: you pass them a code (or a file) yourself.</div><div class="sep"></div>
+<b>Share my settings</b> &nbsp;<span class="btn">All</span><span class="btn">None</span><br>
+<span class="chk on"></span>Tab layout (order, hidden tabs, combined tabs, order inside tabs)<br><span class="chk on"></span>Window, background checks, aggro warning, layers and theme<br><span class="chk on"></span>Show / Hide bar buttons<br><span class="chk"></span>Bags window options<br><span class="chk on"></span>Effects Reminders (added to theirs)<br><span class="chk on"></span>Bindings (added to theirs)<br><span class="chk"></span>Friends names and notes (added to theirs; no location keys)<br>
+<span class="btn big">Make the code</span> <span class="btn big">Copy to clipboard</span> <span class="btn big">Save as a file</span><div class="dis">The code is 1,312 characters.</div>
+<div class="sep"></div><b>Use settings from another player</b><br><span class="btn big">Read code from clipboard</span> <span class="btn big">Read sync_in.txt</span><br>
+From Friendname, made 2026-12-22 04:30. Tick what to take:<br><span class="chk on"></span>Tab layout ... &nbsp;<span class="chk on"></span>Bindings (added to theirs)<br>
+<span class="btn big">Import these</span> <span class="btn big">Cancel</span>
+</div></div></div>
+
+<div class="shot" id="s_outpost" style="position:relative;width:860px;height:230px">
+<div class="game" style="position:absolute;left:20px;top:30px;width:300px"><div>Where would you like to go?</div><div class="row">Ronfaure</div><div class="row hi">▶ Norvallen</div><div class="row">Kuzotz</div><div class="row">Next Page</div></div>
+<div class="game" style="position:absolute;left:350px;top:20px;width:480px;font-size:15px"><div style="font-family:monospace;font-size:14px">
+<table><tr><th>Region</th><th>Zone</th><th>Gil (yours / other)</th><th>Lv</th></tr>
+<tr><td>Ronfaure</td><td>West Ronfaure</td><td>20 / 200</td><td>20</td></tr>
+<tr style="background:#3c4c8a"><td>Norvallen</td><td>Jugner Forest</td><td>25 / 250</td><td>25</td></tr>
+<tr><td>Kuzotz</td><td>Eastern Altepa</td><td>40 / 400</td><td>40</td></tr></table>
+<span class="btn">Switch to Jeuno prices</span> <br><span class="dis">The highlight follows your Up / Down / A</span></div></div>
+</div>
+
+<div class="shot" id="s_bar"><div class="barw"><span class="btn big">Hide Main</span><span class="btn big">Hide Gil</span><span class="btn big">Show Items</span><span class="btn big">Show Cooldowns</span><span class="btn big">Hide Bags</span><span class="btn big">Hide Timers</span><span class="btn big">Show Clock</span><span class="btn big">Show Metrics</span><span class="btn big">Hide xmacro</span><span class="btn big">Show /xiui</span></div></div>
+
+<div class="shot" id="s_rank" style="position:relative;width:900px;height:520px"><div class="win" style="width:780px"><div class="title">Character Info</div><div class="body"><div><span class="lbl">Character</span><span class="input">Adventurer</span> <span class="btn">Hide</span> &nbsp; <u>Total gil: 4,812,350</u></div>
+<div><span class="dis">Theme</span> <span class="input" style="min-width:90px">Default</span> &nbsp;<span class="chk on"></span>Aggro warning tint &nbsp; <span class="chk"></span>Always on top</div>
+<div>BST 61 / NIN 30 &nbsp; EXP 17,265/20,000 &nbsp; TNL 2,735</div><div class="tabs"><span class="tab">Status</span><span class="tab">Jobs</span><span class="tab">Skills</span><span class="tab on">Rank</span><span class="tab">Currencies</span><span class="tab">Resets</span><span class="tab">Warps</span><span class="tab">Key Items</span><span class="tab">Quests</span><span class="tab">Missions</span><span class="tab">Items</span><span class="tab">Lists</span><span class="tab">History</span><span class="tab">Timers</span><span class="tab">Bindings</span><span class="tab">Settings</span></div><div><b>Nation and rank</b> <span class="btn">Settings</span></div><div class="sep"></div>
+<table style="width:auto"><tr><td>Nation</td><td style="color:#80b3ff">Bastok</td></tr>
+<tr><td>Rank</td><td><span class="yel">7</span> <span class="bar" style="width:160px"><i style="width:70%"></i><b>7 / 10</b></span></td></tr><tr><td>Rank points</td><td>1,320</td></tr></table>
+<div style="margin-top:8px"><b>Reputation</b> <span class="btn">Settings</span></div><div class="sep"></div>
+<table style="width:auto"><tr><th>Area</th><th>Level</th><th>From</th></tr>
+<tr><td>San d'Oria (also Selbina, Rabao)</td><td><span class="bar" style="width:110px"><i style="width:44%"></i><b>4 / 9</b></span></td><td class="dis">fame NPC 2026-12-20</td></tr>
+<tr><td><u>Bastok (also Selbina, Rabao)</u></td><td><span class="bar" style="width:110px"><i style="width:66%"></i><b>6 / 9</b></span></td><td class="dis">fame NPC 2026-12-22</td></tr>
+<tr><td>Windurst (also Mhaura, Kazham)</td><td><span class="bar" style="width:110px"><i style="width:33%"></i><b>3 / 9</b></span></td><td class="dis">typed in 2026-12-18</td></tr>
+<tr><td>Jeuno (avg of the 3 nations)</td><td><span class="bar" style="width:110px"><i style="width:44%"></i><b>4 / 9</b></span></td><td class="dis">achievement (at least)</td></tr>
+<tr><td>Norg (Tenshodo)</td><td class="dis">unknown</td><td></td></tr></table></div></div>
+<div class="pop" style="left:290px;top:420px">Check it with Flaco, Port Bastok (E-6), in front of the Steaming Sheep Restaurant</div>
+<div class="pop" style="left:470px;top:150px;width:330px"><div><span class="lbl">Nation</span><span class="input">Bastok</span></div><div><span class="lbl">Rank</span><span class="input">7</span></div><div><span class="lbl">Rank points</span><span class="input">1320</span></div><div class="dis" style="font-size:12px">The game's own numbers replace these the next time /info reads them.</div></div></div>
+
+<div class="shot" id="s_history"><div class="win" style="width:820px"><div class="title">Character Info</div><div class="body"><div class="tabs"><span class="tab">Status</span><span class="tab">Jobs</span><span class="tab">Skills</span><span class="tab">Rank</span><span class="tab">Currencies</span><span class="tab">Resets</span><span class="tab">Warps</span><span class="tab">Key Items</span><span class="tab">Quests</span><span class="tab">Missions</span><span class="tab">Items</span><span class="tab">Lists</span><span class="tab on">History</span><span class="tab">Timers</span><span class="tab">Bindings</span><span class="tab">Settings</span></div><div><span class="lbl">History:</span><span class="input" style="min-width:210px">Chat</span></div><div class="sep"></div>
+<div><span class="lbl">Channel:</span><span class="input" style="min-width:210px">All</span></div><div><span class="lbl">Search:</span><span class="input" style="min-width:210px">&nbsp;</span></div>
+<table style="width:auto"><tr><th style="padding:4px 14px">Date and time</th><th style="padding:4px 14px">Channel</th><th style="padding:4px 14px">Line</th></tr><tr><td style="padding:4px 14px">12/23 01:02:11</td><td style="color:#73d9ff">Party</td><td style="padding:4px 14px"><span style="color:#73d9ff">Tarutaru</span>: pull in 10</td></tr><tr><td style="padding:4px 14px">12/23 01:02:40</td><td style="color:#8cff8c">Linkshell</td><td style="padding:4px 14px"><span style="color:#8cff8c">Elvaan</span>: anyone up for <span style="color:#ff8a8a">{Test Your Mite}</span>?</td></tr><tr><td style="padding:4px 14px">12/23 01:03:05</td><td style="color:#ff9a8c">Shout</td><td style="padding:4px 14px"><span style="color:#ff9a8c">Galka</span>: selling Silent Oil x12</td></tr><tr><td style="padding:4px 14px">12/23 01:03:30</td><td style="color:#f26161">Yell</td><td style="padding:4px 14px"><span style="color:#f26161">Mithra</span>[Port Jeuno]: <span style="color:#ff8a8a">{Looking for Party}</span> BST</td></tr><tr><td style="padding:4px 14px">12/23 01:04:02</td><td style="color:#f28cf2">Tell</td><td style="padding:4px 14px"><span style="color:#f28cf2">Hume</span>&gt;&gt; thanks for the invite</td></tr><tr><td style="padding:4px 14px">12/23 01:04:20</td><td style="color:#ffffff">Say</td><td style="padding:4px 14px"><span style="color:#ffffff">Adventurer</span>: hi</td></tr></table></div></div></div>
+
+<div class="shot" id="s_warps"><div class="win" style="width:820px"><div class="title">Character Info</div><div class="body"><div class="tabs"><span class="tab">Status</span><span class="tab">Jobs</span><span class="tab">Skills</span><span class="tab">Rank</span><span class="tab">Currencies</span><span class="tab">Resets</span><span class="tab on">Warps</span><span class="tab">Key Items</span><span class="tab">Quests</span><span class="tab">Missions</span><span class="tab">Items</span><span class="tab">Lists</span><span class="tab">History</span><span class="tab">Timers</span><span class="tab">Bindings</span><span class="tab">Settings</span></div><div>Teleports <span class="btn">All</span><span class="btn">None</span> <span class="dis">(ticked for you when you get the gate crystal key item)</span></div>
+<table style="width:auto"><tr><th>Name</th><th>Level</th><th>Owned</th></tr>
+<tr><td>Teleport-Holla</td><td>36</td><td><span class="chk on"></span></td></tr><tr><td>Teleport-Dem</td><td>36</td><td><span class="chk on"></span></td></tr><tr><td>Teleport-Mea</td><td>36</td><td><span class="chk"></span></td></tr><tr><td>Teleport-Vahzl</td><td>42</td><td><span class="chk"></span></td></tr></table>
+<div class="sep"></div><div>Outpost Warps <span class="btn">All</span><span class="btn">None</span> <span class="dis">(rank 3 is needed to use outpost warps from Jeuno)</span></div>
+<div class="dis">Ticked for you when you deliver supplies, and set from the game when you talk to a gate guard of your nation.</div>
+<table style="width:auto"><tr><th>Region</th><th>Zone</th><th>Control</th><th>Level</th><th>Owned</th></tr>
+<tr><td>Gustaberg</td><td>North Gustaberg</td><td style="color:#80b3ff">Bastok</td><td>20 (Jeuno 10)</td><td><span class="chk on"></span></td></tr>
+<tr><td>Norvallen</td><td>Jugner Forest</td><td style="color:#ff7373">San d'Oria</td><td>25 (Jeuno 15)</td><td><span class="chk on"></span></td></tr>
+<tr><td>Qufim</td><td>Qufim Island</td><td style="color:#80b3ff">Bastok</td><td>25 (Jeuno 15)</td><td><span class="chk"></span></td></tr></table>
+<div class="note">Chat: <span class="dis">[InfoManager]</span> Warps tab: outpost warp ticked (qufim) - supplies delivered.</div></div></div></div>
+</body></html>

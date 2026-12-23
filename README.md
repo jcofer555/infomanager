@@ -50,17 +50,19 @@ The current character's data refreshes every 60 seconds while the window is open
 
 ### Example images
 
-These are **mock-ups**, not in-game screenshots: they are drawn in HTML to show the layout of each feature, with made-up names and numbers. Colors follow the Default theme; the real windows use your game's font and theme.
+These are **mock-ups**, not in-game screenshots: they are drawn in HTML to show the layout of each feature, with made-up names and numbers. Colors follow the Default theme; the real windows use your game's font and theme. Their HTML source is in docs/screenshots/src (node shoot.js main rank ... redraws them).
 
 | | |
 |---|---|
 | ![Main window: header with Total gil (click to switch to the character's gil), the tab bar and the Status tab](docs/screenshots/example_main.png) | ![Show / Hide bar](docs/screenshots/example_bar.png) |
 | ![Items tab with its Owned and Lookup subtabs](docs/screenshots/example_items.png) | ![Lists tab with To-Do, Friends and Blacklist subtabs](docs/screenshots/example_lists.png) |
 | ![Settings > Arrange tabs: tab order, combined tabs, order inside tabs](docs/screenshots/example_arrange.png) | ![Settings > Gil: gil session and the above / below alerts](docs/screenshots/example_gil.png) |
-| ![Effects Reminders and the Tell party popup](docs/screenshots/example_effects.png) | ![Resets tab: Eco nations with the Yell LFP choice, ENM key items, Highwind](docs/screenshots/example_resets.png) |
+| ![Settings > Reminders > Effects: Only tell me when it wears off, Counts as on, Ding! option, the wore-off popup and the Ding! button](docs/screenshots/example_effects.png) | ![Resets tab: Eco nations with the Yell LFP choice, ENM key items with their chat options, Highwind](docs/screenshots/example_resets.png) |
 | ![Settings > Sync settings](docs/screenshots/example_sync.png) | ![Outpost warp window next to the teleporter's menu](docs/screenshots/example_outpost.png) |
 | ![Clock with the map grid square and the ring compass](docs/screenshots/example_clock.png) | ![Item reminder popup and the Bags window](docs/screenshots/example_reminder.png) |
 | ![Timers tab](docs/screenshots/example_timers.png) | ![Trials tab with finished trials](docs/screenshots/example_trials.png) |
+| ![Rank tab: nation and rank bar, reputation bars, Settings popup and the fame NPC hover](docs/screenshots/example_rank.png) | ![History tab, Chat: each channel and speaker name in its color](docs/screenshots/example_history.png) |
+| ![Warps tab: teleports and outpost warps, ticked for you from key items, supply runs and gate guards](docs/screenshots/example_warps.png) | |
 
 ### Show and Hide
 
