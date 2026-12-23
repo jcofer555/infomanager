@@ -840,10 +840,21 @@ end
 -- ----- last food eaten (shown under the job line on every tab) -----
 -- Using an item (action category 5 by you) and then the Food effect starting within 10 s = food.
 local foodLog = nil
-local foodPend = nil
 local function FoodLog()
     if (foodLog == nil) then foodLog = C.Load('last_food.lua') or {} end
     return foodLog
+end
+-- The Food effect starting (or starting over) and an item you used within 10 s of it, in either
+-- order (the server can send the effect before or after the item use), = that item was food.
+local foodUse = nil      -- { id, t } last item you used
+local foodStart = -100   -- os.clock() when the Food effect last started
+local foodPrev = { on = false, left = nil }
+local function FoodSave(id)
+    local nm = C.Mem():GetParty():GetMemberName(0)
+    local item = C.ItemName(id)
+    if (nm == nil or nm == '' or item == nil or item == '') then return end
+    FoodLog()[nm] = { item = item, time = os.time() }
+    C.Save('last_food.lua', foodLog) -- kept in config\addons\infomanager, so it survives reloads and restarts
 end
 local function FoodPacket(e)
     if (e.id ~= 0x028) then return end
@@ -852,27 +863,18 @@ local function FoodPacket(e)
     if (a.cat ~= 5) then return end
     local me = C.Mem():GetParty():GetMemberServerId(0)
     if (a.actor ~= me or (a.param or 0) <= 0) then return end
-    -- What the Food effect looked like when the item was used: only a Food effect that starts (or
-    -- starts over) after it counts, so a Warp Cudgel used while you're already fed isn't "food".
-    local had = C.Buffs()[C.BUFF_FOOD] == true
-    local left = (had and C.BuffSeconds ~= nil) and C.BuffSeconds(C.BUFF_FOOD) or nil
-    foodPend = { id = a.param, t = os.clock(), had = had, left = left }
+    foodUse = { id = a.param, t = os.clock() }
+    if (os.clock() - foodStart <= 10) then FoodSave(a.param); foodUse = nil end
 end
 local function FoodTick()
-    if (foodPend == nil) then return end
-    if (os.clock() - foodPend.t > 10) then foodPend = nil; return end
-    if (not C.Buffs()[C.BUFF_FOOD]) then return end
-    if (foodPend.had) then
-        -- Already fed when it was used: only a fresh Food effect (more time left than before) counts.
-        local now = C.BuffSeconds ~= nil and C.BuffSeconds(C.BUFF_FOOD) or nil
-        if (foodPend.left == nil or now == nil or now <= foodPend.left + 30) then return end
-    end
-    local nm = C.Mem():GetParty():GetMemberName(0)
-    local item = C.ItemName(foodPend.id)
-    foodPend = nil
-    if (nm == nil or nm == '' or item == nil or item == '') then return end
-    FoodLog()[nm] = { item = item, time = os.time() }
-    C.Save('last_food.lua', foodLog)
+    if (not C.InGame()) then foodPrev = { on = false, left = nil }; return end
+    local on = C.Buffs()[C.BUFF_FOOD] == true
+    local left = (on and C.BuffSeconds ~= nil) and C.BuffSeconds(C.BUFF_FOOD) or nil
+    local started = on and (not foodPrev.on or (left ~= nil and foodPrev.left ~= nil and foodPrev.left >= 0 and left > foodPrev.left + 30))
+    foodPrev = { on = on, left = left }
+    if (not started) then return end
+    foodStart = os.clock()
+    if (foodUse ~= nil and os.clock() - foodUse.t <= 10) then FoodSave(foodUse.id); foodUse = nil end
 end
 function info.DrawLastFood(name)
     local f = name and FoodLog()[name]
