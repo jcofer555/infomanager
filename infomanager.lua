@@ -4354,6 +4354,10 @@ local function BuildMessage(levels, mainId)
     end
     local main = (JobNames[mainId] or '?') .. tostring(levels[mainId] or '')
     local msg = S.message[1]:gsub('{jobs}', function() return jobs end):gsub('{main}', function() return main end)
+    -- {Level Sync} {All right!} at the end (user's ask; untick it on the tab), unless the text has it already.
+    if (S.all.__lsync ~= false and not msg:find('{Level Sync}', 1, true)) then
+        msg = msg:gsub('%s+$', '') .. ' {Level Sync} {All right!}'
+    end
     return msg, #parts
 end
 
@@ -4590,6 +4594,10 @@ local function Draw()
         imgui.InputText('Tell name##lfptell', S.tellTarget, 32)
     end
     if (imgui.Button('Send##lfp')) then Send(msg) end
+    imgui.SameLine()
+    local ls = { S.all.__lsync ~= false }
+    if (imgui.Checkbox('Add {Level Sync} {All right!}##lfplsync', ls)) then S.all.__lsync = ls[1] and nil or false; Save() end
+    if (imgui.IsItemHovered()) then imgui.SetTooltip('Puts the auto-translate phrases {Level Sync} {All right!} at the end of the message\n(and so in the search comment too).') end
     imgui.SameLine()
     local sc = { S.all.__seacom ~= false }
     if (imgui.Checkbox('Also set my search comment##lfpseacom', sc)) then S.all.__seacom = sc[1] and nil or false; Save() end
