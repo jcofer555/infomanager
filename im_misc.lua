@@ -687,8 +687,12 @@ local function MenuMove(what)
     elseif (what == 'down') then op.line = math.min(#pg, op.line + 1)
     elseif (what == 'ok') then
         local cur = pg[op.line]
-        if (cur == '#next') then op.page, op.line = math.min(op.page + 1, #op.pages), 1
-        elseif (cur == '#back') then op.page, op.line = 1, 1
+        -- Like the game: after Next Page / Go Back the cursor stays on the bottom line (Next Page or
+        -- Go Back of the new page), not back at the top (user's ask).
+        if (cur == '#next') then
+            op.page = math.min(op.page + 1, #op.pages)
+            op.line = #(op.pages[op.page] or { 1 })
+        elseif (cur == '#back') then op.page = 1; op.line = #(op.pages[1] or { 1 })
         elseif (cur ~= nil) then op.chosen = cur end
     end
 end
