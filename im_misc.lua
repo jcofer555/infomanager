@@ -838,7 +838,7 @@ function M.packet_out(e)
     if (k ~= nil) then OpenFor(k, idx) else OpenFor(TargetKind(), nil) end
 end
 -- ----- last food eaten (shown under the job line on every tab) -----
--- Using an item (action category 5 by you) and then getting the Food effect within 10 s = food.
+-- Using an item (action category 5 by you) and then the Food effect starting within 10 s = food.
 local foodLog = nil
 local foodPend = nil
 local function FoodLog()
@@ -852,12 +852,21 @@ local function FoodPacket(e)
     if (a.cat ~= 5) then return end
     local me = C.Mem():GetParty():GetMemberServerId(0)
     if (a.actor ~= me or (a.param or 0) <= 0) then return end
-    foodPend = { id = a.param, t = os.clock() }
+    -- What the Food effect looked like when the item was used: only a Food effect that starts (or
+    -- starts over) after it counts, so a Warp Cudgel used while you're already fed isn't "food".
+    local had = C.Buffs()[C.BUFF_FOOD] == true
+    local left = (had and C.BuffSeconds ~= nil) and C.BuffSeconds(C.BUFF_FOOD) or nil
+    foodPend = { id = a.param, t = os.clock(), had = had, left = left }
 end
 local function FoodTick()
     if (foodPend == nil) then return end
     if (os.clock() - foodPend.t > 10) then foodPend = nil; return end
     if (not C.Buffs()[C.BUFF_FOOD]) then return end
+    if (foodPend.had) then
+        -- Already fed when it was used: only a fresh Food effect (more time left than before) counts.
+        local now = C.BuffSeconds ~= nil and C.BuffSeconds(C.BUFF_FOOD) or nil
+        if (foodPend.left == nil or now == nil or now <= foodPend.left + 30) then return end
+    end
     local nm = C.Mem():GetParty():GetMemberName(0)
     local item = C.ItemName(foodPend.id)
     foodPend = nil
