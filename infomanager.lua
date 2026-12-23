@@ -4335,6 +4335,7 @@ local SEND_GAP = 2
 local function Send(msg)
     if (os.clock() < S.lastSend) then S.status = 'Wait a moment before sending again.'; return end
     if (msg == '') then S.status = 'The message is empty.'; return end
+    local raw = msg
     msg = info.autotrans.Convert(msg) -- {Phrase} -> auto-translate phrase
     local cmds, sent, tellErr = {}, {}, false
     for _, c in ipairs(CHANNELS) do
@@ -4354,8 +4355,31 @@ local function Send(msg)
         end
     end
     -- Also put the message in your search comment (/seacom), unless turned off on the tab.
+    -- The game's syntax: /seacom <line 1-3> "<text>" (40 characters a line), then /seacomup <category>
+    -- <sub> puts it in the Search menu; expparty 1 = EXP party, Seek Party. (A bare "/seacom text"
+    -- gives "A command error occurred.")
     if (#cmds > 0 and S.all.__seacom ~= false) then
-        cmds[#cmds + 1] = '/seacom ' .. msg
+        local lines, cur = {}, ''
+        local toks, pos = {}, 1
+        while (pos <= #raw) do
+            local a, b = raw:find('%b{}', pos)
+            for w in raw:sub(pos, (a or (#raw + 1)) - 1):gmatch('%S+') do toks[#toks + 1] = w end
+            if (a == nil) then break end
+            toks[#toks + 1] = raw:sub(a, b) -- an auto-translate phrase stays in one piece
+            pos = b + 1
+        end
+        for _, w in ipairs(toks) do
+            local shown = w:gsub('[{}]', '')
+            local curShown = cur:gsub('[{}]', '')
+            if (cur ~= '' and #curShown + 1 + #shown > 40) then lines[#lines + 1] = cur; cur = w
+            else cur = (cur == '') and w or (cur .. ' ' .. w) end
+        end
+        if (cur ~= '') then lines[#lines + 1] = cur end
+        for i = 1, 3 do
+            local t = lines[i] and info.autotrans.Convert(lines[i]):gsub('"', "'") or ' '
+            cmds[#cmds + 1] = '/seacom ' .. i .. ' "' .. t .. '"'
+        end
+        cmds[#cmds + 1] = '/seacomup expparty 1'
         sent[#sent + 1] = 'search comment'
     end
     if (#cmds > 0) then
@@ -4540,7 +4564,7 @@ local function Draw()
     imgui.SameLine()
     local sc = { S.all.__seacom ~= false }
     if (imgui.Checkbox('Also set my search comment##lfpseacom', sc)) then S.all.__seacom = sc[1] and nil or false; Save() end
-    if (imgui.IsItemHovered()) then imgui.SetTooltip('Sends /seacom with the same message, so it shows as your comment in the in-game Search menu.') end
+    if (imgui.IsItemHovered()) then imgui.SetTooltip('Puts the same message in your search comment (up to 3 lines of 40 characters) and lists it\nin the Search menu under EXP party > Seek Party (/seacom 1-3, then /seacomup expparty 1).') end
     imgui.SameLine()
     imgui.TextDisabled('Sends once per click, to each ticked channel.')
     if (S.status) then imgui.Text(S.status) end
