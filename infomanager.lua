@@ -5405,11 +5405,17 @@ function info.DrawHistory()
         imgui.EndCombo()
     end
     imgui.Separator()
-    if (info.historyKind == 'EXP') then info.exphist.Draw()
-    elseif (info.historyKind == 'Items' and info.itemhist ~= nil) then info.itemhist.Draw()
-    elseif (info.historyKind == 'Chat' and info.chathist ~= nil) then info.chathist.Draw()
-    elseif (info.historyViews ~= nil and info.historyViews[info.historyKind] ~= nil) then info.historyViews[info.historyKind]()
-    else info.gilhist.Draw() end
+    -- Some room between the columns (user's ask): wider cell padding for every History table.
+    local padded = pcall(imgui.PushStyleVar, ImGuiStyleVar_CellPadding, { 12, 3 })
+    local okD, errD = pcall(function()
+        if (info.historyKind == 'EXP') then info.exphist.Draw()
+        elseif (info.historyKind == 'Items' and info.itemhist ~= nil) then info.itemhist.Draw()
+        elseif (info.historyKind == 'Chat' and info.chathist ~= nil) then info.chathist.Draw()
+        elseif (info.historyViews ~= nil and info.historyViews[info.historyKind] ~= nil) then info.historyViews[info.historyKind]()
+        else info.gilhist.Draw() end
+    end)
+    if (padded) then imgui.PopStyleVar(1) end
+    if (not okD) then error(errD, 0) end
 end
 -- ===== Exp History tab =====
 -- Every EXP or limit point gain (and EXP lost on death, and level ups) read from chat, saved as a
