@@ -51,10 +51,10 @@ end
 -- A trial counts as complete once its points are reached, its quest shows as completed in your
 -- quest log, or you marked it done. Once complete it stays complete, even if the points are reset.
 local function Squash(n) return (n or ''):lower():gsub('[^%a]', '') end
-local questDone = { t = 0, map = {} }
+local questDone = { t = 0, map = {} } -- d = the character record it was read from
 local function QuestsDone(d)
-    if (os.clock() - questDone.t < 5) then return questDone.map end
-    questDone.t = os.clock()
+    if (questDone.d == d and os.clock() - questDone.t < 5) then return questDone.map end
+    questDone.t, questDone.d = os.clock(), d
     local map = {}
     pcall(function()
         local st = info.LogStatusMap(d, 'quests')
@@ -131,13 +131,88 @@ local function Bar(v, need)
     pcall(imgui.ProgressBar, f, { 120, 0 }, string.format('%d / %d', v, need))
 end
 
+-- On-screen counter for the trial weapon you have equipped ("of Trials" weapons and Chaosbringer).
+-- Only shows while one is equipped; Shift + drag moves it. Turn it off in the Trials tab.
+local W = C.Load('trials_window.lua') or {}
+if (W.on == nil) then W.on = true end
+local function SaveW() C.Save('trials_window.lua', W) end
+local wFirst, wMoving, wDirty = true, false, false
+if (info.RegisterPos ~= nil) then
+    info.RegisterPos('trial', function() return { W.x or false, W.y or false } end, function(t)
+        if (not tonumber(t[1]) or not tonumber(t[2])) then return end
+        W.x, W.y = t[1], t[2]
+        wFirst = true
+        SaveW()
+    end)
+end
+-- The equipped trial: { weapon, ws or quest to show, count, needed, unit, npc }, or nil.
+local wCache = { t = -10 }
+local function CurrentTrial()
+    if (os.clock() - wCache.t < 0.25) then return wCache.v end
+    wCache.t, wCache.v = os.clock(), nil
+    local q = ActiveQuest()
+    local bod = q == nil and EquippedName(0) == BOD.weapon
+    if (q == nil and not bod) then return nil end
+    local c = Char()
+    if (c == nil) then return nil end
+    -- Turned in already (the quest log says completed): nothing is going on any more.
+    if (QuestsDone((ctx.current()))[Squash(q and q.quest or 'Blade of Darkness')]) then return nil end
+    if (q ~= nil) then
+        wCache.v = { weapon = q.weapon, goal = q.ws, n = c.pts[q.weapon] or 0, need = NEED, unit = 'points', npc = q.npc }
+    else
+        wCache.v = { weapon = BOD.weapon, goal = 'Blade of Darkness', n = c.bod or 0, need = BOD.need, unit = 'kills', npc = 'Zeid (Bastok Mines)' }
+    end
+    return wCache.v
+end
+local function DrawWindow()
+    if (not W.on or not info.settings.Tab('Trials') or not C.InGame()) then return end
+    local t = CurrentTrial()
+    if (t == nil) then wMoving = false; return end
+    -- Pinned to its spot unless a Shift drag is moving it (same as the Timers window).
+    local okS, shift = pcall(function() return imgui.GetIO().KeyShift end)
+    wMoving = (okS and shift == true) or (wMoving and imgui.IsMouseDown(0))
+    if (wFirst or not wMoving) then imgui.SetNextWindowPos({ W.x or 300, W.y or 240 }, ImGuiCond_Always) end
+    wFirst = false
+    local th = info.theme.Push()
+    local flags = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_NoResize, ImGuiWindowFlags_AlwaysAutoResize,
+        ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoFocusOnAppearing)
+    if (not wMoving) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove or 4) end
+    flags = bit.bor(flags, C.Layer('trial'))
+    pcall(info.snap.Before, 'infomanager:trial')
+    if (imgui.Begin('Trial##imtrialwin', { true }, flags)) then
+        pcall(info.snap.After, 'infomanager:trial')
+        imgui.Text(t.weapon)
+        imgui.SameLine()
+        imgui.TextDisabled('(' .. t.goal .. ')')
+        pcall(imgui.ProgressBar, math.min(t.n / t.need, 1), { 200, 0 }, string.format('%d / %d %s', t.n, t.need, t.unit))
+        if (t.n >= t.need) then C.Green('Complete: return to ' .. t.npc) end
+        if (wMoving) then
+            local okP, wx, wy = pcall(imgui.GetWindowPos)
+            if (okP) then
+                if (type(wx) == 'table') then wx, wy = wx.x or wx[1], wx.y or wx[2] end
+                if (wx ~= nil and (math.abs(wx - (W.x or 300)) > 0.5 or math.abs(wy - (W.y or 240)) > 0.5)) then
+                    W.x, W.y = wx, wy
+                    wDirty = true
+                end
+            end
+        end
+        if (wDirty and not imgui.IsMouseDown(0)) then wDirty = false; SaveW() end
+    end
+    imgui.End()
+    info.theme.Pop(th)
+end
+M.present = DrawWindow
+
 local function Draw(d)
     local c = Char()
     if (c == nil) then imgui.TextDisabled('Log in to track trials.'); return end
     local active = ActiveQuest()
     imgui.TextWrapped('Weapon skill quests: points count while the "of Trials" weapon is equipped. 1 per weapon skill landed, +1 / +2 / +4 for closing a level 1 / 2 / 3 skillchain. Only monsters that check Easy Prey or higher count in game, which the addon cannot see, so fix the count with - / + if needed.')
     if (active) then C.Green('Equipped now: ' .. active.weapon .. ' (' .. active.ws .. ')') else imgui.TextDisabled('No trial weapon equipped.') end
-    local qd = QuestsDone(d)
+    local won = { W.on == true }
+    if (imgui.Checkbox('Show the counter on screen while a trial weapon is equipped##trwin', won)) then W.on = won[1]; SaveW() end
+    C.Tip('A small window with the equipped weapon and its count. Hold Shift and drag to move it.')
+    local qd = QuestsDone((ctx.current())) -- the counts are your logged-in character's, so its quest log too
     local nDone = 0
     for _, q in ipairs(QUESTS) do
         if ((c.pts[q.weapon] or 0) >= NEED or qd[Squash(q.quest)]) then MarkDone(c, q.weapon) end

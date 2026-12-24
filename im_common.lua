@@ -568,6 +568,7 @@ C.LAYER_WINDOWS = {
     { 'gilwin', 'Gil window', 'normal' }, { 'itemswin', 'Items window', 'normal' }, { 'coolwin', 'Cooldowns window', 'normal' },
     { 'remind', 'Item reminder popup', 'normal' }, { 'efpend', 'Effect wore off popup', 'normal' },
     { 'ding', 'Ding! button', 'top' }, { 'outpost', 'Outpost warps popup', 'normal' },
+    { 'trial', 'Trial counter window', 'normal' },
     { 'guide', 'Walkthrough window', 'normal' }, { 'keyitem', 'Key item window', 'normal' },
     { 'quit', 'Log out / Shut down prompt', 'top' },
 }
