@@ -6,8 +6,8 @@
 --   * Files: config\addons\infomanager\<character>\dbox.lua (options, webhook) and dbox_data.lua
 --     (counts), saved by Ashita's settings library like dboxtracker's own; dbox_exports,
 --     dbox_imports and dbox_tmp (Discord upload) sit next to the other InfoManager files.
---   * Nothing is taken from the separate dboxtracker addon by itself. "Copy from dboxtracker" on the
---     Sync page copies its counts when you ask; its own files are only read, never changed.
+--   * Nothing is copied from the separate dboxtracker addon. Its saved history is only looked at, to
+--     notice when both are running and not post the same pickups to Discord twice.
 --   * The webhook is never part of Settings > Sync settings.
 return function(info, ctx)
 local imgui    = require('imgui')
@@ -89,7 +89,6 @@ settings.register(DATA, 'dbox_data_update', function (s)
     dbt.last_pickup = nil
     dbt.dirty = false  -- A pending upload belonged to the previous character.
     dbt.share, dbt.sync_pending, dbt.sync_status, dbt.confirm_reset = nil, nil, '', false
-    dbt.old_there = nil
     migrate_data()
 end)
 
@@ -897,9 +896,9 @@ local function poll_job()
 end
 
 ----------------------------------------------------------------------------------------------------
--- Bringing over the counts of the separate dboxtracker addon
+-- Noticing the separate dboxtracker addon, so both don't post the same pickups to Discord
 ----------------------------------------------------------------------------------------------------
--- One of dboxtracker's files for the logged-in character, or nil.
+-- One of dboxtracker's files for the logged-in character, or nil. Only looked at, never copied.
 local function old_file(name)
     local char = settings.settings_path():match('([^\\]+)\\*$')
     if (char == nil or char == 'defaults') then return nil end
@@ -907,24 +906,6 @@ local function old_file(name)
     if (not ashita.fs.exists(path)) then return nil end
     local ok, t = pcall(function () return loadfile(path)() end)
     return (ok and type(t) == 'table') and t or nil
-end
-
-local function import_old()
-    local data, cfg = old_file('data'), old_file('settings')
-    if (data == nil) then return false end
-    for _, k in ipairs({ 'senders', 'history', 'tracked', 'discord_message_ids' }) do
-        dbt.data[k] = (type(data[k]) == 'table') and data[k] or T{}
-    end
-    dbt.data.discord_message_id = data.discord_message_id or ''
-    for k, v in pairs(default_settings) do
-        if (cfg ~= nil and type(cfg[k]) == type(v)) then dbt.settings[k] = cfg[k] end
-    end
-    dbt.url_buf[1] = dbt.settings.webhook_url
-    dbt.dirty = false
-    migrate_data()
-    SaveCfg()
-    SaveData()
-    return true
 end
 
 -- Is the separate addon counting too? It writes every pickup to its own file right away, so a pickup
@@ -936,12 +917,6 @@ local function check_other()
     local h = data and data.history and data.history[1]
     other.on = h ~= nil and (tonumber(h.t) or 0) >= dbt.last_pickup - 2
     dbt.last_pickup = nil
-end
-
-local function counted()
-    local players, items = 0, 0
-    for _, s in pairs(dbt.data.senders) do players = players + 1; items = items + (s.total or 0) end
-    return items, players
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -1594,33 +1569,9 @@ local function draw_discord()
     imgui.Text('Status: ' .. dbt.last_status)
 end
 
--- Sync page, at the bottom: copy the separate dboxtracker addon's counts, only when asked.
-local function draw_old()
-    if (dbt.old_there == nil) then dbt.old_there = old_file('data') ~= nil end
-    if (not dbt.old_there) then return end
-    imgui.Separator()
-    if (imgui.Button('Copy from dboxtracker##db_old')) then imgui.OpenPopup('db_oldpop') end
-    C.Tip('Replaces this character\'s counts, tracked items, history and Discord options here\nwith the ones saved by the separate dboxtracker addon.')
-    if (imgui.BeginPopup('db_oldpop')) then
-        imgui.Text('Replace what is on this tab with dboxtracker\'s saved counts?')
-        imgui.TextDisabled('Anything counted only here is lost. dboxtracker\'s own files are not changed.')
-        if (imgui.Button('Yes, replace##db_oldy')) then
-            if (import_old()) then
-                dbt.sync_status = ('Copied %d items from %d players from dboxtracker.'):fmt(counted())
-            else
-                dbt.sync_status = 'Could not read dboxtracker\'s saved counts.'
-            end
-            imgui.CloseCurrentPopup()
-        end
-        imgui.SameLine()
-        if (imgui.Button('No##db_oldn')) then imgui.CloseCurrentPopup() end
-        imgui.EndPopup()
-    end
-end
-
 local PAGES = {
     { 'By sender', draw_by_sender }, { 'Tracked items', draw_tracked },
-    { 'Sync', function () draw_sync(); draw_old() end }, { 'History', draw_history }, { 'Discord', draw_discord },
+    { 'Sync', draw_sync }, { 'History', draw_history }, { 'Discord', draw_discord },
 }
 
 local function Draw()

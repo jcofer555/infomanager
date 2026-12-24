@@ -205,7 +205,7 @@ The dboxtracker addon as a tab. It counts the items you choose as you take them 
 - **History:** the last 200 pickups and changes.
 - **Discord:** paste a webhook URL to post the totals to a channel, by itself after each pickup or with **Upload now**. The webhook is never part of Settings > Sync settings.
 
-**Coming from dboxtracker:** nothing is copied by itself. **Copy from dboxtracker** on the Sync tab replaces this character's counts, tracked items, history and Discord options with the ones dboxtracker saved, after asking; dboxtracker's own files are only read. Unload dboxtracker (`/addon unload dboxtracker`) so it doesn't count too. If both are running, the tab holds back its automatic Discord uploads and says so. Hiding the tab stops its counting.
+**Coming from dboxtracker:** the tab keeps its own counts and doesn't copy the ones dboxtracker saved. Unload dboxtracker (`/addon unload dboxtracker`) so it doesn't count too. If both are running, the tab holds back its automatic Discord uploads and says so. Hiding the tab stops its counting.
 
 ## Events tab
 
