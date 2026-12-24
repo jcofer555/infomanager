@@ -290,7 +290,7 @@ The Settings tab has these pages: **General** (at the top: Always on top and Hid
 
 **Gil** (Settings > Gil): **Show the gil panel**, the gil session options, plus two alerts: **Tell me when my gil goes above an amount** and **Tell me when my gil falls below an amount**. Each has its own amount, chat line (`{gil}`, and `{amount}` for the low one) and flash / sound, and tells you once each time you cross it.
 
-In the Character Info window, click **Total gil** at the top to switch it to the selected character's gil; click again to go back to the total.
+In the Character Info window, click **Total gil** (under the job and EXP line) to switch it to the selected character's gil; click again to go back to the total.
 
 The game time (with the day) and your local time are on their own row under the Character picker, on every tab. The local time follows **12 hour** and **Seconds** on Settings > Clock.
 

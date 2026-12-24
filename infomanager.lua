@@ -1831,11 +1831,33 @@ function info.JobText(main, mainlvl, sub, sublvl)
     return job
 end
 
--- Job, level, EXP / TNL and the EXP boost line. Drawn above the tabs so it shows on every tab.
+-- The gil line under the job line: every saved character's total, or this character's gil.
+-- Click it to switch between the two (saved).
+function info.DrawGilLine(d)
+    local wsG = info.windowSettings or {}
+    if (wsG.headerGil == 'char') then
+        imgui.Text(tostring(infoSelected) .. '\'s gil: ' .. FormatNumber(d.gil or 0))
+    else
+        local totalGil = 0
+        for _, c in pairs(infoData) do totalGil = totalGil + (c.gil or 0) end
+        imgui.Text('Total gil: ' .. FormatNumber(totalGil))
+    end
+    if (imgui.IsItemHovered()) then
+        imgui.SetTooltip((wsG.headerGil == 'char') and 'Click to show the total gil of all your characters' or 'Click to show only this character\'s gil')
+    end
+    if (imgui.IsItemClicked(0)) then
+        info.windowSettings = info.windowSettings or {}
+        info.windowSettings.headerGil = (wsG.headerGil ~= 'char') and 'char' or nil
+        info.SaveWindowSettings()
+    end
+end
+
+-- Job, level, EXP / TNL, the gil line and the EXP boost line. Drawn above the tabs so it shows on every tab.
 function info.DrawJobHeader(d)
     local s = d.status
     if (s == nil) then
         imgui.TextDisabled('No data yet. Run /info on this character.')
+        info.DrawGilLine(d)
         return
     end
     local subOk = info.SubUnlocked(d) ~= false
@@ -1844,6 +1866,7 @@ function info.DrawJobHeader(d)
         imgui.SameLine()
         imgui.Text('   EXP ' .. tostring(s.exp or 0) .. '/' .. tostring(s.expmax) .. '  TNL ' .. tostring(s.expmax - (s.exp or 0)))
     end
+    info.DrawGilLine(d)
     DrawExpBoost(d)
 end
 
@@ -6976,26 +6999,6 @@ local function DrawInfoWindow()
         local d = infoSelected and infoData[infoSelected]
         if (d) then
             imgui.TextDisabled('Last updated: ' .. os.date('%Y-%m-%d %H:%M', d.updated))
-
-            -- Total gil across every saved character.
-            local totalGil = 0
-            for _, c in pairs(infoData) do totalGil = totalGil + (c.gil or 0) end
-            -- Click it to switch between every character's total and this character's gil (saved).
-            local wsG = info.windowSettings or {}
-            imgui.SameLine()
-            if (wsG.headerGil == 'char') then
-                imgui.Text('   ' .. tostring(infoSelected) .. '\'s gil: ' .. FormatNumber(d.gil or 0))
-            else
-                imgui.Text('   Total gil: ' .. FormatNumber(totalGil))
-            end
-            if (imgui.IsItemHovered()) then
-                imgui.SetTooltip((wsG.headerGil == 'char') and 'Click to show the total gil of all your characters' or 'Click to show only this character\'s gil')
-            end
-            if (imgui.IsItemClicked(0)) then
-                info.windowSettings = info.windowSettings or {}
-                info.windowSettings.headerGil = (wsG.headerGil ~= 'char') and 'char' or nil
-                info.SaveWindowSettings()
-            end
             info.theme.DrawOption()
             info.aggro.DrawOption()
             info.DrawJobHeader(d)
