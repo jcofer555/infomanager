@@ -41,7 +41,7 @@ Def(S.remind, 'icons', true)
 Def(S.remind, 'items', {})
 Def(S.remind, 'jobs', {})      -- [key] = { mode = 'row' | 'any' | 'pick', set = { [jobId] = true } }
 Def(S.remind, 'stay', 0)       -- seconds the popup stays before it hides until you zone; 0 = until answered
-Def(S.remind, 'chars', {})     -- per character: [name] = { items = {}, jobs = {} }
+Def(S.remind, 'chars', {})     -- per character: [name] = { items = {}, jobs = {}, opts = {} }
 S.sort = nil                   -- bag sorting was removed
 local function Save() C.Save('panel_extras.lua', S) end
 
@@ -53,7 +53,7 @@ local function Copy(t)
     for k, v in pairs(t) do o[k] = Copy(v) end
     return o
 end
-local noChar = { items = {}, jobs = {} }
+local noChar = { items = {}, jobs = {}, opts = {} }
 local function R()
     local name = C.PlayerName()
     if (name == nil or name == '') then return noChar end
@@ -63,7 +63,7 @@ local function R()
         S.remind.chars[name] = r
         Save()
     end
-    r.items, r.jobs = r.items or {}, r.jobs or {}
+    r.items, r.jobs, r.opts = r.items or {}, r.jobs or {}, r.opts or {}
     return r
 end
 
@@ -109,6 +109,9 @@ end
 -- ----- item reminders -----
 local dismissZone, dismissLoad, snoozeUntil = {}, {}, {}
 local cache = { t = 0, missing = {} }
+local closed = {}   -- popup closed by itself: hidden until you zone or the next "remind again"
+local state = {}    -- per reminder: { since, lastTold (os.clock), zone }
+local stateWho = nil
 local popup = { since = nil, holdUntil = nil, zone = nil } -- since: when the popup appeared; holdUntil: wait after zoning/login
 
 local function CanCastWarp()
@@ -125,7 +128,21 @@ local function DefByKey(key)
     for _, d in ipairs(info.tallycfg.Defs()) do if (d.key == key) then return d end end
     return nil
 end
-local function ItemName(d) return d.name or d.label end
+local function ItemName(d) return d.name or d.item or d.label end
+
+-- Each reminder's own options (the two warp items are one reminder, so they share theirs).
+-- wait / again are in minutes, or seconds with secs set; low = remind at this many or fewer.
+local function OptKey(key) return WARP_KEYS[key] and 'warp' or key end
+local function Opt(key)
+    local k, all = OptKey(key), R().opts
+    local o = all[k]
+    if (o == nil) then o = {}; all[k] = o end
+    if (o.alert == nil) then o.alert = { chat = false, flash = false, sound = false } end -- only the popup until you pick more
+    C.AlertDefaults(o.alert)
+    return o
+end
+local function EveryOf(o) return math.max(o.secs and 10 or 1, tonumber(o.tmEvery) or (o.secs and 1800 or 30)) end
+local function TimerId(key) return 'it:' .. (C.PlayerName() or '') .. ':' .. OptKey(key) end
 
 -- Is this reminder on for the jobs you're on now? 'row' = the jobs the panel row is set to show
 -- for (Item options), 'any' = every job, 'pick' = the jobs ticked for it (main or sub job counts).
@@ -152,25 +169,26 @@ local function ForMyJobs(key)
     return (not ok) or r ~= false
 end
 
--- Items with a reminder on that you have none of (a warp row is one "Warp" entry).
+-- Items with a reminder on that you have none (or too few) of (a warp row is one "Warp" entry).
 local function Missing()
     if (os.clock() - cache.t < 3) then return cache.missing end
     cache.t = os.clock()
     local out = {}
     local warpDone = false
     for key, on in pairs(R().items) do
-        local snoozed = snoozeUntil[key] ~= nil and os.time() < snoozeUntil[key]
-        if (on and not dismissZone[key] and not dismissLoad[key] and not snoozed and ForMyJobs(key)) then
+        if (on and ForMyJobs(key)) then
             if (WARP_KEYS[key]) then
                 if (not warpDone) then
                     warpDone = true
                     if (CountByName('Instant Warp') == 0 and CountByName('Warp Cudgel') == 0 and not CanCastWarp()) then
-                        out[#out + 1] = { key = key, label = 'a way to warp (Instant Warp, Warp Cudgel, or BLM 17+ with the Warp spell)' }
+                        local d = DefByKey(key)
+                        out[#out + 1] = { key = key, count = 0, label = (d ~= nil and d.renamed) and d.label or 'way to warp (Instant Warp, Warp Cudgel, or BLM 17+ with the Warp spell)' }
                     end
                 end
             else
                 local d = DefByKey(key)
-                if (d ~= nil and CountByName(ItemName(d)) == 0) then out[#out + 1] = { key = key, label = d.label } end
+                local n = (d ~= nil) and CountByName(ItemName(d)) or 0
+                if (d ~= nil and n <= (tonumber(Opt(key).low) or 0)) then out[#out + 1] = { key = key, label = d.label, count = n } end
             end
         end
     end
@@ -184,6 +202,71 @@ local function AllKeysFor(m)
     return { m.key }
 end
 
+local function Line(m)
+    if ((m.count or 0) > 0) then return 'Only ' .. m.count .. ' ' .. m.label .. ' left.' end
+    return 'You have no ' .. m.label .. '.'
+end
+-- The ones to show in the popup now: each has its own wait, repeat, zone and town options, and tells you
+-- in chat / with a flash / sound when it is due.
+local function Due()
+    local who, z, now = C.PlayerName(), C.ZoneId(), os.clock()
+    if (who ~= stateWho) then state, closed, stateWho, cache.t = {}, {}, who, 0 end
+    local town = C.InTown()
+    local out, seen = {}, {}
+    for _, m in ipairs(Missing()) do
+        local o, k = Opt(m.key), OptKey(m.key)
+        seen[k] = true
+        local st = state[k]
+        if (st == nil) then st = {}; state[k] = st end
+        if (st.zone ~= z) then
+            st.zone = z
+            if (o.zoneReset ~= false) then st.since, st.lastTold = nil, nil end
+        end
+        local snoozed = snoozeUntil[m.key] ~= nil and os.time() < snoozeUntil[m.key]
+        if (town and not o.town) then
+            st.since, st.lastTold = nil, nil
+        elseif (snoozed) then
+            st.lastTold = nil -- tells you again when the snooze is over
+        elseif (not dismissZone[m.key] and not dismissLoad[m.key]) then
+            st.since = st.since or now
+            local unit = o.secs and 1 or 60
+            local again = (tonumber(o.again) or 0) * unit
+            if (now - st.since >= (tonumber(o.wait) or 0) * unit) then
+                if (st.lastTold == nil or (again > 0 and now - st.lastTold >= again)) then
+                    st.lastTold = now
+                    closed[k] = nil
+                    if (C.AlertChat(o.alert)) then pcall(ctx.say, Line(m)) end
+                    pcall(C.Alert, o.alert)
+                end
+                if (o.noPopup ~= true and not closed[k]) then out[#out + 1] = m end
+            end
+        end
+    end
+    for k in pairs(state) do if (not seen[k]) then state[k] = nil; closed[k] = nil end end -- you have it again
+    return out
+end
+
+-- "Also use as a timer": the reminder also goes off on a set time, whether you have the item or not.
+-- The countdown is a timer in im_timers.lua, id 'it:<character>:<item>'.
+local timerAt = -10
+local function ItemTimers(on)
+    if (os.clock() - timerAt < 1 or info.timers == nil or info.timers.Repeat == nil or not C.InGame()) then return end
+    if ((C.PlayerName() or '') == '') then return end
+    timerAt = os.clock()
+    local keep = {}
+    if (on) then
+        for _, d in ipairs(info.tallycfg.Defs()) do
+            local o = R().items[d.key] and Opt(d.key) or nil
+            if (o ~= nil and o.timer and not keep[TimerId(d.key)]) then
+                local id = TimerId(d.key)
+                keep[id] = true
+                info.timers.Repeat(id, (WARP_KEYS[d.key] and not d.renamed) and 'Warp' or d.label, EveryOf(o) * (o.secs and 1 or 60), o.tmDay, o.tmHour)
+            end
+        end
+    end
+    info.timers.Keep('it:', keep)
+end
+
 local SNOOZE = { { '5 min', 300 }, { '15 min', 900 }, { '30 min', 1800 }, { '1 hour', 3600 }, { '2 hours', 7200 } }
 local function DrawReminder()
     if (not C.InGame()) then popup.since = nil; popup.zone = nil; return end
@@ -191,15 +274,13 @@ local function DrawReminder()
     local z = C.ZoneId()
     if (z ~= popup.zone) then popup.zone = z; popup.holdUntil = os.clock() + 3 end
     if (popup.holdUntil and os.clock() < popup.holdUntil) then popup.since = nil; return end
-    if (C.InTown()) then popup.since = nil; return end
-    local miss = Missing()
+    local miss = Due()
     if (#miss == 0) then popup.since = nil; return end
     popup.since = popup.since or os.clock()
     local stay = tonumber(S.remind.stay) or 0
     if (stay > 0 and os.clock() - popup.since >= stay) then
-        -- Closed by itself: stays away until the next zone.
-        for _, m in ipairs(miss) do for _, k in ipairs(AllKeysFor(m)) do dismissZone[k] = true end end
-        cache.t = 0
+        -- Closed by itself: stays away until the next zone (or its next "remind again").
+        for _, m in ipairs(miss) do closed[OptKey(m.key)] = true end
         popup.since = nil
         return
     end
@@ -208,7 +289,7 @@ local function DrawReminder()
     flags = bit.bor(flags, C.Layer('remind'))
     if (C.Begin('Item reminder##imremind', nil, flags)) then
         for i, m in ipairs(miss) do
-            imgui.TextColored({ 1.0, 0.75, 0.3, 1 }, 'You have no ' .. m.label .. '.')
+            imgui.TextColored({ 1.0, 0.75, 0.3, 1 }, Line(m))
             imgui.SetNextItemWidth(110)
             if (imgui.BeginCombo('##rsn' .. i, 'Snooze...')) then
                 for _, sn in ipairs(SNOOZE) do
@@ -247,9 +328,9 @@ local function DrawReminder()
             C.Tip('Turns this reminder off for good. Turn it back on with the dot next to the item on the panel.')
         end
         if (stay > 0) then
-            imgui.TextDisabled(string.format('Shown outside town. Closes in %ds (until you zone).', math.max(0, math.ceil(stay - (os.clock() - popup.since)))))
+            imgui.TextDisabled(string.format('Closes in %ds.', math.max(0, math.ceil(stay - (os.clock() - popup.since)))))
         else
-            imgui.TextDisabled('Shown outside town until you answer it. Get one before heading out.')
+            imgui.TextDisabled('Shown until you answer it.')
         end
     end
     C.End()
@@ -280,8 +361,8 @@ info.tallyAfter = function(p)
                     dl:AddCircle({ cx, cy }, r, U32(hover and { 1, 1, 1, 0.9 } or { 1, 1, 1, 0.35 }), 12, 1.2)
                 end
                 if (hover) then
-                    pcall(imgui.SetTooltip, on and 'Reminder on: a popup tells you when you have none outside town. Click to turn off.'
-                        or 'Click to get a popup when you have none of this outside town.')
+                    pcall(imgui.SetTooltip, on and 'Reminder on (its options are in Reminders > Food). Click to turn off.'
+                        or 'Click to be reminded when you have none of this outside town.')
                 end
                 p.clicks[#p.clicks + 1] = { rect[1], rect[2], rect[3], rect[4], function()
                     R().items[key] = (not on) or nil
@@ -522,13 +603,15 @@ function M.present()
         local ok, err = pcall(DrawReminder)
         if (not ok) then info.modErrors['im_items.lua:reminder'] = tostring(err) end
     end
+    local okT, errT = pcall(ItemTimers, info.settings.On('tally'))
+    if (not okT) then info.modErrors['im_items.lua:timers'] = tostring(errT) end
     local ok2, err2 = pcall(DrawBags)
     if (not ok2) then info.modErrors['im_items.lua:bags'] = tostring(err2) end
 end
 
 function M.packet_in(e)
     if (e.id == 0x00A) then -- zone in
-        dismissZone = {}
+        dismissZone, closed = {}, {}
         cache.t = 0
         popup.since = nil
         popup.holdUntil = os.clock() + 3
@@ -602,65 +685,132 @@ local function DrawGilSession()
     C.Tip('Also: /imgil reset')
 end
 
+-- One reminder's options, under its name in the list.
+local MODES = { { 'row', 'Same jobs as the panel row' }, { 'any', 'Every job' }, { 'pick', 'Jobs I pick' } }
+local function DrawReminderOptions(d)
+    local key = d.key
+    local o, j = Opt(key), JobMode(key)
+    info.tallycfg.DrawName(d, 'r')
+    if (WARP_KEYS[key]) then imgui.TextDisabled('Instant Warp and Warp Cudgel are one reminder: apart from the name and jobs, they share these options.') end
+    local cur = 1
+    for i, m in ipairs(MODES) do if (m[1] == j.mode) then cur = i end end
+    imgui.SetNextItemWidth(200)
+    if (imgui.BeginCombo('Jobs##rjm' .. key, MODES[cur][2])) then
+        for i, m in ipairs(MODES) do
+            if (imgui.Selectable(m[2] .. '##rjm' .. key .. i, i == cur)) then j.mode = m[1]; Save(); cache.t = 0 end
+        end
+        imgui.EndCombo()
+    end
+    C.Tip('Which jobs this reminder is for. "Same jobs as the panel row" follows Item options (main job, and the sub job if that option is on).')
+    if (j.mode == 'pick') then
+        imgui.Indent(24)
+        for id = 1, 15 do
+            if ((id - 1) % 8 ~= 0) then imgui.SameLine() end
+            local v = { j.set[id] == true }
+            if (imgui.Checkbox(C.JobAbbr(id) .. '##rj' .. key .. id, v)) then j.set[id] = v[1] or nil; Save(); cache.t = 0 end
+        end
+        imgui.TextDisabled('Main or sub job counts. None ticked = every job.')
+        imgui.Unindent(24)
+    end
+    if (not WARP_KEYS[key]) then
+        local lo = C.NumSlider('Remind me at this many or fewer (0 = only when I have none)##rlow' .. key, tonumber(o.low) or 0, 0, 24, 999)
+        if (lo ~= nil) then o.low = lo; Save(); cache.t = 0 end
+    end
+    imgui.Text('Times in:')
+    imgui.SameLine()
+    if (imgui.RadioButton('minutes##rum' .. key, not o.secs) and o.secs) then
+        o.secs = nil
+        o.wait, o.again = math.floor((tonumber(o.wait) or 0) / 60 + 0.5), math.floor((tonumber(o.again) or 0) / 60 + 0.5)
+        if (o.tmEvery) then o.tmEvery = math.max(1, math.floor(o.tmEvery / 60 + 0.5)) end
+        Save()
+    end
+    imgui.SameLine()
+    if (imgui.RadioButton('seconds##rus' .. key, o.secs == true) and not o.secs) then
+        o.secs = true
+        o.wait, o.again = (tonumber(o.wait) or 0) * 60, (tonumber(o.again) or 0) * 60
+        if (o.tmEvery) then o.tmEvery = o.tmEvery * 60 end
+        Save()
+    end
+    local un, mx, hi = o.secs and 'seconds' or 'minutes', o.secs and 600 or 30, o.secs and 86400 or 1440
+    local w = C.NumSlider(un:gsub('^%l', string.upper) .. ' without it before the first reminder (0 = right away)##rw' .. key, tonumber(o.wait) or 0, 0, mx, hi)
+    if (w ~= nil) then o.wait = w; Save() end
+    local ag = C.NumSlider('Remind again every (' .. un .. ', 0 = only once)##ra' .. key, tonumber(o.again) or 0, 0, mx, hi)
+    if (ag ~= nil) then o.again = ag; Save() end
+    local v = { o.zoneReset ~= false }
+    if (imgui.Checkbox('Zoning starts the count again##rz' .. key, v)) then o.zoneReset = v[1]; Save() end
+    v = { o.town == true }
+    if (imgui.Checkbox('Remind me in town too##rt' .. key, v)) then o.town = v[1] or nil; Save() end
+    imgui.TextDisabled('How it tells you:')
+    v = { o.noPopup ~= true }
+    if (imgui.Checkbox('Show the popup##rpop' .. key, v)) then o.noPopup = (not v[1]) or nil; Save() end
+    C.Tip('The popup with Snooze, Until I zone, Until reload and Turn off.')
+    if (C.AlertSettings(o.alert, 'it' .. key, true)) then Save() end
+    imgui.Separator()
+    v = { o.timer == true }
+    if (imgui.Checkbox('Also use as a timer##rtm' .. key, v)) then o.timer = v[1] or nil; timerAt = -10; Save() end
+    C.Tip('On top of the options above, it also goes off again and again on a set time, whether you have the item or not, on any job.\nThe countdown shows on the Timers tab and in the on-screen timers.')
+    if (o.timer) then
+        imgui.Indent(24)
+        if (imgui.RadioButton('Every so often##rtme' .. key, not o.tmDay)) then o.tmDay = nil; Save() end
+        imgui.SameLine()
+        if (imgui.RadioButton('Once every Vana\'diel day##rtmd' .. key, o.tmDay == true)) then o.tmDay = true; Save() end
+        C.Tip('Once per game day (every 57 min 36 s of real time), at the game hour you pick.')
+        if (o.tmDay) then
+            local hr = C.NumSlider('game hour (0-23, 0 = when the day changes)##rtmh' .. key, tonumber(o.tmHour) or 0, 0, 23, 23)
+            if (hr ~= nil) then o.tmHour = hr; Save() end
+        else
+            local ev = C.NumSlider(un .. ' between reminders##rtmn' .. key, EveryOf(o), o.secs and 10 or 1, o.secs and 600 or 120, hi)
+            if (ev ~= nil) then o.tmEvery = ev; Save() end
+        end
+        if (info.timers ~= nil) then
+            local left = info.timers.Left(TimerId(key))
+            if (left) then
+                imgui.TextDisabled('Next in ' .. C.FmtDuration(left) .. '.')
+                imgui.TextDisabled('How the timer tells you:')
+                info.timers.DrawOptions(TimerId(key))
+            end
+        end
+        imgui.Unindent(24)
+    end
+    imgui.Separator()
+end
+
 local function DrawReminderSettings()
     imgui.Text('Item reminders')
     Check('Show the reminder dots on the panel', S.remind, 'icons')
-    imgui.TextDisabled('Click the dot next to an item on the panel. While it is on, a popup shows when you have')
-    imgui.TextDisabled('none of that item outside town. Warp counts Instant Warp, Warp Cudgel, and BLM 17+ with Warp.')
+    imgui.TextDisabled('Tick an item below (or click its dot on the panel) to be reminded when you run out of it outside')
+    imgui.TextDisabled('town, and click its name for its options. Warp counts Instant Warp, Warp Cudgel, and BLM 17+ with Warp.')
     imgui.Text('Popup stays open:')
     local STAY = { { 'Until I answer it', 0 }, { '10 seconds', 10 }, { '30 seconds', 30 }, { '1 minute', 60 }, { '5 minutes', 300 } }
     for i, o in ipairs(STAY) do
         imgui.SameLine()
         if (imgui.RadioButton(o[1] .. '##rstay' .. i, (tonumber(S.remind.stay) or 0) == o[2])) then S.remind.stay = o[2]; Save() end
     end
-    C.Tip('A popup that closes by itself stays away until you zone. The popup also has Snooze (5 min to 2 hours, or minutes you type), Until I zone, Until reload and Turn off.')
+    C.Tip('A popup that closes by itself stays away until you zone or its next "Remind again". The popup also has Snooze (5 min to 2 hours, or minutes you type), Until I zone, Until reload and Turn off.')
     local st = C.NumSlider('seconds (0 = until I answer it)##rstayn', tonumber(S.remind.stay) or 0, 0, 600, 86400)
     if (st ~= nil) then S.remind.stay = st; Save() end
     if (next(snoozeUntil) ~= nil or next(dismissZone) ~= nil or next(dismissLoad) ~= nil) then
-        if (imgui.SmallButton('Clear snoozes##rclr')) then snoozeUntil, dismissZone, dismissLoad = {}, {}, {}; cache.t = 0 end
+        if (imgui.SmallButton('Clear snoozes##rclr')) then snoozeUntil, dismissZone, dismissLoad, closed = {}, {}, {}, {}; cache.t = 0 end
     end
     imgui.TextDisabled('Reminders are saved per character. These are for ' .. (C.PlayerName() or 'the logged in character') .. '.')
     local any = false
     -- Every row of the Items window panel, in its order (food last); tick one to be reminded.
     local defs = (info.tallycfg ~= nil) and info.tallycfg.Defs() or {}
-    local MODES = { { 'row', 'Same jobs as the panel row' }, { 'any', 'Every job' }, { 'pick', 'Jobs I pick' } }
     for _, d in ipairs(defs) do
         local key = d.key
         any = true
         local on = { R().items[key] == true }
-        if (imgui.Checkbox((d.label or key) .. '##ron' .. key, on)) then R().items[key] = on[1] or nil; Save(); cache.t = 0 end
-        C.Tip('Remind me when I have none of these.')
-    end
-    imgui.Separator()
-    for _, d in ipairs(defs) do
-      local key = d.key
-      if (R().items[key]) then
-        local j = JobMode(key)
-        imgui.BulletText(d.label or key)
+        if (imgui.Checkbox('##ron' .. key, on)) then R().items[key] = on[1] or nil; Save(); cache.t = 0 end
+        C.Tip('Remind me when I run out of these.')
         imgui.SameLine()
-        local cur = 1
-        for i, m in ipairs(MODES) do if (m[1] == j.mode) then cur = i end end
-        imgui.SetNextItemWidth(190)
-        if (imgui.BeginCombo('##rjm' .. key, MODES[cur][2])) then
-            for i, m in ipairs(MODES) do
-                if (imgui.Selectable(m[2] .. '##rjm' .. key .. i, i == cur)) then j.mode = m[1]; Save(); cache.t = 0 end
+        if (on[1]) then
+            if (imgui.TreeNode((d.label or key) .. (Opt(key).timer and ' (+ timer)' or '') .. '###rtree' .. key)) then
+                DrawReminderOptions(d)
+                imgui.TreePop()
             end
-            imgui.EndCombo()
+        else
+            imgui.Text(d.label or key)
         end
-        C.Tip('Which jobs this reminder is for. "Same jobs as the panel row" follows Item options (main job, and the sub job if that option is on).')
-        imgui.SameLine()
-        if (imgui.SmallButton('Turn off##rmo' .. key)) then R().items[key] = nil; Save(); cache.t = 0 end
-        if (j.mode == 'pick') then
-            imgui.Indent(24)
-            for id = 1, 15 do
-                if ((id - 1) % 8 ~= 0) then imgui.SameLine() end
-                local v = { j.set[id] == true }
-                if (imgui.Checkbox(C.JobAbbr(id) .. '##rj' .. key .. id, v)) then j.set[id] = v[1] or nil; Save(); cache.t = 0 end
-            end
-            imgui.TextDisabled('Main or sub job counts. None ticked = every job.')
-            imgui.Unindent(24)
-        end
-      end
     end
     if (not any) then imgui.TextDisabled('No items on the Items window panel yet.') end
 
@@ -677,7 +827,14 @@ local function DrawBagsR()
 end
 local function DrawRemindersR()
     DrawReminderSettings()
-    C.ResetButton('remind', function() S.remind.icons, S.remind.stay = true, 0; Save() end, 'the reminder options (your reminders are kept)')
+    C.ResetButton('remind', function()
+        S.remind.icons, S.remind.stay = true, 0
+        local r = R()
+        for key in pairs(r.items) do if (info.timers ~= nil and info.timers.ForgetOptions ~= nil) then info.timers.ForgetOptions(TimerId(key)) end end
+        r.opts = {}
+        state, closed = {}, {}
+        Save()
+    end, 'the reminder options, each item\'s too (your reminders, their names and jobs are kept)')
 end
 local function DrawGilR()
     DrawGilSession()

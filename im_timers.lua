@@ -393,7 +393,7 @@ local function TimerActions(t, i, st, now)
     if (t.from == 'Reminders') then
         OptionsButton(t, i)
         imgui.SameLine()
-        imgui.TextDisabled('from Reminders > Effects')
+        imgui.TextDisabled(tostring(t.auto):sub(1, 3) == 'it:' and 'from Reminders > Food' or 'from Reminders > Effects')
         if (not t.vday) then
             imgui.SameLine()
             if (imgui.SmallButton('Restart##tmrs' .. i)) then t.ends = NextEnds(t, now); t.told = nil; t.alerted = nil; Save() end

@@ -7361,6 +7361,73 @@ info.tallycfg = (function()
     local S = nil -- saved settings: { includeSub, size, items = { [key] = {...} }, custom = { { key, label, name } } }
     local W = { newName = { '' }, newMsg = nil }
 
+    -- Every game item by name: the short in-game name ("Wandering Tale") and the full names used in chat
+    -- ("tale(s) of the Wandering Heroes"). Built the first time it is needed.
+    -- A leading "the" / "a" doesn't matter.
+    local function Plain(n)
+        n = (n or ''):lower():gsub('^%s+', ''):gsub('%s+$', ''):gsub('%s+', ' ')
+        n = n:gsub('^the ', ''):gsub('^an? ', '')
+        return n
+    end
+    local index, indexAt = nil, -100
+    local function Index()
+        if (index ~= nil) then return index end
+        if (os.clock() - indexAt < 30) then return nil end -- the game's item list wasn't there yet: try again later
+        indexAt = os.clock()
+        local byName, byLog, list = {}, {}, {}
+        local function Str(v)
+            if (type(v) == 'string') then return v end
+            local ok, s = pcall(function() return v[1] end)
+            return (ok and type(s) == 'string') and s or ''
+        end
+        pcall(function()
+            local rm = AshitaCore:GetResourceManager()
+            for id = 1, 29695 do
+                local it = rm:GetItemById(id)
+                local n = (it ~= nil) and Str(it.Name) or ''
+                if (n ~= '' and n ~= '.') then
+                    local one, many = Str(it.LogNameSingular), Str(it.LogNamePlural)
+                    byName[Plain(n)] = byName[Plain(n)] or n
+                    for _, l in ipairs({ one, many }) do if (l ~= '') then byLog[Plain(l)] = byLog[Plain(l)] or n end end
+                    list[#list + 1] = { n, (n .. ' ' .. one .. ' ' .. many):lower() }
+                end
+            end
+        end)
+        if (#list == 0) then return nil end
+        index = { byName = byName, byLog = byLog, list = list }
+        return index
+    end
+    -- The in-game name of the item typed (nil = no such item, or the item list isn't there: second value false).
+    local function FindItem(typed)
+        local ix = Index()
+        if (ix == nil) then return nil, false end
+        local p = Plain(typed)
+        return ix.byName[p] or ix.byLog[p], true
+    end
+    -- Up to 6 items that look most like what was typed.
+    local function Suggest(typed)
+        local ix = Index()
+        if (ix == nil) then return {} end
+        local words = {}
+        for w in Plain(typed):gmatch('[%w\']+') do
+            if (#w >= 3 and w ~= 'the') then words[#words + 1] = (#w > 3) and w:gsub('s$', '') or w end
+        end
+        local hits, seen = {}, {}
+        for _, e in ipairs(ix.list) do
+            local n = 0
+            for _, w in ipairs(words) do if (e[2]:find(w, 1, true)) then n = n + 1 end end
+            if (n > 0 and not seen[e[1]]) then seen[e[1]] = true; hits[#hits + 1] = { e[1], n } end
+        end
+        table.sort(hits, function(a, b)
+            if (a[2] ~= b[2]) then return a[2] > b[2] end
+            if (#a[1] ~= #b[1]) then return #a[1] < #b[1] end
+            return a[1] < b[1]
+        end)
+        local out = {}
+        for i = 1, math.min(6, #hits) do out[i] = hits[i][1] end
+        return out
+    end
+
     local function Copy(c) return { c[1], c[2], c[3], c[4] } end
     local function Default(def)
         local t = SCHEMES[def.scheme] or SCHEMES.stock
@@ -7410,11 +7477,22 @@ info.tallycfg = (function()
 
     -- Every row definition: built-ins, then custom items (counted by name). Food rows (built-in or
     -- your own marked as food) come last, like on the panel.
+    -- d.item = the item's own name; d.label = what is shown (your own name for it, if you gave it one).
+    local function Named(d)
+        local own = S.items[d.key] and S.items[d.key].label
+        if (type(own) ~= 'string' or own:match('^%s*$')) then return d end
+        local o = {}
+        for k, v in pairs(d) do o[k] = v end
+        o.label, o.item, o.renamed = own, d.item or d.name or d.label, true
+        o.was = d.label
+        return o
+    end
     local function Defs()
         Load()
         local out, food = {}, {}
         for _, d in ipairs(BUILTIN) do
             if (not S.removed[d.key]) then
+                d = Named(d)
                 if (d.food) then food[#food + 1] = d else out[#out + 1] = d end
             end
         end
@@ -7432,7 +7510,19 @@ info.tallycfg = (function()
                 end
                 Save()
             end
-            local d = { key = c.key, label = c.label, kind = 'name', name = c.name, scheme = 'stock', custom = true, food = c.food == true }
+            if (not c.checked) then
+                -- Once per item: rows are counted by the short in-game name, so one typed with its full
+                -- name ("Tales of the Wandering Heroes" is "Wandering Tale") is pointed at the right item.
+                local real, sure = FindItem(c.name)
+                if (sure) then
+                    c.checked = true
+                    c.unknown = (real == nil) or nil
+                    if (real ~= nil) then c.name, c.itemName = real:lower(), real end
+                    Save()
+                end
+            end
+            local d = Named({ key = c.key, label = c.label, kind = 'name', name = c.name, item = c.itemName or c.name, scheme = 'stock',
+                custom = true, food = c.food == true, unknown = c.unknown })
             if (d.food) then food[#food + 1] = d else out[#out + 1] = d end
         end
         for _, d in ipairs(food) do out[#out + 1] = d end
@@ -7510,11 +7600,31 @@ info.tallycfg = (function()
         end
     end
 
+    -- Your own name for an item (the panel, the reminder popup, chat and the timer show it).
+    local function DrawName(def, tag)
+        local c = Get(def)
+        local nm = { c.label or '' }
+        imgui.SetNextItemWidth(200)
+        if (imgui.InputText('Name to show##nm' .. tag .. def.key, nm, 48)) then
+            local n = (nm[1] or ''):gsub('#', '') -- # has a meaning in ImGui labels
+            c.label = (not n:match('^%s*$')) and n or nil
+            Save()
+        end
+        local item = def.item or def.name or def.label
+        if (imgui.IsItemHovered()) then imgui.SetTooltip('Your own name for it. Leave it empty to show "' .. (def.was or def.label) .. '".') end
+        if (def.unknown) then
+            imgui.TextColored({ 1.0, 0.6, 0.3, 1 }, 'No game item is called "' .. item .. '", so this always counts 0.')
+        else
+            imgui.TextDisabled('Item: ' .. item)
+        end
+    end
+
     local function DrawItem(def)
         local c = Get(def)
-        local title = def.label .. (c.on and '' or '  (off)') .. '##hdr' .. def.key
+        local title = def.label .. (c.on and '' or '  (off)') .. '###hdr' .. def.key
         if (not imgui.CollapsingHeader(title)) then return end
         imgui.Indent(10)
+        DrawName(def, 'p')
         local v = { c.on == true }
         if (imgui.Checkbox('Show this row##on' .. def.key, v)) then c.on = v[1]; Save() end
         imgui.SameLine()
@@ -7577,24 +7687,34 @@ info.tallycfg = (function()
                 imgui.Separator()
                 for _, d in ipairs(Defs()) do DrawItem(d) end
                 imgui.Separator()
-                imgui.Text('Add an item (counted by its exact in-game name)')
+                imgui.Text('Add an item (its in-game name or its full name)')
                 imgui.PushItemWidth(220)
                 imgui.InputText('##newitem', W.newName, 64)
                 imgui.PopItemWidth()
                 imgui.SameLine()
-                if (imgui.Button('Add item')) then
-                    local n = (W.newName[1] or ''):gsub('^%s+', ''):gsub('%s+$', '')
+                local function Add(n)
+                    n = n:gsub('^%s+', ''):gsub('%s+$', ''):gsub('#', '')
+                    W.suggest = nil
                     if (n == '') then
                         W.newMsg = 'Type an item name first.'
                     else
+                        local real, sure = FindItem(n)
+                        if (real == nil and sure) then
+                            W.suggest = Suggest(n)
+                            W.newMsg = 'No game item is called "' .. n .. '".' .. (#W.suggest > 0 and ' Did you mean:' or '')
+                            return
+                        end
+                        local name = (real or n):lower()
                         local key = 'custom_' .. n:lower():gsub('[^%w]', '')
                         local exists = false
-                        for _, d in ipairs(Defs()) do if (d.key == key or (d.name and d.name == n:lower())) then exists = true end end
+                        for _, d in ipairs(Defs()) do
+                            if (d.key == key or (d.item or d.name or d.label):lower() == name) then exists = true end
+                        end
                         if (exists) then
                             W.newMsg = n .. ' is already in the list.'
                         else
-                            local food = LooksLikeFood(n)
-                            S.custom[#S.custom + 1] = { key = key, label = n, name = n:lower(), food = food }
+                            local food = LooksLikeFood(name)
+                            S.custom[#S.custom + 1] = { key = key, label = n, name = name, itemName = real, checked = (real ~= nil) or nil, food = food }
                             local mj = MainJob()
                             if (food and mj ~= nil) then
                                 -- Food shows only on the job you're on now, like the built-in food.
@@ -7606,7 +7726,12 @@ info.tallycfg = (function()
                         end
                     end
                 end
+                if (imgui.Button('Add item')) then Add(W.newName[1] or '') end
                 if (W.newMsg) then imgui.TextDisabled(W.newMsg) end
+                for i, n in ipairs(W.suggest or {}) do
+                    if (i % 3 ~= 1) then imgui.SameLine() end
+                    if (imgui.SmallButton(n .. '##sug' .. i)) then Add(n) end
+                end
                 local gone = {}
                 for _, d in ipairs(BUILTIN) do if (S.removed[d.key]) then gone[#gone + 1] = d end end
                 if (#gone > 0) then
@@ -7636,7 +7761,7 @@ info.tallycfg = (function()
     end
 
     return { Defs = Defs, Get = Get, ForJobs = ForJobs, Color = Color, Scale = Scale, Names = Names,
-        DrawBody = DrawBody, Settings = Load, Toggle = Toggle }
+        DrawBody = DrawBody, DrawName = DrawName, Settings = Load, Toggle = Toggle }
 end)()
 -- ===== end Item options =====
 
