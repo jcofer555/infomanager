@@ -1139,6 +1139,17 @@ end
 info.topGrabs = {} -- when ours last had to come forward, one time per frame
 function info.TopFrame() -- once per frame, before our main window draws
     info.topGrabbed = false
+    -- Clicking xmacro's editor (always on top itself) brings it in front to stay, until ours is clicked.
+    if (imgui.IsMouseDown(0) or imgui.IsMouseDown(1)) then
+        info.topMouse = true
+    elseif (info.topMouse) then
+        info.topMouse = false
+        if (info.windowSettings and info.windowSettings.onTop and not info.ourFocus and info.BarCustomShown ~= nil) then
+            local ok, any = pcall(imgui.IsWindowFocused, ImGuiFocusedFlags_AnyWindow or 4)
+            local ok2, up = pcall(info.BarCustomShown, { cmd = '/xmacro' })
+            if (ok and any and ok2 and up == true) then info.topYield, info.topFreeAt = true, nil end
+        end
+    end
     if (not info.topYield) then return end
     local free = info.ourFocus
     if (not free) then
