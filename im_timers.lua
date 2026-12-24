@@ -50,7 +50,7 @@ local function Fmt(sec)
 end
 
 -- For other tabs (Highwind on the Resets tab): a timer they own, found by its id (t.auto).
--- Those have no alert of their own here (their tab has one) and are changed only from there.
+-- They are changed only from there. Highwind's use the Timers alert; reminders' (t.from) have their own.
 info.timers = {
     Set = function(id, name, ends, dur)
         for _, t in ipairs(S.list) do
@@ -131,7 +131,7 @@ function M.present()
             -- Only alert for a timer that just ended (not one that ended while the game was closed).
             if (not t.alerted and now - t.ends < 60) then
                 t.alerted = true
-                if (t.auto == nil) then pcall(C.Alert, S.alert) end
+                if (t.from == nil) then pcall(C.Alert, S.alert) end
             elseif (not t.alerted) then
                 t.alerted = true
             end
@@ -451,7 +451,7 @@ local function Draw()
         if (imgui.Checkbox('Paused ones too##tmovp', ovp)) then S.overlay.paused = ovp[1]; Save() end
         imgui.TextDisabled('When a timer ends:')
         if (C.AlertSettings(S.alert, 'tm')) then Save() end
-        imgui.TextDisabled('Timers keep counting while the game is closed and are shared by all your characters.\nHighwind timers (an option on the Resets tab, off by default) use its alert. Reminders used as timers (Reminders > Effects) use their own.')
+        imgui.TextDisabled('Timers keep counting while the game is closed and are shared by all your characters.\nHighwind timers are an option on the Resets tab (off by default). Reminders used as timers (Reminders > Effects) have their own alert.')
     end
 end
 

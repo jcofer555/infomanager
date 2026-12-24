@@ -40,8 +40,8 @@ local PARTS = {
         clean = function(e) e.tid = nil end }, -- tid = its timer's id on this computer
     { id = 'misc', label = 'Mouse & quick logout, TrueFont, TrueFPS, Outpost warps and Ding! options', file = 'misc_settings.lua',
         keys = { 'cursor', 'quit', 'tfont', 'tfps', 'outpost', 'outpostFollow', 'dingOff' } },
-    { id = 'clock', label = 'Clock look, and Highwind alert / share options (no kill times)', file = 'clock_settings.lua',
-        keys = { 'clock', 'hwAlert', 'hwShare', 'hwWatchAuto', 'hwTimers' } },
+    { id = 'clock', label = 'Clock look, and Highwind timer / share options (no kill times)', file = 'clock_settings.lua',
+        keys = { 'clock', 'hwShare', 'hwWatchAuto', 'hwTimers' } },
     { id = 'enm', label = 'ENM chat messages (Resets tab)', file = 'enm_settings.lua', whole = true },
     { id = 'binds', label = 'Bindings you made (added to theirs; built-in shortcuts go with General / Checks)', file = 'binds.lua', keys = { 'gap' }, add = { 'list' } },
     { id = 'timers', label = 'Timers you made (added to theirs; not Highwind ones)', file = 'timers.lua', keys = { 'alert' }, add = { 'list' },

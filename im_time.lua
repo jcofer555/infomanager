@@ -413,29 +413,10 @@ local function DrawClock()
     imgui.End()
     info.theme.Pop(th)
 end
--- Flash / sound when an airship's Highwind can spawn again (4 hours after the recorded kill).
-S.hwAlert = C.AlertDefaults(S.hwAlert)
+-- (There used to be an alert here for when Highwind can spawn; removed at the user's ask.)
+S.hwAlert, S.hwAlerted = nil, nil
 if (S.hwWatchAuto == nil) then S.hwWatchAuto = true end -- clipboard helper starts with the addon
-if (S.hwAlert.on == nil) then S.hwAlert.on = true end
-S.hwAlerted = S.hwAlerted or {}
-local hwCheckAt = 0
-local function HighwindAlerts()
-    if (os.clock() - hwCheckAt < 1) then return end
-    hwCheckAt = os.clock()
-    local now = os.time()
-    for _, a in ipairs(AIRSHIPS) do
-        local k = S.highwind[a]
-        if (k ~= nil and now >= k + 4 * 3600 and S.hwAlerted[a] ~= k) then
-            S.hwAlerted[a] = k
-            Save()
-            -- Only when it just opened up (not for one that opened while the game was closed).
-            if (S.hwAlert.on and now - (k + 4 * 3600) < 90) then
-                pcall(C.Alert, S.hwAlert)
-                if (C.AlertChat(S.hwAlert)) then pcall(ctx.say, 'Highwind can spawn on the ' .. a .. ' airship now.') end
-            end
-        end
-    end
-end
+
 -- Seconds until an airship's Highwind can spawn (0 or less = now), nil = no kill time. For the To-Do lists.
 info.HighwindLeft = function(a)
     local k = S.highwind[a]
@@ -456,7 +437,7 @@ end
 local resetsWas = nil
 M.present = function()
     DrawClock()
-    -- Highwind belongs to the Resets tab: with it off, no imports, alerts, timers or clipboard helper.
+    -- Highwind belongs to the Resets tab: with it off, no imports, timers or clipboard helper.
     local on = info.settings.Tab('Resets')
     if (on ~= resetsWas) then
         if (resetsWas ~= nil) then
@@ -469,7 +450,6 @@ M.present = function()
     end
     if (on) then
         if (M.CheckHighwindFile) then pcall(M.CheckHighwindFile) end
-        pcall(HighwindAlerts)
     end
     pcall(SyncHighwindTimers, on)
     pcall(C.AlertPresent)
@@ -868,11 +848,7 @@ function info.DrawResetsExtra(d)
         end
     end
     if (HW.msg) then imgui.TextDisabled(HW.msg) end
-    if (imgui.CollapsingHeader('Alert when Highwind can spawn##hwalert')) then
-        local v = { S.hwAlert.on == true }
-        if (imgui.Checkbox('Alert me when an airship\'s Highwind can spawn again##hwaon', v)) then S.hwAlert.on = v[1]; Save() end
-        if (S.hwAlert.on and C.AlertSettings(S.hwAlert, 'hw', true)) then Save() end
-    end
+
     -- A file written by the optional helper on your PC (tools\highwind_import.ps1) is picked up too.
     pcall(M.CheckHighwindFile)
 end
