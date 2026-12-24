@@ -1132,8 +1132,26 @@ end
 -- "Always on top" (Settings tab): our windows ask imgui to put them in front every frame, so they
 -- stay above other addons' windows (XIUI and the like). Skipped while the mouse is held or any
 -- widget is in use, so other windows can still be clicked, dragged and typed into.
+-- Another addon's window can have its own "always on top" (xmacro, mapnotes, eventtracker) and take the
+-- front straight back, over and over: both windows flashed. When that happens ours steps back
+-- (info.topYield) and lets that window stay in front. Ours goes back to staying on top once it has the
+-- focus again, or no window has it, for half a second (the other window was closed).
+info.topGrabs = {} -- when ours last had to come forward, one time per frame
+function info.TopFrame() -- once per frame, before our main window draws
+    info.topGrabbed = false
+    if (not info.topYield) then return end
+    local free = info.ourFocus
+    if (not free) then
+        local ok, any = pcall(imgui.IsWindowFocused, ImGuiFocusedFlags_AnyWindow or 4)
+        free = ok and any == false
+    end
+    if (not free or imgui.IsMouseDown(0) or imgui.IsMouseDown(1)) then info.topFreeAt = nil; return end
+    info.topFreeAt = info.topFreeAt or os.clock()
+    if (os.clock() - info.topFreeAt > 0.5) then info.topYield, info.topFreeAt, info.topGrabs = false, nil, {} end
+end
 function info.KeepOnTop()
     if (not (info.windowSettings and info.windowSettings.onTop)) then return end
+    if (info.topYield) then return end
     if (imgui.SetNextWindowFocus == nil or imgui.IsMouseDown(0) or imgui.IsMouseDown(1)) then return end
     if (imgui.IsAnyItemActive ~= nil and imgui.IsAnyItemActive()) then return end
     -- Focusing a window closes every popup above it, so an open dropdown (combo) or other popup
@@ -1143,6 +1161,14 @@ function info.KeepOnTop()
     if (not ok or open) then return end
     -- Already in front (one of ours was focused last frame): nothing to do.
     if (info.ourFocus) then return end
+    if (not info.topGrabbed) then
+        info.topGrabbed = true
+        local now, keep = os.clock(), {}
+        for _, t in ipairs(info.topGrabs) do if (now - t < 0.5) then keep[#keep + 1] = t end end
+        keep[#keep + 1] = now
+        info.topGrabs = keep
+        if (#keep > 3) then info.topYield, info.topFreeAt = true, nil; return end
+    end
     imgui.SetNextWindowFocus()
 end
 
@@ -6600,6 +6626,7 @@ info.autoOpen = true -- open the window by default once a character is logged in
 
 local function DrawInfoWindow()
     info.ourFocus, info.ourFocusNext = info.ourFocusNext, false -- which of our windows had focus last frame (Always on top)
+    info.TopFrame()
     -- Close the window if we're back at character select so it doesn't stay on screen; it opens
     -- again by itself once a character is logged in.
     if (not IsLoggedIn()) then

@@ -585,7 +585,7 @@ end
 function C.Layer(key)
     local mode = C.LayerOf(key)
     if (mode == 'back') then return bit.bor(ImGuiWindowFlags_NoBringToFrontOnFocus or 8192, ImGuiWindowFlags_NoFocusOnAppearing or 4096) end
-    if (mode == 'top' and key ~= 'main' and imgui.SetNextWindowFocus ~= nil
+    if (mode == 'top' and key ~= 'main' and not info.topYield and imgui.SetNextWindowFocus ~= nil
         and not imgui.IsMouseDown(0) and not imgui.IsMouseDown(1)
         and not (imgui.IsAnyItemActive ~= nil and imgui.IsAnyItemActive())) then
         -- Focusing closes popups above it, so leave it alone while any popup is open.

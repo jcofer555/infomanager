@@ -304,7 +304,7 @@ Every Up / Down list in the addon (tabs, combined tabs, order inside tabs, Show 
 
 **General and General > Checks**
 
-**Window:** **Always on top** keeps the Character Info window and the walkthrough and key item windows in front of other addon windows (XIUI and others). Other windows still come forward while you click or drag them.
+**Window:** **Always on top** keeps the Character Info window and the walkthrough and key item windows in front of other addon windows (XIUI and others). Other windows still come forward while you click or drag them. When another addon's window has its own always on top (xmacro, mapnotes, eventtracker), that one stays in front until you close it, instead of the two flashing.
 XIUI (and similar overlays) draws on a layer that is always above every window, so the only way to keep it from covering the Character Info window is to hide it. With Always on top on, **Hide XIUI and other overlays while the window is open** (on by default) hides Ashita's on-screen text and overlays, which XIUI follows, while the window is showing, and brings them back as soon as you hide it.
 
 **Tabs:** untick a tab to hide it, and use **Up** / **Down** to change the tab order (**Default tab order** puts it back). Hiding Items, History or Metrics also stops that tab's background work (saving bag contents, recording gil, EXP and items, or the damage parser).
