@@ -86,7 +86,7 @@ local function DrawLink(d, text, li, i)
         for _, a in ipairs(AIRSHIPS) do
             if (a:lower():gsub('\'', '') == hw:gsub('\'', '')) then
                 imgui.SameLine()
-                local left = info.timers and info.timers.Left and info.timers.Left('hw:' .. a)
+                local left = info.HighwindLeft and info.HighwindLeft(a)
                 if (left == nil) then imgui.TextDisabled('(no kill time)')
                 elseif (left <= 0) then C.Green('(can spawn now)')
                 else C.Orange('(in ' .. C.FmtDuration(left) .. ')') end

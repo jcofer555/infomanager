@@ -436,14 +436,20 @@ local function HighwindAlerts()
         end
     end
 end
--- Each airship's "can spawn" countdown also lives in the Timers tab (and its on-screen list).
+-- Seconds until an airship's Highwind can spawn (0 or less = now), nil = no kill time. For the To-Do lists.
+info.HighwindLeft = function(a)
+    local k = S.highwind[a]
+    return k and (k + 4 * 3600 - os.time()) or nil
+end
+-- Each airship's "can spawn" countdown can also be a timer (Timers tab and its on-screen list): only
+-- with S.hwTimers on (Resets tab, off by default; user's ask). Off, or the Resets tab hidden: removed.
 local hwSyncAt = -10
-local function SyncHighwindTimers()
+local function SyncHighwindTimers(on)
     if (info.timers == nil or os.clock() - hwSyncAt < 2) then return end
     hwSyncAt = os.clock()
     for _, a in ipairs(AIRSHIPS) do
         local k = S.highwind[a]
-        if (k ~= nil) then info.timers.Set('hw:' .. a, 'Highwind ' .. a, k + 4 * 3600, 4 * 3600)
+        if (on and S.hwTimers and k ~= nil) then info.timers.Set('hw:' .. a, 'Highwind ' .. a, k + 4 * 3600, 4 * 3600)
         else info.timers.Remove('hw:' .. a) end
     end
 end
@@ -464,8 +470,8 @@ M.present = function()
     if (on) then
         if (M.CheckHighwindFile) then pcall(M.CheckHighwindFile) end
         pcall(HighwindAlerts)
-        pcall(SyncHighwindTimers)
     end
+    pcall(SyncHighwindTimers, on)
     pcall(C.AlertPresent)
 end
 
@@ -821,6 +827,9 @@ function info.DrawResetsExtra(d)
         end
         imgui.EndTable()
     end
+    local tv = { S.hwTimers == true }
+    if (imgui.Checkbox('Make timers from the spawn times##hwtimers', tv)) then S.hwTimers = tv[1] or nil; hwSyncAt = -10; Save() end
+    C.Tip('Adds a countdown for each airship with a kill time to the Timers tab and the on-screen timers.\nUnticking it removes them again; the kill times stay here.')
     -- Share in game: one line with every airship that has a time, in the chosen channel.
     if (imgui.Button('Share all in chat##hwshall')) then
         local ok, err = M.ShareHighwind(nil); if (not ok) then HW.msg = err end

@@ -451,7 +451,7 @@ local function Draw()
         if (imgui.Checkbox('Paused ones too##tmovp', ovp)) then S.overlay.paused = ovp[1]; Save() end
         imgui.TextDisabled('When a timer ends:')
         if (C.AlertSettings(S.alert, 'tm')) then Save() end
-        imgui.TextDisabled('Timers keep counting while the game is closed and are shared by all your characters.\nHighwind timers come from the Resets tab and use its alert. Reminders used as timers (Reminders > Effects) use their own.')
+        imgui.TextDisabled('Timers keep counting while the game is closed and are shared by all your characters.\nHighwind timers (an option on the Resets tab, off by default) use its alert. Reminders used as timers (Reminders > Effects) use their own.')
     end
 end
 
