@@ -1274,6 +1274,24 @@ function info.SortRows(rows, st, keys)
 end
 -- ===== end Sortable table headers =====
 
+-- Lights up the whole table row under the mouse. Call right after moving to a row's first column.
+-- w = the table's width, h = the height of the row's tallest item. Goes by mouse position rather
+-- than a full-width Selectable, so the row stays lit over its checkbox and tooltips still work.
+function info.HoverRow(w, h)
+    pcall(function()
+        if (not imgui.IsWindowHovered()) then return end
+        local mx, my = imgui.GetMousePos()
+        if (type(mx) == 'table') then mx, my = mx.x or mx[1], mx.y or mx[2] end
+        local x, y = imgui.GetCursorScreenPos()
+        if (type(x) == 'table') then x, y = x.x or x[1], x.y or x[2] end
+        local pad = 2 -- imgui's default cell padding
+        pcall(function() pad = tonumber(imgui.GetStyle().CellPadding.y) or pad end)
+        if (mx >= x - pad and mx < x + w and my >= y - pad and my < y + h + pad) then
+            imgui.TableSetBgColor(ImGuiTableBgTarget_RowBg1 or 2, imgui.GetColorU32({ 0.5, 0.65, 0.9, 0.30 }))
+        end
+    end)
+end
+
 -- ===== Skills tab helpers (info.skills) =====
 -- Combat, Magic and Crafting skills share one Skills tab, each in its own collapsible section.
 -- Extra tracking, all read from your own skill-up lines in chat:
@@ -1469,6 +1487,8 @@ end)()
 
 local function DrawSkillTable(id, names, data, isCraft, d)
     local labels = isCraft and { 'Skill', 'Level', 'Rank', 'Maxed', 'Per hour' } or { 'Skill', 'Level', 'Highest', 'Maxed', 'Per hour' }
+    local tableW = imgui.GetContentRegionAvail()
+    if (type(tableW) == 'table') then tableW = tableW.x or tableW[1] end
     if (imgui.BeginTable(id, #labels, ImGuiTableFlags_RowBg)) then
         for _, l in ipairs(labels) do imgui.TableSetupColumn(l) end
         local st = info.SortHeader(id, labels)
@@ -1500,6 +1520,7 @@ local function DrawSkillTable(id, names, data, isCraft, d)
             local e = data and data[sid]
             imgui.TableNextRow()
             imgui.TableSetColumnIndex(0)
+            info.HoverRow(tableW, imgui.GetFrameHeight()) -- the Per hour checkbox is the tallest item
             imgui.Text(names[sid])
             imgui.TableSetColumnIndex(1)
             textTip(info.skills.LevelText(d, sid, e))
