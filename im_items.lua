@@ -217,6 +217,15 @@ local function DrawReminder()
                         cache.t = 0
                     end
                 end
+                -- Or any number of minutes you type.
+                local sm = C.NumBox('min##rsnm' .. i, tonumber(S.remind.snoozeMin) or 10, 1, 1440, 90)
+                if (sm ~= nil) then S.remind.snoozeMin = sm; Save() end
+                imgui.SameLine()
+                if (imgui.SmallButton('Snooze##rsnb' .. i)) then
+                    for _, k in ipairs(AllKeysFor(m)) do snoozeUntil[k] = os.time() + (tonumber(S.remind.snoozeMin) or 10) * 60 end
+                    cache.t = 0
+                    pcall(imgui.CloseCurrentPopup)
+                end
                 imgui.EndCombo()
             end
             imgui.SameLine()
@@ -604,7 +613,9 @@ local function DrawReminderSettings()
         imgui.SameLine()
         if (imgui.RadioButton(o[1] .. '##rstay' .. i, (tonumber(S.remind.stay) or 0) == o[2])) then S.remind.stay = o[2]; Save() end
     end
-    C.Tip('A popup that closes by itself stays away until you zone. The popup also has Snooze (5 min to 2 hours), Until I zone, Until reload and Turn off.')
+    C.Tip('A popup that closes by itself stays away until you zone. The popup also has Snooze (5 min to 2 hours, or minutes you type), Until I zone, Until reload and Turn off.')
+    local st = C.NumBox('seconds (0 = until I answer it)##rstayn', tonumber(S.remind.stay) or 0, 0, 86400, 110)
+    if (st ~= nil) then S.remind.stay = st; Save() end
     if (next(snoozeUntil) ~= nil or next(dismissZone) ~= nil or next(dismissLoad) ~= nil) then
         if (imgui.SmallButton('Clear snoozes##rclr')) then snoozeUntil, dismissZone, dismissLoad = {}, {}, {}; cache.t = 0 end
     end

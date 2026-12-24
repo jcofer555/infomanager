@@ -36,7 +36,8 @@ local PARTS = {
         keys = { 'gil.on', 'gil.perHour', 'gil.resetOnLoad', 'gilGoal.on', 'gilGoal.amount', 'gilGoal.chat', 'gilGoal.text', 'gilGoal.alert',
             'gilLow.on', 'gilLow.amount', 'gilLow.chat', 'gilLow.text', 'gilLow.alert' } },
     { id = 'remind', label = 'Reminder options (popup and dots, not the reminders themselves)', file = 'panel_extras.lua', keys = { 'remind.icons', 'remind.stay' } },
-    { id = 'effects', label = 'Effects Reminders (added to theirs)', file = 'misc_settings.lua', add = { 'effects' } },
+    { id = 'effects', label = 'Effects Reminders (added to theirs)', file = 'misc_settings.lua', add = { 'effects' },
+        clean = function(e) e.tid = nil end }, -- tid = its timer's id on this computer
     { id = 'misc', label = 'Mouse & quick logout, TrueFont, TrueFPS, Outpost warps and Ding! options', file = 'misc_settings.lua',
         keys = { 'cursor', 'quit', 'tfont', 'tfps', 'outpost', 'outpostFollow', 'dingOff' } },
     { id = 'clock', label = 'Clock look, and Highwind alert / share options (no kill times)', file = 'clock_settings.lua',

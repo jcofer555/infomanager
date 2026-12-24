@@ -578,6 +578,22 @@ function C.Green(text) imgui.TextColored({ 0.45, 1.0, 0.45, 1.0 }, text) end
 function C.Red(text) imgui.TextColored({ 1.0, 0.45, 0.45, 1.0 }, text) end
 function C.Orange(text) imgui.TextColored({ 1.0, 0.75, 0.3, 1.0 }, text) end
 -- Combo from a list of strings; returns the new index (or the same).
+-- A number you can type (with - / + buttons). Returns the new value, or nil while nothing changed.
+-- It only counts once you leave the box or press Enter, so half-typed numbers are never used.
+local numPend = {}
+function C.NumBox(label, cur, lo, hi, width, step)
+    local v = { numPend[label] or cur }
+    imgui.SetNextItemWidth(width or 100)
+    if (imgui.InputInt(label, v, step or 1, (step or 1) * 10)) then numPend[label] = v[1] end
+    local n = numPend[label]
+    if (n == nil) then return nil end
+    local ok, active = pcall(imgui.IsItemActive)
+    if (ok and active) then return nil end
+    numPend[label] = nil
+    n = math.max(lo, math.min(hi, math.floor(tonumber(n) or cur)))
+    if (n == cur) then return nil end
+    return n
+end
 function C.Combo(id, cur, list, width)
     if (width) then imgui.SetNextItemWidth(width) end
     local nc = cur

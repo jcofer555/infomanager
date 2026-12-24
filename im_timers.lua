@@ -7,7 +7,8 @@ local C = info.C
 local M = {}
 
 local S = C.Load('timers.lua') or {}
-S.list = S.list or {} -- { name, dur (seconds), ends (os.time) | nil, left (seconds while paused) | nil, rep, note, chat }
+S.list = S.list or {} -- { name, dur (seconds), ends (os.time) | nil, left (seconds while paused) | nil, rep, note, chat, vday, vhour }
+-- vday = goes off once every Vana'diel day, at game hour vhour (0 = midnight, when the day changes).
 local function Save() C.Save('timers.lua', S) end
 -- Flash / sound when a timer ends (Settings in this tab).
 S.alert = C.AlertDefaults(S.alert)
@@ -21,13 +22,19 @@ info.timersWin = {
     Toggle = function() S.overlay.on = not S.overlay.on; Save() end,
 }
 
-local F = { name = { '' }, h = { 0 }, m = { 10 }, s = { 0 }, note = { '' }, rep = { false }, chat = { false }, edit = nil, sort = 1 }
+local F = { name = { '' }, h = { 0 }, m = { 10 }, s = { 0 }, note = { '' }, rep = { false }, chat = { false }, vday = { false }, vhour = { 0 }, edit = nil, sort = 1 }
+local VDAY = 3456 -- real seconds in one Vana'diel day (57 min 36 s)
 local PRESETS = { { '5m', 300 }, { '10m', 600 }, { '30m', 1800 }, { '1h', 3600 }, { '2h', 7200 }, { '4h', 14400 }, { '21h', 75600 }, { '24h', 86400 } }
 
 local function Left(t, now)
     if (t.ends ~= nil) then return t.ends - now end
     if (t.left ~= nil) then return t.left end
     return t.dur
+end
+-- When a timer started now ends: its full time, or the next time the game clock reaches its hour.
+local function NextEnds(t, now)
+    if (t.vday) then return now + math.max(1, math.ceil(C.SecondsUntilVana(t.vhour or 0, 0, now))) end
+    return now + t.dur
 end
 local function State(t, now)
     if (t.ends ~= nil) then return (t.ends > now) and 'running' or 'done' end
@@ -63,6 +70,47 @@ info.timers = {
         for i, t in ipairs(S.list) do
             if (t.auto == id) then table.remove(S.list, i); Save(); return end
         end
+    end,
+    -- A repeating timer owned by the Reminders tab (Effects Reminders set to "Use as a timer"). Call it
+    -- about once a second: it makes the timer, starts it over when its time is changed, and returns
+    -- true when it just went off (not when that happened while the game was closed).
+    Repeat = function(id, name, dur, vday, vhour)
+        local now = os.time()
+        vday = vday and true or nil
+        vhour = vday and (tonumber(vhour) or 0) or nil
+        dur = vday and VDAY or math.max(1, dur)
+        local t = nil
+        for _, x in ipairs(S.list) do if (x.auto == id) then t = x; break end end
+        if (t == nil) then
+            t = { auto = id, from = 'Reminders' }
+            S.list[#S.list + 1] = t
+        end
+        if (t.ends == nil or t.dur ~= dur or t.vday ~= vday or t.vhour ~= vhour) then
+            t.name, t.dur, t.vday, t.vhour, t.left = name, dur, vday, vhour, nil
+            t.ends = NextEnds(t, now)
+            Save()
+            return false
+        end
+        if (t.name ~= name) then t.name = name; Save() end
+        if (t.ends > now) then return false end
+        local late = now - t.ends
+        t.ends = t.ends + (math.floor(late / dur) + 1) * dur
+        t.told, t.alerted = nil, nil
+        Save()
+        return late < 60
+    end,
+    -- Removes the owned timers whose id starts with prefix and isn't in keep.
+    Keep = function(prefix, keep)
+        local gone = false
+        for i = #S.list, 1, -1 do
+            local id = S.list[i].auto
+            if (type(id) == 'string' and id:sub(1, #prefix) == prefix and not keep[id]) then
+                table.remove(S.list, i)
+                if (F.edit and F.edit > i) then F.edit = F.edit - 1 end
+                gone = true
+            end
+        end
+        if (gone) then Save() end
     end,
     -- Seconds left on an owned timer (nil = no such timer). Used by the Lists tab.
     Left = function(id)
@@ -186,9 +234,21 @@ function M.DrawOverlay()
     info.theme.Pop(th)
 end
 
-local function FormDuration() return (F.h[1] or 0) * 3600 + (F.m[1] or 0) * 60 + (F.s[1] or 0) end
+local function FormDuration()
+    if (F.vday[1]) then return VDAY end
+    return (F.h[1] or 0) * 3600 + (F.m[1] or 0) * 60 + (F.s[1] or 0)
+end
+-- The form's options on a timer (a game day one always repeats).
+local function FormInto(t)
+    t.vday = F.vday[1] or nil
+    t.vhour = F.vday[1] and F.vhour[1] or nil
+    t.rep = (F.rep[1] or F.vday[1]) or nil
+    t.chat = F.chat[1] or nil
+    return t
+end
 local function ClearForm()
     F.name[1], F.note[1], F.h[1], F.m[1], F.s[1], F.rep[1], F.chat[1], F.edit = '', '', 0, 10, 0, false, false, nil
+    F.vday[1], F.vhour[1] = false, 0
 end
 
 local function DrawForm()
@@ -197,6 +257,13 @@ local function DrawForm()
     imgui.SameLine()
     imgui.SetNextItemWidth(220)
     imgui.InputText('Note##tmnote', F.note, 96)
+    imgui.Checkbox('Once every Vana\'diel day##tmvday', F.vday)
+    C.Tip('Goes off once per game day (every 57 min 36 s of real time) at the game hour you pick, and keeps repeating.\n0 = midnight, when the day changes.')
+    if (F.vday[1]) then
+        imgui.SameLine(); imgui.SetNextItemWidth(90)
+        imgui.InputInt('game hour (0-23)##tmvhour', F.vhour, 1, 6)
+        F.vhour[1] = math.max(0, math.min(23, F.vhour[1]))
+    else
     imgui.SetNextItemWidth(70); imgui.InputInt('h##tmh', F.h, 1, 1)
     imgui.SameLine(); imgui.SetNextItemWidth(70); imgui.InputInt('m##tmm', F.m, 1, 5)
     imgui.SameLine(); imgui.SetNextItemWidth(70); imgui.InputInt('s##tms', F.s, 1, 10)
@@ -212,6 +279,7 @@ local function DrawForm()
     imgui.Checkbox('Repeat when it ends##tmrep', F.rep)
     C.Tip('Starts again by itself each time it reaches zero.')
     imgui.SameLine()
+    end
     imgui.Checkbox('Tell me in chat when it ends##tmchat', F.chat)
     C.Tip('Off: it only shows as done here in this tab.')
     local dur = FormDuration()
@@ -221,10 +289,13 @@ local function DrawForm()
             local t = S.list[F.edit]
             if (t ~= nil and name ~= '' and dur > 0) then
                 local wasRunning = t.ends ~= nil and t.ends > os.time()
-                t.name, t.note, t.rep, t.chat = name, F.note[1], F.rep[1] or nil, F.chat[1] or nil
-                if (t.dur ~= dur) then
+                local oldDay, oldHour = t.vday, t.vhour
+                t.name, t.note = name, F.note[1]
+                FormInto(t)
+                if (t.dur ~= dur or t.vday ~= oldDay or t.vhour ~= oldHour) then
                     t.dur = dur
-                    if (wasRunning) then t.ends = os.time() + dur else t.ends, t.left = nil, nil end
+                    t.told, t.alerted = nil, nil
+                    if (wasRunning) then t.ends = NextEnds(t, os.time()) else t.ends, t.left = nil, nil end
                 end
                 Save()
             end
@@ -235,14 +306,16 @@ local function DrawForm()
     else
         if (imgui.Button('Add and start##tmaddgo')) then
             if (name ~= '' and dur > 0) then
-                S.list[#S.list + 1] = { name = name, note = F.note[1], dur = dur, ends = os.time() + dur, rep = F.rep[1] or nil, chat = F.chat[1] or nil }
+                local t = FormInto({ name = name, note = F.note[1], dur = dur })
+                t.ends = NextEnds(t, os.time())
+                S.list[#S.list + 1] = t
                 Save(); ClearForm()
             else ctx.say('Give the timer a name and a time first.') end
         end
         imgui.SameLine()
         if (imgui.Button('Add (start later)##tmadd')) then
             if (name ~= '' and dur > 0) then
-                S.list[#S.list + 1] = { name = name, note = F.note[1], dur = dur, rep = F.rep[1] or nil, chat = F.chat[1] or nil }
+                S.list[#S.list + 1] = FormInto({ name = name, note = F.note[1], dur = dur })
                 Save(); ClearForm()
             else ctx.say('Give the timer a name and a time first.') end
         end
@@ -252,6 +325,14 @@ end
 local SORTS = { 'My order', 'Time left', 'Name' }
 local function TimerActions(t, i, st, now)
     -- One main button (Start / Pause / Resume), Restart, and the rest under "...".
+    if (t.from == 'Reminders') then
+        imgui.TextDisabled('from Reminders > Effects')
+        if (not t.vday) then
+            imgui.SameLine()
+            if (imgui.SmallButton('Restart##tmrs' .. i)) then t.ends = NextEnds(t, now); t.told = nil; t.alerted = nil; Save() end
+        end
+        return nil, nil
+    end
     if (t.auto ~= nil) then
         imgui.TextDisabled('from the Resets tab')
         return nil, nil
@@ -260,19 +341,20 @@ local function TimerActions(t, i, st, now)
     if (st == 'running') then
         if (imgui.SmallButton('Pause##tmp' .. i)) then t.left = t.ends - now; t.ends = nil; Save() end
     elseif (st == 'paused') then
-        if (imgui.SmallButton('Resume##tmr' .. i)) then t.ends = now + t.left; t.left = nil; t.told = nil; t.alerted = nil; Save() end
+        if (imgui.SmallButton('Resume##tmr' .. i)) then t.ends = t.vday and NextEnds(t, now) or (now + t.left); t.left = nil; t.told = nil; t.alerted = nil; Save() end
     else
-        if (imgui.SmallButton('Start##tms' .. i)) then t.ends = now + t.dur; t.left = nil; t.told = nil; t.alerted = nil; Save() end
+        if (imgui.SmallButton('Start##tms' .. i)) then t.ends = NextEnds(t, now); t.left = nil; t.told = nil; t.alerted = nil; Save() end
     end
     imgui.SameLine()
-    if (imgui.SmallButton('Restart##tmrs' .. i)) then t.ends = now + t.dur; t.left = nil; t.told = nil; t.alerted = nil; Save() end
+    if (imgui.SmallButton('Restart##tmrs' .. i)) then t.ends = NextEnds(t, now); t.left = nil; t.told = nil; t.alerted = nil; Save() end
     imgui.SameLine()
     if (imgui.SmallButton('...##tmmore' .. i)) then imgui.OpenPopup('##tmpop' .. i) end
     if (imgui.BeginPopup('##tmpop' .. i)) then
         if (imgui.Selectable('Edit##tme' .. i)) then
             F.edit = i; F.name[1] = t.name; F.note[1] = t.note or ''
             F.h[1], F.m[1], F.s[1] = math.floor(t.dur / 3600), math.floor((t.dur % 3600) / 60), t.dur % 60
-            F.rep[1], F.chat[1] = t.rep == true, t.chat == true
+            F.rep[1], F.chat[1] = t.rep == true and not t.vday, t.chat == true
+            F.vday[1], F.vhour[1] = t.vday == true, t.vhour or 0
             F.formOpen = true
         end
         if (imgui.Selectable('Stop (back to full time)##tmst' .. i)) then t.ends, t.left, t.told, t.alerted = nil, nil, nil, nil; Save() end
@@ -321,7 +403,8 @@ local function Draw()
                 imgui.TableNextRow()
                 imgui.TableNextColumn()
                 if (st == 'done') then C.Green(t.name) else imgui.Text(t.name) end
-                if (t.rep) then imgui.SameLine(); imgui.TextDisabled('(repeats)') end
+                if (t.vday) then imgui.SameLine(); imgui.TextDisabled(string.format('(every game day at %02d:00)', t.vhour or 0))
+                elseif (t.rep or t.from ~= nil) then imgui.SameLine(); imgui.TextDisabled('(repeats)') end
                 if (t.note and t.note ~= '') then C.Tip(t.note) end
                 imgui.TableNextColumn()
                 -- The bar fills up as it runs; the time left is written on it.
@@ -369,7 +452,7 @@ local function Draw()
         if (imgui.Checkbox('Paused ones too##tmovp', ovp)) then S.overlay.paused = ovp[1]; Save() end
         imgui.TextDisabled('When a timer ends:')
         if (C.AlertSettings(S.alert, 'tm')) then Save() end
-        imgui.TextDisabled('Timers keep counting while the game is closed and are shared by all your characters.\nHighwind timers come from the Resets tab and use its alert.')
+        imgui.TextDisabled('Timers keep counting while the game is closed and are shared by all your characters.\nHighwind timers come from the Resets tab and use its alert. Reminders used as timers (Reminders > Effects) use their own.')
     end
 end
 
