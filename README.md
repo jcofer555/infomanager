@@ -336,6 +336,8 @@ In the Character Info window, click **Total gil** (under the job and EXP line) t
 
 The game time (with the day) and your local time are on their own row under the Character picker, on every tab. The local time follows **12 hour** and **Seconds** on Settings > Clock.
 
+The tabs sit in rows of ten. When a row is wider than the window, its longest names are cut short; hover one for the full name.
+
 **Arrange tabs** (Settings > General > Arrange tabs):
 - **Tabs:** tick / untick each tab (and each combined tab) to show or hide it in the tab bar, and order them with Top / Up / Down / Bottom. **Rename** gives any tab (or combined tab) your own name; the list shows its original name and which combined tabs it is also in. **Open on this tab** picks the tab the window opens on (or the one you had open last). **Show every tab** and **Original tab names** undo hiding and renaming in one click. *Reset to defaults* also brings back the built-in Items and Lists combined tabs. 
 - **Combined tabs:** type a name and click *Make a combined tab*, then use *Add a tab...* to put tabs in it. It shows those tabs as a row of tabs inside it, in the order you set (Top / Up / Down / Bottom). Adding a tab doesn't take it off the tab bar: untick it in the Tabs list if you only want it inside the combined tab. Choose how it shows its tabs: **Subtabs** (a row of tabs inside it) or **Sections on one page** (every tab one under another, each under a header with its name that you can click to fold; the order you set is the order of the sections). You can switch a combined tab between the two at any time. *Take out*, *Rename*, or *Delete* the combined tab (asks first; the tabs in it are not deleted).

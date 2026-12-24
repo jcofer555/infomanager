@@ -7176,8 +7176,6 @@ local function DrawInfoWindow()
             if (info.DrawPadHint ~= nil) then pcall(info.DrawPadHint) end
             imgui.Separator()
             info.curTab, info.curTabFrame = info.curTabFrame, nil -- the tab that was open last frame
-            -- ImGui keeps tabs in the order they were first shown, so a new order (Settings > General > Arrange tabs)
-            -- starts a fresh tab bar: info.tabBarGen goes up on every change there.
             -- Just opened (not drawn for a moment): go to the tab picked as "Open on this tab" (Arrange tabs).
             if (os.clock() - (info.mainDrawnAt or -99) > 1) then
                 local st = (info.windowSettings or {}).startTab
@@ -7186,11 +7184,12 @@ local function DrawInfoWindow()
                 end
             end
             info.mainDrawnAt = os.clock()
-            if (imgui.BeginTabBar('infotabs' .. (info.tabBarGen or ''))) then
-                -- Each built-in tab draws itself (BeginTabItem ... EndTabItem); module tabs come from
-                -- info.ModTabs(). They are drawn in the order set on Settings > General > Arrange tabs.
+            do
+                -- The tabs, in the order set on Settings > General > Arrange tabs, sit in rows of ten
+                -- (info.DrawTabRows). info.tabEntries[name] draws a built-in tab as a subtab of a combined tab
+                -- (BeginTabItem ... EndTabItem); module tabs come from info.ModTabs().
                 if (info.tabEntries == nil) then
-                    -- info.tabContent[name] = the tab's contents alone (for combined tabs shown as sections).
+                    -- info.tabContent[name] = the tab's contents alone (for the main tabs and combined tabs shown as sections).
                     info.tabContent = {}
                     local function Simple(name, fn)
                         info.tabContent[name] = fn
@@ -7296,8 +7295,8 @@ local function DrawInfoWindow()
                 end
                 local modByName = {}
                 for _, mt in ipairs(info.ModTabs()) do modByName[mt.name] = mt end
-                local function DrawOne(name, inGroup)
-                    if (not inGroup and not info.settings.Shown(name)) then return end
+                -- A tab as a subtab inside a combined tab.
+                local function DrawOne(name)
                     if (modByName[name] ~= nil) then
                         info.DrawModTab(modByName[name], d)
                     elseif (info.tabEntries[name] ~= nil and info.settings.Tab(name)) then
@@ -7305,30 +7304,36 @@ local function DrawInfoWindow()
                         if (not okT) then info.modErrors['tab:' .. name] = tostring(errT) end
                     end
                 end
-                -- A combined tab (Settings > General > Arrange tabs) holds its tabs in a tab bar of its own.
-                for _, name in ipairs(info.settings.TopOrder()) do
-                    local g = (name:sub(1, 6) == 'group:') and info.TabGroupByKey(name) or nil
-                    if (g ~= nil) then
-                        if (info.settings.Shown(name)) then
-                            info.DrawTabGroup(g, name, DrawOne, function(m)
-                                local fn = (modByName[m] ~= nil) and modByName[m].draw or (info.tabContent and info.tabContent[m])
-                                if (fn == nil) then return end
-                                local okT, errT = pcall(fn, d)
-                                if (not okT) then imgui.TextColored({ 1, 0.4, 0.4, 1 }, 'Error: ' .. tostring(errT)) end
-                            end)
-                        end
-                    else
-                        DrawOne(name)
+                -- A tab's contents alone.
+                local function DrawContent(name)
+                    local fn = (modByName[name] ~= nil) and modByName[name].draw or info.tabContent[name]
+                    if (name == 'Settings') then fn = info.settings.Draw end
+                    if (fn == nil) then return end
+                    local okT, errT = pcall(fn, d)
+                    if (not okT) then
+                        info.modErrors['tab:' .. name] = tostring(errT)
+                        imgui.TextColored({ 1, 0.4, 0.4, 1 }, 'Error: ' .. tostring(errT))
                     end
                 end
-                local setFlags = info.selectSettings and (ImGuiTabItemFlags_SetSelected or 2) or 0
-                local setOpen
-                if (setFlags ~= 0) then setOpen = imgui.BeginTabItem('Settings', nil, setFlags) else setOpen = imgui.BeginTabItem('Settings') end
-                if (setOpen) then
-                    info.settings.Draw()
-                    imgui.EndTabItem()
+                local tabs = {}
+                for _, name in ipairs(info.settings.TopOrder()) do
+                    if (info.settings.Shown(name)) then
+                        local g = (name:sub(1, 6) == 'group:') and info.TabGroupByKey(name) or nil
+                        if (g ~= nil) then tabs[#tabs + 1] = { key = name, label = g.name, group = g }
+                        elseif (modByName[name] ~= nil or info.tabContent[name] ~= nil) then
+                            tabs[#tabs + 1] = { key = name, label = info.TabLabel(name) }
+                        end
+                    end
                 end
-                imgui.EndTabBar()
+                tabs[#tabs + 1] = { key = 'Settings', label = 'Settings' }
+                local cur = info.PickMainTab(tabs)
+                info.DrawTabRows(tabs, cur)
+                info.curTabFrame = cur.key
+                imgui.PushID('maintab' .. cur.key)
+                -- A combined tab (Settings > General > Arrange tabs) holds its tabs in a tab bar of its own.
+                if (cur.group ~= nil) then info.DrawTabGroup(cur.group, cur.key, DrawOne, DrawContent)
+                else DrawContent(cur.key) end
+                imgui.PopID()
             end
         else
             info.aggro.DrawOption()
@@ -9174,7 +9179,8 @@ function info.DefaultGroups()
     if (ws.hiddenTabs and ws.hiddenTabs['Lists']) then ws.hiddenTabs['Lists'] = nil; ws.hiddenTabs['group:Lists'] = true end
 end
 
--- A new tab order needs a fresh tab bar (see infotabs); stay on Settings > General > Arrange tabs meanwhile.
+-- ImGui keeps a tab bar's order from when it was first shown, so a new order needs a fresh bar inside
+-- combined tabs (info.tabBarGen is in its id); stay on Settings > General > Arrange tabs meanwhile.
 function info.TabsChanged()
     info.tabBarGen = (info.tabBarGen or 0) + 1
     info.selectSettings = 'Arrange tabs'
@@ -9206,38 +9212,90 @@ function info.TabGroupsWith(tab)
     end
     return out
 end
--- g.style 'sections': the tabs show one under another, each under its own header (in the group's order).
-function info.DrawTabGroup(g, key, DrawOne, DrawContent)
-    local vis = g.tabs
-    if (#vis == 0) then return end
-    local sel = (info.selectTab == key)
-    if (sel) then info.selectTab = nil end
-    -- Picking a tab (e.g. /find opens Items) opens this combined tab only if that tab isn't also on its own.
-    for _, m in ipairs(vis) do
-        if (not info.settings.Shown(m) and (info.selectTab == m or (m == 'Items' and info.selectItemsTab))) then sel = true end
-    end
-    local open
-    if (sel) then open = imgui.BeginTabItem(g.name .. '##' .. key, nil, ImGuiTabItemFlags_SetSelected or 2)
-    else open = imgui.BeginTabItem(g.name .. '##' .. key) end
-    if (open) then
-        info.curTabFrame = key
-        if (g.style == 'sections') then
-            for _, m in ipairs(vis) do
-                if (info.selectTab == m) then info.selectTab = nil end
-                if (m == 'Items') then info.selectItemsTab = false end
-                imgui.PushID('tgs' .. m)
-                if (imgui.CollapsingHeader(info.TabLabel(m), ImGuiTreeNodeFlags_DefaultOpen or 32)) then
-                    if (m == 'Metrics') then info.curTabFrame = 'Metrics' end
-                    DrawContent(m)
-                    imgui.Spacing()
-                end
-                imgui.PopID()
-            end
-        elseif (imgui.BeginTabBar('##tg' .. key .. (info.tabBarGen or ''))) then
-            for _, m in ipairs(vis) do DrawOne(m, true) end
-            imgui.EndTabBar()
+-- ----- The main window's tabs: rows of ten -----
+-- ImGui's own tab bar is always a single row, so these are buttons in the theme's tab colors.
+info.TABS_PER_ROW = 10
+-- The tab to show: the one asked for (info.selectTab and the like), else the one already open, else the first.
+-- tabs = { { key, label, group (combined tabs) } }
+function info.PickMainTab(tabs)
+    local cur, want
+    for _, t in ipairs(tabs) do
+        if (t.key == info.mainTab) then cur = t end
+        if (info.selectTab == t.key) then info.selectTab = nil; want = t end
+        if (t.key == 'Items' and info.selectItemsTab) then info.selectItemsTab = false; want = t end
+        if (t.key == 'Settings' and info.selectSettings) then want = t end -- the Settings tab clears it
+        if ((t.key == 'Quests' or t.key == 'Missions') and info.guides.TabFlags(t.key:lower()) ~= 0) then want = t end
+        -- Picking a tab (e.g. /find opens Items) opens this combined tab only if that tab isn't also on its own.
+        for _, m in ipairs(t.group and t.group.tabs or {}) do
+            if (not info.settings.Shown(m) and (info.selectTab == m or (m == 'Items' and info.selectItemsTab))) then want = t end
         end
-        imgui.EndTabItem()
+    end
+    cur = want or cur or tabs[1]
+    info.mainTab = cur.key
+    return cur
+end
+-- A click opens that tab from the next frame on.
+function info.DrawTabRows(tabs, cur)
+    local function Col(theme, id)
+        local c = info.theme.Color(theme)
+        if (c ~= nil) then return c end
+        local ok, r, g, b, a = pcall(imgui.GetStyleColorVec4, id)
+        if (ok and type(r) == 'table') then return r end
+        return (ok and r ~= nil) and { r, g, b, a } or nil
+    end
+    local normal, hover = Col('ImGuiCol_Tab', ImGuiCol_Tab), Col('ImGuiCol_TabHovered', ImGuiCol_TabHovered)
+    local active = Col('ImGuiCol_TabSelected', ImGuiCol_TabSelected or ImGuiCol_TabActive)
+    local gap, pad = 4, 4
+    pcall(function() pad = tonumber(imgui.GetStyle().FramePadding.x) or pad end)
+    local avail = imgui.GetContentRegionAvail()
+    if (type(avail) == 'table') then avail = avail.x or avail[1] end
+    avail = tonumber(avail) or 600
+    for first = 1, #tabs, info.TABS_PER_ROW do
+        local last = math.min(first + info.TABS_PER_ROW - 1, #tabs)
+        -- A row wider than the window: its longest names are cut so all of it stays in reach.
+        local w, sorted = {}, {}
+        for i = first, last do w[i] = math.ceil(info.C.TextW(tabs[i].label) + pad * 2); sorted[#sorted + 1] = w[i] end
+        table.sort(sorted)
+        local left, cap = avail - gap * (#sorted - 1), nil
+        for i, sw in ipairs(sorted) do
+            local share = left / (#sorted - i + 1)
+            if (sw > share) then cap = math.max(math.floor(share), 12); break end
+            left = left - sw
+        end
+        for i = first, last do
+            local t = tabs[i]
+            local short = cap ~= nil and w[i] > cap
+            if (i > first) then imgui.SameLine(0, gap) end
+            local n = 0
+            local function Push(id, c) if (id ~= nil and c ~= nil) then imgui.PushStyleColor(id, c); n = n + 1 end end
+            Push(ImGuiCol_Button, (t == cur) and active or normal)
+            Push(ImGuiCol_ButtonHovered, hover)
+            Push(ImGuiCol_ButtonActive, active)
+            if (imgui.Button(t.label .. '###maintab_' .. t.key, { short and cap or w[i], 0 })) then info.mainTab = t.key end
+            if (n > 0) then imgui.PopStyleColor(n) end
+            if (short and imgui.IsItemHovered()) then (info.C.DataTip or imgui.SetTooltip)((t.label:gsub('%%', '%%%%'))) end
+        end
+    end
+    imgui.Separator()
+end
+-- The contents of a combined tab. g.style 'sections': the tabs show one under another, each under its
+-- own header (in the group's order); otherwise they are a row of subtabs.
+function info.DrawTabGroup(g, key, DrawOne, DrawContent)
+    if (g.style == 'sections') then
+        for _, m in ipairs(g.tabs) do
+            if (info.selectTab == m) then info.selectTab = nil end
+            if (m == 'Items') then info.selectItemsTab = false end
+            imgui.PushID('tgs' .. m)
+            if (imgui.CollapsingHeader(info.TabLabel(m), ImGuiTreeNodeFlags_DefaultOpen or 32)) then
+                if (m == 'Metrics') then info.curTabFrame = 'Metrics' end
+                DrawContent(m)
+                imgui.Spacing()
+            end
+            imgui.PopID()
+        end
+    elseif (imgui.BeginTabBar('##tg' .. key .. (info.tabBarGen or ''))) then
+        for _, m in ipairs(g.tabs) do DrawOne(m) end
+        imgui.EndTabBar()
     end
 end
 -- Parts of a tab that can be put in another order. Each list: id, the tab it is on, and its parts.
