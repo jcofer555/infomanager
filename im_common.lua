@@ -343,6 +343,7 @@ end
 
 -- ----- chat -----
 function C.Queue(cmd)
+    if (info.NoteCommand ~= nil) then pcall(info.NoteCommand, cmd) end
     pcall(function() AshitaCore:GetChatManager():QueueCommand(1, cmd) end)
 end
 -- Strips FFXI colour / auto-translate control bytes from a chat line.

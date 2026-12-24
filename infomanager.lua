@@ -8646,13 +8646,27 @@ ashita.events.register('load', 'infomanager_load_cb', function()
 end)
 
 -- /xiui opens XIUI's settings: show the overlays again right away and let that window come in front.
-ashita.events.register('command', 'infomanager_xiui_cb', function(e)
-    local c = (e.command or ''):lower():match('^%s*(%S+)%s*$')
-    if (c == '/xiui' or c == '/hui' or c == '/hxui' or c == '/horizonxiui') then
-        info.xiuiUntil = os.clock() + 1.5
-        if (info.windowSettings and info.windowSettings.onTop) then info.topYield, info.topFreeAt = true, nil end
-    end
-end)
+-- Called by C.Queue for the commands our own buttons and Bindings send: XIUI takes (blocks) /xiui, and when
+-- it was loaded before us the command event below doesn't reach us.
+info.xiuiNoted = -1
+function info.NoteCommand(cmd)
+    local c = tostring(cmd or ''):lower():match('^%s*(%S+)%s*$')
+    if (c ~= '/xiui' and c ~= '/hui' and c ~= '/hxui' and c ~= '/horizonxiui') then return end
+    local now = os.clock()
+    if (now - info.xiuiNoted < 0.3) then return end -- the same command, seen again as an event
+    info.xiuiNoted = now
+    -- While XIUI was hidden its settings could already be "open" without showing; /xiui then closes them.
+    -- If nothing shows up shortly, it is sent once more (see the overlays event).
+    info.xiuiRetry = info.overlaysHidden and (now + 0.7) or nil
+    info.xiuiUntil = now + 1.7
+    if (info.windowSettings and info.windowSettings.onTop) then info.topYield, info.topFreeAt = true, nil end
+end
+function info.XiuiRetry()
+    if (info.xiuiRetry == nil or os.clock() < info.xiuiRetry) then return end
+    info.xiuiRetry = nil
+    if (info.BarCustomShown({ cmd = '/xiui' }) ~= true) then info.C.Queue('/xiui') end
+end
+ashita.events.register('command', 'infomanager_xiui_cb', function(e) info.NoteCommand(e.command) end)
 ashita.events.register('command', 'infomanager_command_cb', function(e)
     local args = e.command:args()
     if (#args == 0 or args[1]:sub(1, 1) ~= '/') then return end
@@ -8913,6 +8927,7 @@ ashita.events.register('d3d_present', 'infomanager_overlays_cb', function()
     local ws = info.windowSettings or {}
     local want = (ws.onTop == true and ws.hideOverlays ~= false and not info.windowHidden and not info.XiuiUp()) or false
     if (want or info.overlaysHidden) then pcall(info.SetOverlaysHidden, want) end
+    if (info.xiuiRetry ~= nil) then pcall(info.XiuiRetry) end
 end)
 ashita.events.register('unload', 'infomanager_overlays_unload_cb', function()
     if (info.overlaysHidden) then pcall(info.SetOverlaysHidden, false) end
