@@ -205,7 +205,7 @@ Reminders > **Effects**: one list of effects to keep up. **Food** is the first e
 
 **Also use as a timer** (each entry): on top of its normal reminder, the entry goes off again and again on a set time, whether the effect is on or not: either every N minutes / seconds, or **once every Vana'diel day** (57 min 36 s of real time) at the game hour you pick. **Add as a timer** makes one with any name that is only a timer. Its countdown shows on the Timers tab and in the on-screen timers, and it has its own chat message / flash / sound options, separate from the entry's normal reminder.
 
-**Ding!** (same page, on by default): when you attain a new level, a button shows for 10 seconds; clicking it says "Ding! <job>" in linkshell, then in linkshell 2 two seconds later (the game fills in your job and level). Nothing is said unless you click it. **Test** shows it without sending.
+**Ding!** (same page, on by default): when you attain a new level, a button shows for 10 seconds; clicking it says "Ding!" with your job and level (like "Ding! WAR70/NIN35") in linkshell, then in linkshell 2 two seconds later. The level is always your true one, even while level synced. Nothing is said unless you click it. **Test** shows it without sending.
 
 ## Aggro warning tint
 

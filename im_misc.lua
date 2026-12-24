@@ -242,9 +242,31 @@ end
 
 -- ----- level up: "Ding!" button (user's ask) -----
 -- When you attain a new level, a button shows for 10 seconds. Clicking it says
--- "Ding! <job>" in linkshell and linkshell 2 (the game fills in job and level). Nothing is sent unless you click.
-local ding = nil -- { text, at }
+-- "Ding! WAR70/NIN35" in linkshell and linkshell 2, with your true levels. Nothing is sent unless you click.
+local ding = nil -- { text, send, at }
 local dingPlaced = false
+-- "WAR70/NIN35" with the levels you really have. The game's own <job> and GetMainJobLevel give the
+-- synced level while level synced; GetJobLevel doesn't. It can still be the old level at the moment
+-- of leveling, so the level from the "attains level" line counts too.
+local function TrueJobs(attained)
+    local job, synced, sub, subSynced = C.Jobs()
+    local player = C.Mem():GetPlayer()
+    local function Real(id)
+        local ok, v = pcall(function() return player:GetJobLevel(id) end)
+        return (ok and type(v) == 'number') and v or 0
+    end
+    local main = math.max(Real(job), attained or 0)
+    if (main <= 0) then main = synced end
+    local mainText = (C.JOB[job] or '') .. main
+    local text = mainText
+    if (sub > 0 and info.HasSubJob(player)) then
+        local realSub = Real(sub)
+        -- The sub job is capped at half the main, never below 1.
+        if (realSub <= 0) then realSub = subSynced else realSub = math.max(1, math.min(realSub, math.floor(main / 2))) end
+        text = text .. '/' .. (C.JOB[sub] or '') .. realSub
+    end
+    return text, mainText
+end
 local function DingCheck(msg)
     if (S.dingOff) then return end
     local me = C.PlayerName()
@@ -252,10 +274,9 @@ local function DingCheck(msg)
     local plain = msg:gsub('[\30\31].', '')
     local lv = plain:match('%f[%w]' .. me:gsub('%p', '%%%0') .. ' attains level (%d+)')
     if (lv == nil) then return end
-    local job = C.Jobs()
-    local abbr = C.JOB[job] or ''
-    -- Sent as "Ding! <job>": the game fills in <job> with your job and level (user's ask).
-    ding = { text = 'Ding! ' .. (abbr ~= '' and (abbr .. ' ') or '') .. lv, send = 'Ding! <job>', at = os.clock() }
+    -- The levels are written out instead of sending <job>, which would show the synced level (user's ask).
+    local jobs, main = TrueJobs(tonumber(lv))
+    ding = { text = 'Ding! ' .. main, send = 'Ding! ' .. jobs, at = os.clock() }
 end
 local function DrawDing()
     if (ding == nil) then return end
@@ -278,7 +299,7 @@ local function DrawDing()
             end
             ding = nil
         elseif (imgui.IsItemHovered()) then
-            imgui.SetTooltip('Says "' .. (ding.send or ding.text) .. '" in linkshell and linkshell 2 (the game turns <job> into your job and level).')
+            imgui.SetTooltip('Says "' .. (ding.send or ding.text) .. '" in linkshell and linkshell 2.')
         end
         imgui.SameLine()
         imgui.TextDisabled(string.format('%ds', math.ceil(left)))
@@ -297,7 +318,7 @@ local function DrawDing()
     end
     C.End()
 end
-info.dingTest = function() ding = { text = 'Ding! WAR 75', send = 'Ding! <job>', at = os.clock(), test = true } end
+info.dingTest = function() ding = { text = 'Ding! WAR75', send = 'Ding! WAR75/NIN37', at = os.clock(), test = true } end
 
 function M.text_in(e)
     local msg = e.message_modified or e.message
@@ -685,7 +706,7 @@ local function DrawFood()
     imgui.Separator()
     local dv = { not S.dingOff }
     if (imgui.Checkbox('When I level up, show a "Ding!" button for 10 seconds##dingon', dv)) then S.dingOff = (not dv[1]) or nil; Save() end
-    C.Tip('Clicking it says "Ding! <job>" in linkshell and linkshell 2; the game fills in your job and level.\nNothing is said unless you click it. Drag the button to move it.')
+    C.Tip('Clicking it says "Ding!" with your job and level in linkshell and linkshell 2.\nIt is always your true level, even while level synced.\nNothing is said unless you click it. Drag the button to move it.')
     imgui.SameLine()
     if (imgui.SmallButton('Test##dingtest')) then info.dingTest() end
 end
