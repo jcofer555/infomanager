@@ -1137,24 +1137,40 @@ end
 -- (info.topYield) and lets that window stay in front. Ours goes back to staying on top once it has the
 -- focus again, or no window has it, for half a second (the other window was closed).
 info.topGrabs = {} -- when ours last had to come forward, one time per frame
+-- XIUI's settings window (/xiui) is up, or was just asked for. XIUI draws nothing at all while the
+-- overlays are hidden, that window included, so they stay visible for as long as it is open.
+info.xiuiUntil = -1
+function info.XiuiUp()
+    if (os.clock() < info.xiuiUntil) then return true end
+    if (info.BarCustomShown == nil) then return false end
+    local ok, up = pcall(info.BarCustomShown, { cmd = '/xiui' })
+    return ok and up == true
+end
+-- A window that may stay in front of ours once it was opened or clicked: xmacro's editor, XIUI's settings.
+function info.OtherTopUp()
+    if (info.BarCustomShown ~= nil) then
+        local ok, up = pcall(info.BarCustomShown, { cmd = '/xmacro' })
+        if (ok and up == true) then return true end
+    end
+    return info.XiuiUp()
+end
 function info.TopFrame() -- once per frame, before our main window draws
     info.topGrabbed = false
-    -- Clicking xmacro's editor (always on top itself) brings it in front to stay, until ours is clicked.
+    -- Clicking xmacro's editor or XIUI's settings brings it in front to stay, until ours is clicked.
     if (imgui.IsMouseDown(0) or imgui.IsMouseDown(1)) then
         info.topMouse = true
     elseif (info.topMouse) then
         info.topMouse = false
-        if (info.windowSettings and info.windowSettings.onTop and not info.ourFocus and info.BarCustomShown ~= nil) then
+        if (info.windowSettings and info.windowSettings.onTop and not info.ourFocus) then
             local ok, any = pcall(imgui.IsWindowFocused, ImGuiFocusedFlags_AnyWindow or 4)
-            local ok2, up = pcall(info.BarCustomShown, { cmd = '/xmacro' })
-            if (ok and any and ok2 and up == true) then info.topYield, info.topFreeAt = true, nil end
+            if (ok and any and info.OtherTopUp()) then info.topYield, info.topFreeAt = true, nil end
         end
     end
     if (not info.topYield) then return end
     local free = info.ourFocus
     if (not free) then
         local ok, any = pcall(imgui.IsWindowFocused, ImGuiFocusedFlags_AnyWindow or 4)
-        free = ok and any == false
+        free = ok and any == false and not info.OtherTopUp()
     end
     if (not free or imgui.IsMouseDown(0) or imgui.IsMouseDown(1)) then info.topFreeAt = nil; return end
     info.topFreeAt = info.topFreeAt or os.clock()
@@ -5836,7 +5852,7 @@ local function DrawGeneralTop(pages)
             info.SaveWindowSettings()
         end
         if (imgui.IsItemHovered()) then
-            imgui.SetTooltip('XIUI draws on a layer that is always above every window, so it can only be kept\nout of the way by hiding it. They come back as soon as you hide this window.')
+            imgui.SetTooltip('XIUI draws on a layer that is always above every window, so it can only be kept\nout of the way by hiding it. They come back as soon as you hide this window,\nand while XIUI\'s own settings window (/xiui) is open.')
         end
         imgui.Unindent(20)
     end
@@ -8629,6 +8645,14 @@ ashita.events.register('load', 'infomanager_load_cb', function()
     barApply = true
 end)
 
+-- /xiui opens XIUI's settings: show the overlays again right away and let that window come in front.
+ashita.events.register('command', 'infomanager_xiui_cb', function(e)
+    local c = (e.command or ''):lower():match('^%s*(%S+)%s*$')
+    if (c == '/xiui' or c == '/hui' or c == '/hxui' or c == '/horizonxiui') then
+        info.xiuiUntil = os.clock() + 1.5
+        if (info.windowSettings and info.windowSettings.onTop) then info.topYield, info.topFreeAt = true, nil end
+    end
+end)
 ashita.events.register('command', 'infomanager_command_cb', function(e)
     local args = e.command:args()
     if (#args == 0 or args[1]:sub(1, 1) ~= '/') then return end
@@ -8887,7 +8911,7 @@ function info.SetOverlaysHidden(hide)
 end
 ashita.events.register('d3d_present', 'infomanager_overlays_cb', function()
     local ws = info.windowSettings or {}
-    local want = (ws.onTop == true and ws.hideOverlays ~= false and not info.windowHidden) or false
+    local want = (ws.onTop == true and ws.hideOverlays ~= false and not info.windowHidden and not info.XiuiUp()) or false
     if (want or info.overlaysHidden) then pcall(info.SetOverlaysHidden, want) end
 end)
 ashita.events.register('unload', 'infomanager_overlays_unload_cb', function()

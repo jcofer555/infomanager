@@ -1278,6 +1278,7 @@ local BAR_WINDOWS = {
         search = 'search', find = 'search', partylist = 'party', pl = 'party',
         nm = 'nm', nms = 'nm', timers = 'nm', tod = 'nm' },
     infomanager = { [''] = 'main' },
+    xiui = { [''] = 'config' },
 }
 local BAR_ALWAYS = { ['xmacro:bar'] = true, ['xmacro:extra'] = true, ['mapnotes:minimap'] = true,
     ['infomanager:winbar'] = true, ['infomanager:lvlbar'] = true }
