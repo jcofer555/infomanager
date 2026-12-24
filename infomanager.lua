@@ -6828,6 +6828,7 @@ local function DrawInfoWindow()
         do
             imgui.SameLine(0, 12)
             if (imgui.Button('Hide##infowindow')) then info.windowHidden = true end
+            if (info.DrawHeaderTime ~= nil) then pcall(info.DrawHeaderTime) end
         end
 
         local d = infoSelected and infoData[infoSelected]
