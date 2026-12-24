@@ -1283,8 +1283,9 @@ end
 --     starting decimal is a guess (shown with ~).
 --   * Highest: the best value each combat/magic skill has had on any job or level sync, saved as
 --     d.skillMax[id] = { v, job, lvl, time } and shown next to the current (synced) value.
---   * Crafting skill-ups per hour: tick a craft to time it. Counts reset on reload; the ticks are
---     saved in window_settings.lua (craftRate[id] = true). Clamming (id 99) counts too.
+--   * Skill-ups per hour (combat, magic and crafting): tick a skill to time it. Counts reset on
+--     reload; the ticks are saved in window_settings.lua (craftRate[id] = true, named from when only
+--     crafts had it). Clamming (id 99) counts too.
 info.skills = (function()
 local M = { rate = {} } -- rate[id] = { start = os.time(), ups = 0, pts = 0 }
 
@@ -1342,7 +1343,7 @@ function M.SetTracked(id, on)
     M.rate[id] = on and { start = os.time(), ups = 0, pts = 0 } or nil
 end
 
--- Counts one skill-up toward the per-hour rate (crafts and clamming only).
+-- Counts one skill-up toward the per-hour rate (ticked skills only).
 function M.CountUp(id, pts)
     if (not Tracked(id)) then return end
     local r = M.rate[id]
@@ -1381,7 +1382,7 @@ function M.OnText(e)
             f.v = Round1((tonumber(f.v) or 0) + pts)
             f.time = os.time()
         end
-        if (id >= 48) then M.CountUp(id, pts) end
+        M.CountUp(id, pts)
     end
     SaveInfo()
 end
@@ -1440,9 +1441,9 @@ function M.HighestText(d, id, e)
     return tostring(m.v), tip
 end
 
--- "Per hour" cell for a tracked craft.
+-- "Per hour" cell for a tracked skill.
 function M.RateText(id)
-    if (not Tracked(id)) then return '-', 'Tick the box to count skill-ups per hour for this craft.' end
+    if (not Tracked(id)) then return '-', 'Tick the box to count skill-ups per hour for this skill.' end
     local r = M.rate[id]
     if (r == nil) then return 'waiting', 'Counting starts now; it shows after your first skill-up.' end
     local secs = math.max(os.time() - r.start, 1)
@@ -1454,7 +1455,7 @@ function M.RateText(id)
     return string.format('%.1f/hr (+%.1f/hr)', r.ups / hrs, r.pts / hrs), tip
 end
 
--- On load, crafts already ticked start counting from now.
+-- On load, skills already ticked start counting from now.
 function M.StartSaved()
     local t = info.windowSettings and info.windowSettings.craftRate
     for id in pairs(t or {}) do
@@ -1467,7 +1468,7 @@ end)()
 -- ===== end Skills tab helpers =====
 
 local function DrawSkillTable(id, names, data, isCraft, d)
-    local labels = isCraft and { 'Skill', 'Level', 'Rank', 'Maxed', 'Per hour' } or { 'Skill', 'Level', 'Highest', 'Maxed' }
+    local labels = isCraft and { 'Skill', 'Level', 'Rank', 'Maxed', 'Per hour' } or { 'Skill', 'Level', 'Highest', 'Maxed', 'Per hour' }
     if (imgui.BeginTable(id, #labels, ImGuiTableFlags_RowBg)) then
         for _, l in ipairs(labels) do imgui.TableSetupColumn(l) end
         local st = info.SortHeader(id, labels)
@@ -1484,12 +1485,11 @@ local function DrawSkillTable(id, names, data, isCraft, d)
         }
         if (isCraft) then
             keys[3] = function(sid) return cell(sid, 2) end
-            keys[4] = capKey
-            keys[5] = function(sid) local r = info.skills.rate[sid]; return (info.skills.Tracked(sid) and r) and r.ups or nil end
         else
             keys[3] = function(sid) local m = d and d.skillMax and d.skillMax[sid]; return m and tonumber(m.v) end
-            keys[4] = capKey
         end
+        keys[4] = capKey
+        keys[5] = function(sid) local r = info.skills.rate[sid]; return (info.skills.Tracked(sid) and r) and r.ups or nil end
         info.SortRows(order, st, keys)
 
         local function textTip(txt, tip)
@@ -1528,15 +1528,13 @@ local function DrawSkillTable(id, names, data, isCraft, d)
                 imgui.Text('No')
             end
 
-            -- Crafting: skill-ups per hour, with a box to turn it on or off for this craft.
-            if (isCraft) then
-                imgui.TableSetColumnIndex(4)
-                local on = { info.skills.Tracked(sid) }
-                if (imgui.Checkbox('##rate' .. tostring(sid), on)) then info.skills.SetTracked(sid, on[1]) end
-                if (imgui.IsItemHovered()) then imgui.SetTooltip('Count ' .. names[sid] .. ' skill-ups per hour') end
-                imgui.SameLine()
-                textTip(info.skills.RateText(sid))
-            end
+            -- Skill-ups per hour, with a box to turn it on or off for this skill.
+            imgui.TableSetColumnIndex(4)
+            local on = { info.skills.Tracked(sid) }
+            if (imgui.Checkbox('##rate' .. tostring(sid), on)) then info.skills.SetTracked(sid, on[1]) end
+            if (imgui.IsItemHovered()) then imgui.SetTooltip('Count ' .. names[sid] .. ' skill-ups per hour') end
+            imgui.SameLine()
+            textTip(info.skills.RateText(sid))
         end
         imgui.EndTable()
     end
@@ -1545,6 +1543,7 @@ end
 -- The Skills tab: Combat, Magic and Crafting skills, each in a section that opens and closes.
 function info.DrawSkillsTab(d)
     info.DrawSkillsJob(d)
+    imgui.TextDisabled('Per hour: tick a skill to count its skill-ups per hour (counts restart when the addon reloads).')
     local open = ImGuiTreeNodeFlags_DefaultOpen or 32
     if (imgui.CollapsingHeader('Combat skills##skcombat', open)) then
         DrawSkillTable('combat', CombatSkills, d.combat, false, d)
@@ -1567,7 +1566,6 @@ function info.DrawSkillsTab(d)
         if (d.clamming == nil) then
             imgui.TextDisabled('Clamming: shows after your next clamming skill-up (or /info clamming <value>).')
         end
-        imgui.TextDisabled('Per hour: tick a craft to count its skill-ups per hour (counts restart when the addon reloads).')
     end
 end
 
@@ -5720,7 +5718,7 @@ local CHECKS = {
     { 'log', 'Quest and mission log capture', 'Saves your quest and mission log from the server (also used to tell if subjob is unlocked)' },
     { 'fame', 'Fame and clamming from chat', 'Reads fame and clamming skill-up lines in chat' },
     { 'cpauto', 'Auto /checkparam every 60 seconds', 'While the Character Info window is showing, runs /checkparam <me> every minute (hidden from chat) to keep the details current. Never while zoning.' },
-    { 'skillups', 'Skill-ups from chat', 'Reads your skill-up lines in chat for skill decimals (12.3) and crafting skill-ups per hour' },
+    { 'skillups', 'Skill-ups from chat', 'Reads your skill-up lines in chat for skill decimals (12.3) and skill-ups per hour' },
     { 'eschide', 'Keyboard: Esc x3 hides the window', 'Press Esc three times quickly to hide the Character Info window (Esc still reaches the game)' },
     { 'tips', 'Help tooltips', 'The help text that pops up when you hover buttons and options. Untick to turn it off everywhere. Item tooltips (hovering an item) still show.' },
     { 'padtabs', 'Controller: D-pad picks a tab', 'While the Character Info window is showing, D-pad Left / Right moves a highlight over the tabs (shown at the top of the window) and A opens that tab. Only those presses are kept from the game, and A only while the highlight is up.' },
