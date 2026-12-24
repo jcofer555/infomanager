@@ -448,6 +448,7 @@ local function Draw()
     -- Timers first; adding one and the options are folded away underneath.
     if (#S.list == 0) then
         imgui.TextDisabled('No timers yet. Add one below.')
+        info.EmptyTable('##timers', 'timers', { 'Timer', 'Time left', 'Ends', '' })
     else
         imgui.TextDisabled('Sort:')
         for i, n in ipairs(SORTS) do

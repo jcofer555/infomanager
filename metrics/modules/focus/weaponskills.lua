@@ -18,6 +18,7 @@ Focus.WS.Display = function(playerName, hidePublish)
     -- No data found message.
     if not weaponskillsFound and not skillchainsFound and not mpWeaponskillFound then
         UI.Text("No weaponskill or skillchain data available for this player.")
+        WindowManager.EmptyTable("Weaponskills None", { "Weaponskill", "Average", "%Player", "Accuracy", "Attempts", "Damage", "DMG/TP", "~TP", "Minimum", "Maximum" })
     end
 
     -- Display the weaponskill and skillchain data.

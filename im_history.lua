@@ -197,7 +197,8 @@ function M.Draw()
 
     local cols = { 'Date and time', 'Item', 'Change', 'Source', 'From / to' }
     local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable, ImGuiTableFlags_SizingFixedFit or 0x2000) -- columns fit their text
-    if (imgui.BeginTable('##itemhist', #cols, flags, { 0, -4 })) then
+    if (#shown == 0) then info.EmptyTable('##itemhist', 'itemhist', cols)
+    elseif (imgui.BeginTable('##itemhist', #cols, flags, { 0, -4 })) then
         imgui.TableSetupScrollFreeze(0, 1)
         for _, c in ipairs(cols) do imgui.TableSetupColumn(c) end
         local st = info.SortHeader('itemhist', cols)

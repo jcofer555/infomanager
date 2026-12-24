@@ -164,6 +164,11 @@ function M.Draw()
     imgui.Separator()
     if (#rows == 0) then
         imgui.TextDisabled('Nothing saved yet. Players joining and leaving your party or alliance are saved from now on while the addon runs.')
+        if (H.view == 'People') then
+            info.EmptyTable('##ptpeople', 'ptpeople', { 'Name', 'Times joined', 'Time together', 'Last job', 'Last party', 'Last seen' })
+        else
+            info.EmptyTable('##ptevents', 'ptevents', { 'Date and time', 'Name', 'Event', 'Party', 'Job' })
+        end
         return
     end
 
@@ -196,7 +201,8 @@ function M.Draw()
         for _, x in pairs(people) do shown[#shown + 1] = x end
         imgui.Text(string.format('%d players', #shown))
         local cols = { 'Name', 'Times joined', 'Time together', 'Last job', 'Last party', 'Last seen' }
-        if (imgui.BeginTable('##ptpeople', #cols, flags, { 0, -4 })) then
+        if (#shown == 0) then info.EmptyTable('##ptpeople', 'ptpeople', cols)
+        elseif (imgui.BeginTable('##ptpeople', #cols, flags, { 0, -4 })) then
             imgui.TableSetupScrollFreeze(0, 1)
             for _, c in ipairs(cols) do imgui.TableSetupColumn(c) end
             local st = info.SortHeader('ptpeople', cols)
@@ -227,7 +233,8 @@ function M.Draw()
     imgui.Text(string.format('%d entries', total))
     if (total > #shown) then imgui.SameLine(); imgui.TextDisabled('(the newest 2000 are listed)') end
     local cols = { 'Date and time', 'Name', 'Event', 'Party', 'Job' }
-    if (imgui.BeginTable('##ptevents', #cols, flags, { 0, -4 })) then
+    if (#shown == 0) then info.EmptyTable('##ptevents', 'ptevents', cols)
+    elseif (imgui.BeginTable('##ptevents', #cols, flags, { 0, -4 })) then
         imgui.TableSetupScrollFreeze(0, 1)
         for _, c in ipairs(cols) do imgui.TableSetupColumn(c) end
         local st = info.SortHeader('ptevents', cols)

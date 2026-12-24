@@ -630,26 +630,29 @@ local function DrawWeather()
         for _, x in ipairs(t) do if (WEATHER_ELEMENT[x] == wantEl) then return true end end
         return false
     end
-    if (imgui.BeginTable('##wxtbl', W.all and 5 or 4, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_ScrollY), { 0, 0 })) then
-        if (W.all) then imgui.TableSetupColumn('Zone') end
-        imgui.TableSetupColumn('Day'); imgui.TableSetupColumn('Starts (local)'); imgui.TableSetupColumn('Moon'); imgui.TableSetupColumn('Weather')
-        local cols = { 'Day', 'Starts (local)', 'Moon', 'Weather' }
-        local keys = { function(r) return r.vv.weekday end, function(r) return r.t end, function(r) return r.vv.moonPct end, function(r) return WeatherText(r.wx) end }
-        if (W.all) then table.insert(cols, 1, 'Zone'); table.insert(keys, 1, function(r) return r.z.name end) end
-        local st = info.SortHeader(W.all and 'wxall' or 'wxone', cols)
-        local list = W.all and zones or { { id = W.zone, name = cur } }
-        local rows = {}
-        for i = 0, W.days[1] - 1 do
-            local vday = v.vday + i
-            local t = dayStart + i * 3456
-            local vv = C.Vana(t + 1)
-            for _, z in ipairs(list) do
-                local wx = WeatherOn(z.id, vday)
-                if (wx ~= nil and (wantEl == nil or hasEl(wx)) and (not W.all or wantEl ~= nil) and #rows < 600) then
-                    rows[#rows + 1] = { i = i, t = t, vv = vv, z = z, wx = wx }
-                end
+    local cols = { 'Day', 'Starts (local)', 'Moon', 'Weather' }
+    local keys = { function(r) return r.vv.weekday end, function(r) return r.t end, function(r) return r.vv.moonPct end, function(r) return WeatherText(r.wx) end }
+    if (W.all) then table.insert(cols, 1, 'Zone'); table.insert(keys, 1, function(r) return r.z.name end) end
+    local list = W.all and zones or { { id = W.zone, name = cur } }
+    local rows = {}
+    for i = 0, W.days[1] - 1 do
+        local vday = v.vday + i
+        local t = dayStart + i * 3456
+        local vv = C.Vana(t + 1)
+        for _, z in ipairs(list) do
+            local wx = WeatherOn(z.id, vday)
+            if (wx ~= nil and (wantEl == nil or hasEl(wx)) and (not W.all or wantEl ~= nil) and #rows < 600) then
+                rows[#rows + 1] = { i = i, t = t, vv = vv, z = z, wx = wx }
             end
         end
+    end
+    if (#rows == 0) then
+        info.EmptyTable('##wxtbl', W.all and 'wxall' or 'wxone', cols)
+        if (W.all and wantEl == nil) then imgui.TextDisabled('Pick an element to search every zone for it.') end
+    elseif (imgui.BeginTable('##wxtbl', W.all and 5 or 4, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_ScrollY), { 0, 0 })) then
+        if (W.all) then imgui.TableSetupColumn('Zone') end
+        imgui.TableSetupColumn('Day'); imgui.TableSetupColumn('Starts (local)'); imgui.TableSetupColumn('Moon'); imgui.TableSetupColumn('Weather')
+        local st = info.SortHeader(W.all and 'wxall' or 'wxone', cols)
         info.SortRows(rows, st, keys)
         for _, r in ipairs(rows) do
             imgui.TableNextRow()
@@ -660,7 +663,6 @@ local function DrawWeather()
             imgui.TableNextColumn(); imgui.Text(WeatherText(r.wx))
         end
         imgui.EndTable()
-        if (W.all and wantEl == nil) then imgui.TextDisabled('Pick an element to search every zone for it.') end
     end
 end
 

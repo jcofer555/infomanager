@@ -6,7 +6,7 @@ An Ashita v4 addon for HorizonXI. It keeps a record of every character you log i
 
 ## Install
 
-1. Copy this whole repo into `addons\infomanager\`, so you have `addons\infomanager\infomanager.lua`, the `im_*.lua` module files, the `*_data.lua` files, `slips.lua`, `exp_camps.lua`, `aggro_mobs.lua`, `log_guides.lua`, `atlist.lua` and the `metrics\` folder side by side.
+1. Copy this whole repo into `addons\infomanager\`, so you have `addons\infomanager\infomanager.lua`, the `im_*.lua` module files, the `*_data.lua` files, `slips.lua`, `exp_camps.lua`, `aggro_mobs.lua`, `log_guides.lua`, `atlist.lua`, `events_known.lua`, `events_at.lua` and the `metrics\` and `tools\` folders side by side.
 2. Optional: put `log_names.lua` next to it, or in `config\addons\infomanager\`. It holds the quest and mission names shown on the Quests and Missions tabs.
 3. In game, type `/addon load infomanager`.
 
@@ -33,11 +33,12 @@ Use the **Character** box at the top to pick which saved character to look at. T
 | Trials | Weapon skill quest points for each "of Trials" weapon (1 per weapon skill, +1 / +2 / +4 for level 1 / 2 / 3 skillchains, 300 needed) and the Blade of Darkness count (100 kills with Chaosbringer). A trial turns green and shows **[Done]** once it reaches its points, its quest shows as completed in your log, or you tick **Done**, and it stays done even if the points are reset. While a trial weapon is equipped, a small window on screen shows its count; hold Shift and drag to move it, or turn it off at the top of the tab |
 | Battlefields | Every BCNM and KSNM from the wiki: zone, level cap, members, time, orb and rewards with drop rates. Search by name, zone or **an item it drops**, and show only ones with rewards you own |
 | HAAP | Each HAAP NPC's items, whether your rank, mission or quest progress makes you eligible, and your HAAP points (from chat, or typed in) |
-| Lists > Friends | Friends list (the blacklist has its own **Blacklist** subtab: add a name or your target, **Unblacklist** or **Make friend** on each row, the auto-reply option and the log; the Friends subtab keeps **Blacklist** / **Unblacklist** buttons for the name you type). A **Zone** column shows where each friend is when they're in your party or alliance or near you (green), otherwise the last zone you saw them in and when. The game doesn't tell addons where other players are beyond that. Tell / Invite / Remove buttons, Add to event (if the eventtracker addon is installed). Tells and invites to or from blacklisted players are blocked, and their party invites are declined. **Tell them they are blacklisted** (off by default) sends your message back when a blacklisted person sends you a tell, at most once every 30 minutes per person. A friend row's **Blacklist** button moves them straight to the blacklist; anyone on the blacklist is never also on the friends list. **Blocked tells and declined invites** (under the blacklist) logs what was stopped: when, who, whether it was a tell or a party invite, and the message (newest first, last 200) |
+| Lists > Friends | Friends list (the blacklist has its own **Blacklist** subtab: add a name or your target, **Unblacklist** or **Make friend** on each row, the auto-reply option and the log; the Friends subtab keeps **Blacklist** / **Unblacklist** buttons for the name you type). A **Zone** column shows where each friend is when they're in your party or alliance or near you (green), otherwise the last zone you saw them in and when. The game doesn't tell addons where other players are beyond that. Tell / Invite / Remove buttons, Add to event (adds them to the event open on the Events tab). Tells and invites to or from blacklisted players are blocked, and their party invites are declined. **Tell them they are blacklisted** (off by default) sends your message back when a blacklisted person sends you a tell, at most once every 30 minutes per person. A friend row's **Blacklist** button moves them straight to the blacklist; anyone on the blacklist is never also on the friends list. **Blocked tells and declined invites** (under the blacklist) logs what was stopped: when, who, whether it was a tell or a party invite, and the message (newest first, last 200) |
 | Timers | Your own named countdowns, as many as you like: hours / minutes / seconds or a quick preset, a note, Start / Pause / Resume / Restart / Stop / Edit / Delete, repeat when done, **Once every Vana'diel day** (goes off each game day at the game hour you pick). Reminders set to **Also use as a timer** (Reminders > Items or Effects) are listed here too. Each timer shows a bar with the time left; Edit, Stop, Move and Delete are under its **...** button, and **New timer** and **On-screen timers** fold away below the list. Highwind's can-spawn countdowns show up here too if you tick **Make timers from the spawn times** under Highwind on the Resets tab (off by default). **Show running timers on screen** (On-screen timers) puts a small window with every running timer (soonest first, paused ones optional) anywhere you Shift + drag it; Show or hide it with the Timers button on the Show / Hide bar. Every timer (Highwind and reminder ones too) has its own **Options** button: a message in chat when it ends, whether it shows in the on-screen list, a screen flash and/or a beep: number of flashes, seconds per flash, color, volume and number of beeps, with a Test button. They keep counting while the game is closed, and are shared by all your characters |
 | Bindings | Your own shortcuts: a controller button or key pressed 1 to 5 times quickly (with an optional hold), running a command or showing / hiding a window; Mouse & quick logout options at the bottom (see Bindings tab below) |
 | Lists > To-Do | The **Lists** tab holds To-Do, Friends and Blacklist. To-Do: your own to-do lists, as many as you like (shared by all your characters): add a line, tick it off, double-click to edit, and use **...** to move it up or down, move it to another list or delete it. Lines that name something the addon knows are linked: an item (`Silent Oil`, `12 Silent Oil` or `Silent Oil x12`) shows how many you have (and of how many you want) with a **Find** button that opens Items > Owned on it; a key item shows whether you have it; `Highwind Bastok` shows that airship's countdown |
 | Delivery Box | Counts the items you pick as you take them out of your delivery box, by the player who sent them, with a history, a sync code to share them and an optional Discord post (see [Delivery Box tab](#delivery-box-tab)) |
+| Events | Event groups: a player list with parties and invites, points, the event's info, drops and key items, a blacklist, a sync to another player and a points post to Discord (see [Events tab](#events-tab)) |
 | Vana Time | Vana'diel date and time, moon phase, next full and new moon, the next 16 days, guild hours, and airship / ferry times |
 | Weather | The weather forecast for any zone (normal, common and rare), or search every zone for an element |
 | Guides | Crafting, fishing, clamming and equipment guides from the wiki. Items they name that you own are marked in green |
@@ -141,6 +142,7 @@ The bottom bar shows your job, EXP, EXP/hr and TNL. While an EXP boost buff is o
 | `/friendshare` | Starts or stops the hidden friend location helper (see Sharing locations with friends) |
 | `/lookup <name>` | Opens the Lookup tab and searches items for the name |
 | `/dbt` | Opens the Delivery Box tab. `/dbt help` lists the rest: `add` / `remove "Item Name"`, `list`, `export`, `import <file>`, `upload`, `webhook <url>`, `auto on\|off` and `reset` |
+| `/et` | Opens the Events tab, or hides the window when you are already on it. `/et help` lists the rest: `show`, `hide`, `add <name>`, `delay <seconds>`, `upload` (points) and `at <Tab phrase>` |
 | `/info aggro` | Lists monsters within 25 yalms and why each one does or doesn't trigger the aggro tint |
 | `/info clamming <value>` | Sets your clamming skill by hand (it is also picked up from skill-up messages) |
 | `/info bar` | Shows or hides the bottom bar |
@@ -198,13 +200,25 @@ Make lists of things to do. Lines that name an item show how many you have (and 
 The dboxtracker addon as a tab. It counts the items you choose as you take them out of your delivery box, by the player who sent them, separately for each of your characters. It only reads what the server already sends when you use the delivery box, and it always shows the character you are on.
 
 - **By sender:** each player with what they sent. The buttons on a row are **-** and **+** (change the count by 1), **>>** (share the row in chat) and **x** (delete the row). **Manual entry** adds or removes any count.
-- **By item:** the total of each tracked item and who sent it.
 - **Tracked items:** the items to count. Nothing is counted until you add an item here or with `/dbt add "Item Name"`.
 - **Sync:** export your list as a code or file for another player, or import theirs. The codes also work with the separate dboxtracker addon. Files go in `dbox_exports` and `dbox_imports` in `config\addons\infomanager\`.
 - **History:** the last 200 pickups and changes.
 - **Discord:** paste a webhook URL to post the totals to a channel, by itself after each pickup or with **Upload now**. The webhook is never part of Settings > Sync settings.
 
-**Coming from dboxtracker:** the first time you log in on a character, its dboxtracker counts, tracked items, history and Discord options are copied into the tab, and it keeps editing the same Discord messages. Unload dboxtracker afterwards (`/addon unload dboxtracker`) so it doesn't count too. If both are running, the tab holds back its automatic Discord uploads and says so. **Copy from dboxtracker again** on the Sync tab replaces the tab's counts with dboxtracker's saved ones. Hiding the tab stops its counting.
+**Coming from dboxtracker:** nothing is copied by itself. **Copy from dboxtracker** on the Sync tab replaces this character's counts, tracked items, history and Discord options with the ones dboxtracker saved, after asking; dboxtracker's own files are only read. Unload dboxtracker (`/addon unload dboxtracker`) so it doesn't count too. If both are running, the tab holds back its automatic Discord uploads and says so. Hiding the tab stops its counting.
+
+## Events tab
+
+The eventtracker addon as a tab, without its delivery box part (that is the Delivery Box tab). Each character has its own events. Create one by typing a name, then click it to open it.
+
+- **Players:** add names by hand, from your target, your party or the game's Search Results window (it reads the names off the screen, so the Character Info window steps aside for a moment). Split them into 1 to 3 parties, mark the leaders, and invite with a delay between invites.
+- **Points:** give or take points for the players you tick, and share the list in chat.
+- **Info, Drops and Key Items:** known events come with their details, drop list and key items from the HorizonXI wiki. "Name obtains" lines in chat are recorded for the event's players.
+- **Blacklist:** one list for all this character's events, separate from Lists > Blacklist.
+- **Sync:** sends an event to another player through /tell lines that both sides hide. It also works with the separate eventtracker addon (1.18 or newer).
+- **Discord:** posts the points to your webhook. The webhook and bot token are never part of Settings > Sync settings.
+
+**Coming from eventtracker:** nothing is copied by itself. **Copy from eventtracker** under the event list replaces this character's events, blacklist, chat templates and Discord settings with the ones eventtracker saved, after asking; eventtracker's own file is only read. Unload eventtracker (`/addon unload eventtracker`), or both answer `/et` and both handle syncs. Hiding the tab stops its invites, drop recording and syncs.
 
 ## Guides updates
 
@@ -386,6 +400,8 @@ These files are saved in `config\addons\infomanager\`:
 | `resets.lua` | A second copy of every character's reset timers and Eco Warrior rotation |
 | `timers.lua` | Your Timers tab countdowns |
 | `<character>\dbox.lua`, `<character>\dbox_data.lua` | Delivery Box tab options (with the Discord webhook) and counts, per character |
+| `<character>\events.lua` | Events tab: events, points, blacklist, templates and Discord settings (with the webhook and bot token), per character |
+| `events_autotranslate.txt`, `events_capture\` | Auto-translate phrases you added with `/et at`, and what the Search Results reader last read |
 | `trials.lua`, `haap.lua` | Trials points and HAAP points, per character |
 | `trials_window.lua` | Trial counter window: on or off, and its spot |
 | `clock_settings.lua` | Clock window settings and Highwind kill times |
@@ -397,7 +413,7 @@ Metrics settings are stored in Ashita's per-character settings folders under `co
 ## Requirements
 
 - Ashita v4 (HorizonXI)
-- Nothing else. InfoManager doesn't need any other addon (TrueFPS and eventtracker are optional): the storage slip list (`slips.lua`), the EXP camp list (`exp_camps.lua`), the aggro monster list (`aggro_mobs.lua`), the quest and mission walkthroughs (`log_guides.lua`) and the Metrics code (`metrics\`) ship in its own folder. Keep the whole `addons\infomanager\` folder together.
+- Nothing else. InfoManager doesn't need any other addon (TrueFPS is optional): the storage slip list (`slips.lua`), the EXP camp list (`exp_camps.lua`), the aggro monster list (`aggro_mobs.lua`), the quest and mission walkthroughs (`log_guides.lua`) and the Metrics code (`metrics\`) ship in its own folder. Keep the whole `addons\infomanager\` folder together.
 
 ## Sharing locations with friends
 

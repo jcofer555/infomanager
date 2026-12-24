@@ -514,6 +514,16 @@ if (C.rawBeginTable == nil) then
         if (y ~= nil) then t.top, t.bot = y - t.pad, y + t.line end
         t.row = false
     end
+    -- A column with a set width is never narrower than its header name (user's ask), with room for the sort mark.
+    local rawSetup = imgui.TableSetupColumn
+    imgui.TableSetupColumn = function(label, flags, width, ...)
+        if (flags == nil) then return rawSetup(label) end
+        if (width == nil) then return rawSetup(label, flags) end
+        if (type(width) == 'number' and width > 0 and type(label) == 'string' and bit.band(flags, ImGuiTableColumnFlags_WidthStretch or 8) == 0) then
+            width = math.max(width, C.TextW(label:gsub('##.*$', '') .. ' v'))
+        end
+        return rawSetup(label, flags, width, ...)
+    end
     imgui.BeginTable = function(id, cols, flags, ...)
         if (C.HEADER_TABLES[id]) then flags = bit.bor(flags or 0, ImGuiTableFlags_Resizable or 1) end
         local r

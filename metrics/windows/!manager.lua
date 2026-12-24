@@ -381,3 +381,19 @@ end
 WindowManager.ConfigDisplay = function()
     return configHandler and configHandler.Display()
 end
+
+------------------------------------------------------------------------------------------------------
+-- A table with nothing in it yet: only its header row, each column as wide as its name.
+------------------------------------------------------------------------------------------------------
+---@param id      string
+---@param headers table
+------------------------------------------------------------------------------------------------------
+WindowManager.EmptyTable = function(id, headers)
+    if UI.BeginTable(id, #headers, bit.bor(WindowManager.Table.Flags.FixedBorders, ImGuiTableFlags_NoSavedSettings or 16)) then
+        for i, name in ipairs(headers) do
+            UI.TableSetupColumn(name, Column.Flags.None, i == 1 and Column.Widths.Name or Column.Widths.Standard)
+        end
+        UI.TableHeadersRow()
+        UI.EndTable()
+    end
+end

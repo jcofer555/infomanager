@@ -189,6 +189,7 @@ function M.Draw()
     imgui.Separator()
     if (#rows == 0) then
         imgui.TextDisabled('Nothing saved yet. Your and your party / alliance members\' attacks, weapon skills, spells and abilities are saved from now on while the addon runs.')
+        info.EmptyTable('##cblog', 'cblog', { 'Date and time', 'Who', 'Party', 'Type', 'Action', 'Target', 'Result' })
         return
     end
 
@@ -208,7 +209,8 @@ function M.Draw()
     if (total > #shown) then imgui.SameLine(); imgui.TextDisabled('(the newest 2000 are listed)') end
     local cols = { 'Date and time', 'Who', 'Party', 'Type', 'Action', 'Target', 'Result' }
     local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable, ImGuiTableFlags_SizingFixedFit or 0x2000) -- columns fit their text
-    if (imgui.BeginTable('##cblog', #cols, flags, { 0, -4 })) then
+    if (#shown == 0) then info.EmptyTable('##cblog', 'cblog', cols)
+    elseif (imgui.BeginTable('##cblog', #cols, flags, { 0, -4 })) then
         imgui.TableSetupScrollFreeze(0, 1)
         for i, c in ipairs(cols) do
             if (i == #cols) then imgui.TableSetupColumn(c, ImGuiTableColumnFlags_WidthStretch or 0) else imgui.TableSetupColumn(c) end

@@ -1,6 +1,6 @@
 -- InfoManager: Friends tab (friends list and blacklist).
 -- Blacklist: blocks your /tell and party invites to them, hides their tells and declines their
--- party invites. Friends: quick Tell / Invite buttons and, if the eventtracker addon is
+-- party invites. Friends: quick Tell / Invite buttons and, while the Events tab is
 -- installed, a button to add them to its open event (/et add <name>).
 -- Zone: the game only tells an addon where another player is when they're in your party or
 -- alliance, or close enough to be loaded around you. Both are checked every few seconds and the
@@ -334,12 +334,13 @@ end
 
 -- ----- tabs -----
 local F = { add = { '' }, note = { '' }, msg = { '' }, list = 1, key = { '' }, keyFor = nil, badd = { '' }, bnote = { '' } }
-local function EventTracker()
-    return ashita.fs.exists(AshitaCore:GetInstallPath() .. 'addons\\eventtracker\\eventtracker.lua')
-end
 local function DrawList(list, isFriends)
-    if (#list == 0) then imgui.TextDisabled('Nobody yet.'); return end
-    local et = isFriends and EventTracker()
+    if (#list == 0) then
+        imgui.TextDisabled('Nobody yet.')
+        info.EmptyTable(isFriends and '##frtbl' or '##bltbl', isFriends and 'frtbl' or 'bltbl', isFriends and { 'Name', 'Zone', 'Note', '' } or { 'Name', 'Note', '' })
+        return
+    end
+    local et = isFriends and info.events ~= nil and info.events.On()
     if (imgui.BeginTable(isFriends and '##frtbl' or '##bltbl', isFriends and 4 or 3, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders))) then
         imgui.TableSetupColumn('Name')
         if (isFriends) then imgui.TableSetupColumn('Zone') end
@@ -385,8 +386,8 @@ local function DrawList(list, isFriends)
                 C.Tip(hasKey and 'Location key set: you see each other\'s zone if they put the same key on your row.' or 'Set a location key for this friend (for Share locations)')
                 if (et) then
                     imgui.SameLine()
-                    if (imgui.SmallButton('Add to event##' .. id)) then C.Queue('/et add ' .. e.name) end
-                    C.Tip('Adds them to the event open in eventtracker (/et add)')
+                    if (imgui.SmallButton('Add to event##' .. id)) then info.events.Add(e.name) end
+                    C.Tip('Adds them to the event open on the Events tab (/et add)')
                 end
                 imgui.SameLine()
                 if (imgui.SmallButton('Remove##' .. id)) then remove = i end
@@ -595,7 +596,9 @@ local function DrawBlacklist()
     end
     -- What the blacklist stopped, newest first (kept up to 200).
     if (imgui.CollapsingHeader('Blocked tells and declined invites (' .. #S.blockLog .. ')##frblog', ImGuiTreeNodeFlags_DefaultOpen or 32)) then
-        if (#S.blockLog == 0) then imgui.TextDisabled('Nothing blocked yet.')
+        if (#S.blockLog == 0) then
+            imgui.TextDisabled('Nothing blocked yet.')
+            info.EmptyTable('##frbltbl', 'frbltbl', { 'When', 'From', 'What', 'Message' })
         else
             if (imgui.SmallButton('Clear##frblclear')) then S.blockLog = {}; Save() end
             if (imgui.BeginTable('##frbltbl', 4, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders))) then

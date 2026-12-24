@@ -6,8 +6,8 @@
 --   * Files: config\addons\infomanager\<character>\dbox.lua (options, webhook) and dbox_data.lua
 --     (counts), saved by Ashita's settings library like dboxtracker's own; dbox_exports,
 --     dbox_imports and dbox_tmp (Discord upload) sit next to the other InfoManager files.
---   * The first time a character is seen, its dboxtracker counts, options and Discord message ids are
---     copied over. dboxtracker's own files are only read, never changed.
+--   * Nothing is taken from the separate dboxtracker addon by itself. "Copy from dboxtracker" on the
+--     Sync page copies its counts when you ask; its own files are only read, never changed.
 --   * The webhook is never part of Settings > Sync settings.
 return function(info, ctx)
 local imgui    = require('imgui')
@@ -35,7 +35,6 @@ local default_data = T{
     tracked             = T{},   -- [lowercase item name] = display name. Only these items are counted.
     discord_message_ids = T{},   -- Ids of the posted summary messages, one per page, in order.
     discord_message_id  = '',    -- Old single-message id from dboxtracker v1.5 and earlier (moved into the list).
-    imported            = false, -- dboxtracker's counts were looked at once already.
 }
 
 local HISTORY_MAX = 200
@@ -55,7 +54,6 @@ local dbt = {
     share_mode = { 0 },
     share_tell = { '' },
     confirm_reset = false,
-    check_import  = true, -- look for dboxtracker's counts on the next frame
 
     -- Sync state
     sync_buf     = { '' },
@@ -91,7 +89,7 @@ settings.register(DATA, 'dbox_data_update', function (s)
     dbt.last_pickup = nil
     dbt.dirty = false  -- A pending upload belonged to the previous character.
     dbt.share, dbt.sync_pending, dbt.sync_status, dbt.confirm_reset = nil, nil, '', false
-    dbt.check_import = true
+    dbt.old_there = nil
     migrate_data()
 end)
 
@@ -922,7 +920,6 @@ local function import_old()
         if (cfg ~= nil and type(cfg[k]) == type(v)) then dbt.settings[k] = cfg[k] end
     end
     dbt.url_buf[1] = dbt.settings.webhook_url
-    dbt.data.imported = true
     dbt.dirty = false
     migrate_data()
     SaveCfg()
@@ -945,14 +942,6 @@ local function counted()
     local players, items = 0, 0
     for _, s in pairs(dbt.data.senders) do players = players + 1; items = items + (s.total or 0) end
     return items, players
-end
-
--- Once per character, and only while there is nothing here yet.
-local function auto_import()
-    if (dbt.data.imported or next(dbt.data.senders) ~= nil or next(dbt.data.tracked) ~= nil) then return end
-    if (import_old()) then
-        msg(('Delivery Box tab: brought over %d items from %d players from dboxtracker.'):fmt(counted()))
-    end
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -1048,6 +1037,7 @@ local function draw_by_sender()
         else
             imgui.TextWrapped('Nothing collected yet.')
         end
+        info.EmptyTable('##dbitems', 'dbox_sender', { 'Item', 'Count', '' })
         return
     end
 
@@ -1231,45 +1221,6 @@ local function draw_share_popup()
         if (imgui.Button('Cancel##share_cancel')) then imgui.CloseCurrentPopup() end
     end
     imgui.EndPopup()
-end
-
-local function draw_by_item()
-    local totals = {}
-    for _, s in ipairs(sorted_senders()) do
-        for key, it in pairs(s.items) do
-            local t = totals[key]
-            if (t == nil) then
-                t = { name = dbt.data.tracked[key] or it.name, count = 0, from = {} }
-                totals[key] = t
-            end
-            t.count = t.count + it.count
-            t.from[#t.from + 1] = ('%s (%d)'):fmt(s.name, it.count)
-        end
-    end
-    -- Tracked items nobody has sent yet still get a row.
-    for key, name in pairs(dbt.data.tracked) do
-        if (totals[key] == nil) then totals[key] = { name = name, count = 0, from = {} } end
-    end
-    local list = {}
-    for _, t in pairs(totals) do
-        table.sort(t.from)
-        list[#list + 1] = t
-    end
-    table.sort(list, function (a, b) return a.name < b.name end)
-
-    local st = begin_grid('##dbbyitem', 'dbox_item', { 'Item', 'Total', 'Sent by' }, 3)
-    if (st == nil) then return end
-    info.SortRows(list, st, { BY_NAME, BY_COUNT, function (t) return #t.from end })
-    for _, t in ipairs(list) do
-        local from = table.concat(t.from, ', ')
-        if (matches(t.name, from)) then
-            imgui.TableNextRow()
-            imgui.TableSetColumnIndex(0); imgui.Text(t.name)
-            imgui.TableSetColumnIndex(1); imgui.Text(tostring(t.count))
-            imgui.TableSetColumnIndex(2); imgui.TextWrapped(from)
-        end
-    end
-    imgui.EndTable()
 end
 
 local function draw_tracked()
@@ -1593,7 +1544,12 @@ local function draw_history()
     for _, h in ipairs(dbt.data.history) do
         if (matches(h.sender, h.name)) then rows[#rows + 1] = h end
     end
-    local st = begin_grid('##dbhistory', 'dbox_hist', { 'When', 'From', 'Item', 'Count', 'Note' }, 5)
+    local cols = { 'When', 'From', 'Item', 'Count', 'Note' }
+    if (#rows == 0) then
+        info.EmptyTable('##dbhistory', 'dbox_hist', cols)
+        return
+    end
+    local st = begin_grid('##dbhistory', 'dbox_hist', cols, 5)
     if (st == nil) then return end
     for _, h in ipairs(info.SortRows(rows, st, HIST_KEYS)) do
         imgui.TableNextRow()
@@ -1638,11 +1594,12 @@ local function draw_discord()
     imgui.Text('Status: ' .. dbt.last_status)
 end
 
--- Sync tab, at the bottom: copy dboxtracker's counts over again (it may have counted more since).
+-- Sync page, at the bottom: copy the separate dboxtracker addon's counts, only when asked.
 local function draw_old()
+    if (dbt.old_there == nil) then dbt.old_there = old_file('data') ~= nil end
     if (not dbt.old_there) then return end
     imgui.Separator()
-    if (imgui.Button('Copy from dboxtracker again##db_old')) then imgui.OpenPopup('db_oldpop') end
+    if (imgui.Button('Copy from dboxtracker##db_old')) then imgui.OpenPopup('db_oldpop') end
     C.Tip('Replaces this character\'s counts, tracked items, history and Discord options here\nwith the ones saved by the separate dboxtracker addon.')
     if (imgui.BeginPopup('db_oldpop')) then
         imgui.Text('Replace what is on this tab with dboxtracker\'s saved counts?')
@@ -1662,7 +1619,7 @@ local function draw_old()
 end
 
 local PAGES = {
-    { 'By sender', draw_by_sender }, { 'By item', draw_by_item }, { 'Tracked items', draw_tracked },
+    { 'By sender', draw_by_sender }, { 'Tracked items', draw_tracked },
     { 'Sync', function () draw_sync(); draw_old() end }, { 'History', draw_history }, { 'Discord', draw_discord },
 }
 
@@ -1720,12 +1677,6 @@ function M.present()
     dbt.last_poll = now
     poll_job() -- one already running is finished even if the tab was just hidden
     if (not On()) then return end
-    -- Not from the settings callbacks: both files must belong to the new character first.
-    if (dbt.check_import and C.InGame()) then
-        dbt.check_import = false
-        dbt.old_there = old_file('data') ~= nil
-        auto_import()
-    end
     if (dbt.dirty and dbt.job == nil and now >= dbt.next_allowed
         and now - dbt.last_change >= (dbt.settings.upload_delay or 10)) then
         check_other()

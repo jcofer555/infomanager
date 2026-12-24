@@ -1395,6 +1395,8 @@ function info.BarCustomShown(c)
     if (name == '') then return nil end
     local cfg = AshitaCore:GetConfigurationManager()
     local win = BAR_WINDOWS[name] and BAR_WINDOWS[name][sub or '']
+    -- /et opens the Events tab now (the separate eventtracker addon may still be the one loaded).
+    if (name == 'eventtracker' and info.events ~= nil and info.events.On()) then return info.events.Showing() or SnapUp(cfg, 'eventtracker:main') end
     if (win ~= nil) then return SnapUp(cfg, name .. ':' .. win) end
     if (os.clock() - snapIdx.t > 2) then
         snapIdx.t = os.clock()

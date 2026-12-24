@@ -1348,6 +1348,18 @@ function info.SortHeader(id, labels)
     end
     return st
 end
+-- For a table with nothing in it yet: only its header row, each column as wide as its name (user's
+-- ask). It has its own id, so the real table still fits its columns to the first rows that come in.
+-- sortId = the real table's SortHeader id, nil for a table whose headers don't sort.
+function info.EmptyTable(id, sortId, labels)
+    local flags = bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_SizingFixedFit or 0x2000, ImGuiTableFlags_NoSavedSettings or 16)
+    if (not imgui.BeginTable(id .. '_none', #labels, flags)) then return end
+    for i, l in ipairs(labels) do
+        imgui.TableSetupColumn(l ~= '' and l or ('##e' .. i), ImGuiTableColumnFlags_WidthFixed or 16, (info.C and info.C.TextW(l .. ' v') or #l * 8) + info.Px(8))
+    end
+    if (sortId ~= nil) then info.SortHeader(sortId, labels) else imgui.TableHeadersRow() end
+    imgui.EndTable()
+end
 -- Sorts rows in place by st.col using keys[col](row). Numbers come before text, missing values
 -- last; ties keep the original order. With no column picked the order is left alone.
 function info.SortRows(rows, st, keys)
@@ -2244,9 +2256,9 @@ local function DrawCurrencyTable(id, layout, values, extra, gil, zeros)
         if (stored + inBags ~= 0) then shown = shown + 1 end
         if (zeros or stored + inBags ~= 0) then Add(f[3], stored, inBags) end
     end
-    if (#rows == 0) then return shown end
-    -- The name column is as wide as the longest name, so the amounts are right next to it.
     local cols = { 'Currency', 'Amount', 'Stored', 'In bags', 'Kind' }
+    if (#rows == 0) then info.EmptyTable(id, id, cols); return shown end
+    -- The name column is as wide as the longest name, so the amounts are right next to it.
     local w = { info.Px(180), info.Px(80), info.Px(70), info.Px(70) }
     if (info.C) then
         info.C.HoverTable(id) -- the row under the mouse lights up
@@ -2564,12 +2576,13 @@ local function DrawResets(d)
     local mineR = (nmR ~= nil and nmR ~= '' and infoData[nmR] == d)
     local fns = {}
     fns.list = function()
-    if (imgui.BeginTable('resets', 3, ImGuiTableFlags_RowBg)) then
+    local keys = {}
+    for _, key in ipairs(ResetOrder) do if (resets[key] ~= nil and ResetEvents[key] ~= nil) then keys[#keys + 1] = key end end
+    if (#keys == 0) then info.EmptyTable('resets', 'resets', { 'Event', 'Available', '' })
+    elseif (imgui.BeginTable('resets', 3, ImGuiTableFlags_RowBg)) then
         imgui.TableSetupColumn('Event')
         imgui.TableSetupColumn('Available')
         imgui.TableSetupColumn('')
-        local keys = {}
-        for _, key in ipairs(ResetOrder) do if (resets[key] ~= nil and ResetEvents[key] ~= nil) then keys[#keys + 1] = key end end
         info.SortRows(keys, info.SortHeader('resets', { 'Event', 'Available', '' }), { function(k) return ResetEvents[k].label end,
             function(k) return ResetAvailableAt(ResetEvents[k], resets[k]) end })
         for _, key in ipairs(keys) do
@@ -2985,7 +2998,11 @@ local function DrawKeyItemTable(groups, filter)
         total = total + #g.shown
         if (g[1] ~= 'Not owned') then for i = 1, math.min(#g.shown, 400) do nameW = math.max(nameW, C.TextW(g.shown[i].n) + info.Px(12)) end end
     end
-    if (total == 0) then imgui.TextDisabled(filter ~= '' and 'No matches.' or 'None.'); return end
+    if (total == 0) then
+        imgui.TextDisabled(filter ~= '' and 'No matches.' or 'None.')
+        info.EmptyTable('##kilist', 'kilist', cols)
+        return
+    end
     for _, t in ipairs({ 'Unmark', 'Have it' }) do btnW = math.max(btnW, C.TextW(t) + info.Px(12)) end
     nameW = math.min(nameW, info.Px(420))
     -- What the quests and missions column says: the first one, and how many more there are.
@@ -3515,6 +3532,7 @@ local function DrawLog(d, kind, areas)
     for t, hex in pairs(d.logFlags or {}) do raw[t] = hex end
     if (next(raw) == nil) then
         imgui.TextDisabled('No data yet. Open Main Menu > Quests / Missions on this character to receive the logs.')
+        info.EmptyTable('##loglist2' .. kind, 'loglist' .. kind, { kind == 'quests' and 'Quest' or 'Mission', 'Status', 'Mark' })
         return
     end
     local f = LogFilter[kind]
@@ -3552,6 +3570,7 @@ local function DrawLog(d, kind, areas)
     end
     if (total == 0) then
         imgui.TextDisabled(filter ~= '' and 'No matches.' or 'Nothing to show for this filter.')
+        info.EmptyTable('##loglist2' .. kind, 'loglist' .. kind, { kind == 'quests' and 'Quest' or 'Mission', 'Status', 'Mark' })
         return
     end
     -- One table for every area, so the columns line up all the way down (user's ask). A gold row
@@ -3929,6 +3948,7 @@ info.guides = (function()
             local list = (Load() and KIIndex()[SquashKI(G.ki)]) or {}
             if (#list == 0) then
                 imgui.TextWrapped('No quest or mission page on the HorizonXI wiki names this key item.')
+                info.EmptyTable('kiquests', 'kiquests', { 'Quest / mission', 'Status' })
             else
                 imgui.TextDisabled('Click one to find it in the Quests / Missions tab.')
                 local map = LogMap(d, areaLists)
@@ -4447,7 +4467,8 @@ local function ItemsDrawResults()
     local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable, ImGuiTableFlags_SizingFixedFit or 0x2000) -- columns fit their text, like History
 
     -- Separate ids so each layout keeps its own column widths.
-    if (imgui.BeginTable('##items_resultsf' .. columns, columns, flags, { 0, 0 })) then
+    if (#ItemsUI.results == 0) then info.EmptyTable('##items_resultsf' .. columns, 'itemsres' .. columns, showCharacter and { 'Item', 'Character', 'Location', 'Qty' } or { 'Item', 'Location', 'Qty' })
+    elseif (imgui.BeginTable('##items_resultsf' .. columns, columns, flags, { 0, 0 })) then
         imgui.TableSetupScrollFreeze(0, 1)
         imgui.TableSetupColumn('Item')
         if (showCharacter) then imgui.TableSetupColumn('Character') end
@@ -5732,7 +5753,8 @@ local function Draw()
 
     local cols = { 'Date and time', 'Amount', 'Source', 'From / to', 'Items', 'Balance' }
     local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable, ImGuiTableFlags_SizingFixedFit or 0x2000) -- columns fit their text
-    if (imgui.BeginTable('##gilhist', #cols, flags, { 0, -4 })) then
+    if (#shown == 0) then info.EmptyTable('##gilhist', 'gilhist', cols)
+    elseif (imgui.BeginTable('##gilhist', #cols, flags, { 0, -4 })) then
         imgui.TableSetupScrollFreeze(0, 1)
         for _, c in ipairs(cols) do imgui.TableSetupColumn(c) end
         local st = info.SortHeader('gilhist', cols)
@@ -5988,7 +6010,8 @@ local function Draw()
 
     local cols = { 'Date and time', 'Amount', 'Chain', 'From', 'Job' }
     local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable, ImGuiTableFlags_SizingFixedFit or 0x2000) -- columns fit their text
-    if (imgui.BeginTable('##exphist', #cols, flags, { 0, -4 })) then
+    if (#shown == 0) then info.EmptyTable('##exphist', 'exphist', cols)
+    elseif (imgui.BeginTable('##exphist', #cols, flags, { 0, -4 })) then
         imgui.TableSetupScrollFreeze(0, 1)
         for _, c in ipairs(cols) do imgui.TableSetupColumn(c) end
         local st = info.SortHeader('exphist', cols)
@@ -6050,6 +6073,7 @@ local TAB_WORK = {
     ['Lookup'] = 'the /lookup command',
     ['LFP'] = 'watching for players near you with the Seeking party flag',
     ['Delivery Box'] = 'counting the items you take from your delivery box and posting them to Discord',
+    ['Events'] = 'event invites, recording drops for event players, and syncs from other players',
 }
 local CHECKS = {
     { 'tally', 'Gil and Items windows', 'The small Gil window (Gil, Total gil, session) and Items window on screen. Each also has its own Show / Hide on the Show / Hide bar. Item rows are set on the Items window panel page.' },
@@ -6520,7 +6544,8 @@ local function Draw()
 
     local cols = { 'Name', 'Job', 'Level', 'Type', 'Needs' }
     local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable, ImGuiTableFlags_SizingFixedFit or 0x2000) -- columns fit their text, like History
-    if (imgui.BeginTable('##abilitiesf', #cols, flags, { 0, -190 })) then
+    if (#rows == 0) then info.EmptyTable('##abilitiesf', 'abilities', cols)
+    elseif (imgui.BeginTable('##abilitiesf', #cols, flags, { 0, -190 })) then
         imgui.TableSetupScrollFreeze(0, 1)
         imgui.TableSetupColumn('Name')
         imgui.TableSetupColumn('Job', ImGuiTableColumnFlags_WidthFixed, info.Px(45))
@@ -7054,7 +7079,7 @@ local function DrawInfoWindow()
         if (imgui.SetNextWindowFocus ~= nil) then imgui.SetNextWindowFocus() end
     end
     -- No separate Show button any more: /info (or X x3 on a controller) shows the window.
-    if (info.windowHidden) then return end
+    if (info.windowHidden or info.captureHide) then return end -- captureHide: the Events tab is taking a screenshot
 
     local ws = info.windowSettings or {}
     if (not info.windowApplied) then
@@ -9220,7 +9245,7 @@ function info.DrawModTab(t, d)
     end
 end
 function info.LoadMods()
-    local files = { 'im_common.lua', 'im_items.lua', 'im_fame.lua', 'im_combat.lua', 'im_history.lua', 'im_social.lua', 'im_chathist.lua', 'im_parties.lua', 'im_combatlog.lua',
+    local files = { 'im_common.lua', 'im_items.lua', 'im_fame.lua', 'im_combat.lua', 'im_history.lua', 'im_social.lua', 'im_events.lua', 'im_chathist.lua', 'im_parties.lua', 'im_combatlog.lua',
         'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_timers.lua', 'im_lists.lua', 'im_dbox.lua', 'im_enm.lua', 'im_warps.lua', 'im_binds.lua', 'im_misc.lua', 'im_arrange.lua', 'im_sync.lua', 'im_seek.lua', 'im_winpos.lua' }
     local base = (addon ~= nil and type(addon.path) == 'string') and addon.path or (AshitaCore:GetInstallPath() .. 'addons\\infomanager\\')
     for _, f in ipairs(files) do

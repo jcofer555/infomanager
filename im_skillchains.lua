@@ -145,7 +145,8 @@ local function DrawAfter()
                 return a.w.n < b.w.n
             end)
             imgui.Text(#rows .. ' closers')
-            if (imgui.BeginTable('##scrows', 4, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_ScrollY), { 0, -4 })) then
+            if (#rows == 0) then info.EmptyTable('##scrows', 'scrows', { 'Closer', 'Weapon', 'Skillchain', 'Continue with' })
+            elseif (imgui.BeginTable('##scrows', 4, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_ScrollY), { 0, -4 })) then
                 imgui.TableSetupScrollFreeze(0, 1)
                 imgui.TableSetupColumn('Closer'); imgui.TableSetupColumn('Weapon'); imgui.TableSetupColumn('Skillchain'); imgui.TableSetupColumn('Continue with')
                 local cont = {}
@@ -224,7 +225,8 @@ local function DrawMake()
     end
     local rows = UI.makeRows
     imgui.Text(#rows .. ' pairs' .. (#rows > 1500 and ' (pick weapons to narrow it down)' or ''))
-    if (imgui.BeginTable('##scmake', 4, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_ScrollY), { 0, -4 })) then
+    if (#rows == 0) then info.EmptyTable('##scmake', 'scmake', { 'Opener', 'Weapon', 'Closer', 'Weapon' })
+    elseif (imgui.BeginTable('##scmake', 4, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_ScrollY), { 0, -4 })) then
         imgui.TableSetupScrollFreeze(0, 1)
         imgui.TableSetupColumn('Opener'); imgui.TableSetupColumn('Weapon'); imgui.TableSetupColumn('Closer'); imgui.TableSetupColumn('Weapon')
         local st = info.SortHeader('scmake', { 'Opener', 'Weapon', 'Closer', 'Weapon' })

@@ -36,6 +36,7 @@ Focus.Abilities.Display = function(playerName, hidePublish)
 
     else
         UI.Text("No ability data available for this player.")
+        WindowManager.EmptyTable("Abilities None", { "Ability", "Average", "%Player", "Accuracy", "Uses", "Total", "Minimum", "Maximum" })
     end
 end
 

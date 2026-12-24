@@ -230,7 +230,9 @@ end
 
 local function DrawTab()
     imgui.TextWrapped('Press a controller button or key a number of times quickly (optionally while holding another one) to run a command or show / hide a window. Presses still reach the game, so pick ones the game and xmacro don\'t need.')
-    if (#S.list == 0) then imgui.TextDisabled('No bindings yet.')
+    if (#S.list == 0) then
+        imgui.TextDisabled('No bindings yet.')
+        info.EmptyTable('##bindtbl', 'bindtbl', { 'Press', 'Does', '' })
     elseif (imgui.BeginTable('##bindtbl', 3, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders))) then
         imgui.TableSetupColumn('Press'); imgui.TableSetupColumn('Does'); imgui.TableSetupColumn('')
         local function Does(b)

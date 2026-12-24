@@ -280,7 +280,8 @@ function M.Draw()
 
     local cols = { 'Date and time', 'Channel', 'Line' }
     local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable, ImGuiTableFlags_SizingFixedFit or 0x2000) -- columns fit their text
-    if (imgui.BeginTable('##chathist', #cols, flags, { 0, -4 })) then
+    if (#shown == 0) then info.EmptyTable('##chathist', 'chathist', cols)
+    elseif (imgui.BeginTable('##chathist', #cols, flags, { 0, -4 })) then
         imgui.TableSetupScrollFreeze(0, 1)
         for i, c in ipairs(cols) do
             if (i == #cols) then imgui.TableSetupColumn(c, ImGuiTableColumnFlags_WidthStretch or 0) else imgui.TableSetupColumn(c) end
