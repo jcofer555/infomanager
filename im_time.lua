@@ -809,7 +809,7 @@ function info.DrawResetsExtra(d)
     end
     local tv = { S.hwTimers == true }
     if (imgui.Checkbox('Make timers from the spawn times##hwtimers', tv)) then S.hwTimers = tv[1] or nil; hwSyncAt = -10; Save() end
-    C.Tip('Adds a countdown for each airship with a kill time to the Timers tab and the on-screen timers.\nUnticking it removes them again; the kill times stay here.')
+    C.Tip('Adds a countdown for each airship with a kill time to the Timers tab and the on-screen timers.\nEach one has its own Options button there (chat message, flash, sound).\nUnticking it removes them again; the kill times stay here.')
     -- Share in game: one line with every airship that has a time, in the chosen channel.
     if (imgui.Button('Share all in chat##hwshall')) then
         local ok, err = M.ShareHighwind(nil); if (not ok) then HW.msg = err end

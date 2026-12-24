@@ -10,8 +10,44 @@ local S = C.Load('timers.lua') or {}
 S.list = S.list or {} -- { name, dur (seconds), ends (os.time) | nil, left (seconds while paused) | nil, rep, note, chat, vday, vhour }
 -- vday = goes off once every Vana'diel day, at game hour vhour (0 = midnight, when the day changes).
 local function Save() C.Save('timers.lua', S) end
--- Flash / sound when a timer ends (Settings in this tab).
+-- Every timer has its own options (user's ask): alert (flash / sound), chat (message when it ends), hide
+-- (not in the on-screen list). Your own timers keep them on the timer; ones owned by another tab keep
+-- them in S.autoOpts by id, so they survive the timer being removed and made again.
+-- S.alert was one alert shared by all; it is only what a new timer starts with now.
 S.alert = C.AlertDefaults(S.alert)
+S.autoOpts = S.autoOpts or {}
+local function CopyAlert(a)
+    local o = {}
+    for k, v in pairs(a or {}) do
+        if (type(v) == 'table') then o[k] = { v[1], v[2], v[3], v[4] } else o[k] = v end
+    end
+    o.chat = nil -- the timer's own chat option is used instead
+    return C.AlertDefaults(o)
+end
+for _, t in ipairs(S.list) do if (t.auto == nil) then t.alert = t.alert and C.AlertDefaults(t.alert) or CopyAlert(S.alert) end end
+for _, o in pairs(S.autoOpts) do o.alert = C.AlertDefaults(o.alert) end
+local function OptsOf(t)
+    if (t.auto == nil) then
+        t.alert = t.alert or CopyAlert(S.alert)
+        return t
+    end
+    local o = S.autoOpts[t.auto]
+    if (o == nil) then
+        o = { alert = CopyAlert(S.alert) }
+        if (t.from == nil) then S.autoOpts[t.auto] = o end -- reminders' are made in info.timers.Repeat
+    end
+    return o
+end
+-- The options of one timer; returns true if something changed.
+local function DrawOpts(o, id)
+    local changed = false
+    local v = { o.chat == true }
+    if (imgui.Checkbox('Message in chat when it ends##tmoc' .. id, v)) then o.chat = v[1] or nil; changed = true end
+    if (C.AlertSettings(o.alert, 'tm' .. id)) then changed = true end
+    v = { not o.hide }
+    if (imgui.Checkbox('Show it in the on-screen timers##tmoh' .. id, v)) then o.hide = (not v[1]) or nil; changed = true end
+    return changed
+end
 -- On-screen list of running timers (its own small window).
 S.overlay = S.overlay or {}
 if (S.overlay.on == nil) then S.overlay.on = true end
@@ -22,7 +58,7 @@ info.timersWin = {
     Toggle = function() S.overlay.on = not S.overlay.on; Save() end,
 }
 
-local F = { name = { '' }, h = { 0 }, m = { 10 }, s = { 0 }, note = { '' }, rep = { false }, chat = { false }, vday = { false }, vhour = { 0 }, edit = nil, sort = 1 }
+local F = { name = { '' }, h = { 0 }, m = { 10 }, s = { 0 }, note = { '' }, rep = { false }, opt = { alert = CopyAlert(S.alert) }, vday = { false }, vhour = { 0 }, edit = nil, sort = 1 }
 local VDAY = 3456 -- real seconds in one Vana'diel day (57 min 36 s)
 local PRESETS = { { '5m', 300 }, { '10m', 600 }, { '30m', 1800 }, { '1h', 3600 }, { '2h', 7200 }, { '4h', 14400 }, { '21h', 75600 }, { '24h', 86400 } }
 
@@ -50,20 +86,20 @@ local function Fmt(sec)
 end
 
 -- For other tabs (Highwind on the Resets tab): a timer they own, found by its id (t.auto).
--- They are changed only from there. Highwind's use the Timers alert; reminders' (t.from) have their own.
+-- Their name and time are changed only from there; their options work like any other timer's.
 info.timers = {
     Set = function(id, name, ends, dur)
         for _, t in ipairs(S.list) do
             if (t.auto == id) then
                 if (t.ends ~= ends or t.name ~= name or t.dur ~= dur) then
-                    if (t.ends ~= ends) then t.told, t.alerted = nil, nil end
+                    if (t.ends ~= ends) then t.told = (ends <= os.time()) or nil; t.alerted = t.told end
                     t.ends, t.name, t.dur, t.left = ends, name, dur, nil
                     Save()
                 end
                 return
             end
         end
-        S.list[#S.list + 1] = { name = name, dur = dur, ends = ends, auto = id, alerted = (ends <= os.time()) or nil }
+        S.list[#S.list + 1] = { name = name, dur = dur, ends = ends, auto = id, alerted = (ends <= os.time()) or nil, told = (ends <= os.time()) or nil }
         Save()
     end,
     Remove = function(id)
@@ -72,10 +108,15 @@ info.timers = {
         end
     end,
     -- A repeating timer owned by the Reminders tab (Effects Reminders set to "Use as a timer"). Call it
-    -- about once a second: it makes the timer, starts it over when its time is changed, and returns
-    -- true when it just went off (not when that happened while the game was closed).
-    Repeat = function(id, name, dur, vday, vhour)
+    -- about once a second: it makes the timer, starts it over when its time is changed, and tells you
+    -- when it goes off (not when that happened while the game was closed). alert = the reminder's own
+    -- alert, which the timer's options start as a copy of.
+    Repeat = function(id, name, dur, vday, vhour, alert)
         local now = os.time()
+        if (S.autoOpts[id] == nil) then
+            S.autoOpts[id] = { alert = CopyAlert(alert or S.alert), chat = C.AlertChat(alert) or nil }
+            Save()
+        end
         vday = vday and true or nil
         vhour = vday and (tonumber(vhour) or 0) or nil
         dur = vday and VDAY or math.max(1, dur)
@@ -97,7 +138,20 @@ info.timers = {
         t.ends = t.ends + (math.floor(late / dur) + 1) * dur
         t.told, t.alerted = nil, nil
         Save()
-        return late < 60
+        if (late >= 60) then return false end
+        local o = S.autoOpts[id]
+        if (o.chat) then pcall(ctx.say, 'Reminder: ' .. name .. '.') end
+        pcall(C.Alert, o.alert)
+        return true
+    end,
+    -- Draws an owned timer's options (for the tab that owns it).
+    DrawOptions = function(id)
+        local o = S.autoOpts[id]
+        if (o ~= nil and DrawOpts(o, id)) then Save() end
+    end,
+    -- Back to the starting options (the owner's Reset to defaults).
+    ForgetOptions = function(id)
+        if (S.autoOpts[id] ~= nil) then S.autoOpts[id] = nil; Save() end
     end,
     -- Removes the owned timers whose id starts with prefix and isn't in keep.
     Keep = function(prefix, keep)
@@ -131,14 +185,14 @@ function M.present()
             -- Only alert for a timer that just ended (not one that ended while the game was closed).
             if (not t.alerted and now - t.ends < 60) then
                 t.alerted = true
-                if (t.from == nil) then pcall(C.Alert, S.alert) end
+                if (t.from == nil) then pcall(C.Alert, OptsOf(t).alert) end -- reminders tell you in Repeat
             elseif (not t.alerted) then
                 t.alerted = true
             end
-            if (t.chat and not t.told) then
+            if (t.from == nil and not t.told) then
                 t.told = true
                 changed = true
-                pcall(ctx.say, 'Timer done: ' .. t.name)
+                if (OptsOf(t).chat) then pcall(ctx.say, 'Timer done: ' .. t.name) end
             end
             if (t.rep and t.dur > 0) then
                 while (t.ends <= now) do t.ends = t.ends + t.dur end
@@ -172,7 +226,7 @@ function M.DrawOverlay()
     local rows = {}
     for _, t in ipairs(S.list) do
         local st = State(t, now)
-        if (st == 'running' or (st == 'paused' and S.overlay.paused) or (st == 'done' and now - t.ends < 30)) then
+        if (not OptsOf(t).hide and (st == 'running' or (st == 'paused' and S.overlay.paused) or (st == 'done' and now - t.ends < 30))) then
             rows[#rows + 1] = { t = t, st = st, left = Left(t, now) }
         end
     end
@@ -243,11 +297,12 @@ local function FormInto(t)
     t.vday = F.vday[1] or nil
     t.vhour = F.vday[1] and F.vhour[1] or nil
     t.rep = (F.rep[1] or F.vday[1]) or nil
-    t.chat = F.chat[1] or nil
+    t.chat, t.hide, t.alert = F.opt.chat, F.opt.hide, CopyAlert(F.opt.alert)
     return t
 end
 local function ClearForm()
-    F.name[1], F.note[1], F.h[1], F.m[1], F.s[1], F.rep[1], F.chat[1], F.edit = '', '', 0, 10, 0, false, false, nil
+    F.name[1], F.note[1], F.h[1], F.m[1], F.s[1], F.rep[1], F.edit = '', '', 0, 10, 0, false, nil
+    F.opt = { alert = CopyAlert(S.alert) }
     F.vday[1], F.vhour[1] = false, 0
 end
 
@@ -277,10 +332,8 @@ local function DrawForm()
     end
     imgui.Checkbox('Repeat when it ends##tmrep', F.rep)
     C.Tip('Starts again by itself each time it reaches zero.')
-    imgui.SameLine()
     end
-    imgui.Checkbox('Tell me in chat when it ends##tmchat', F.chat)
-    C.Tip('Off: it only shows as done here in this tab.')
+    DrawOpts(F.opt, 'form')
     local dur = FormDuration()
     local name = F.name[1]:gsub('^%s+', ''):gsub('%s+$', '')
     if (F.edit) then
@@ -322,9 +375,24 @@ local function DrawForm()
 end
 
 local SORTS = { 'My order', 'Time left', 'Name' }
+-- The Options button of one timer: a popup with its own options.
+local function OptionsButton(t, i)
+    if (imgui.SmallButton('Options##tmo' .. i)) then imgui.OpenPopup('##tmopop' .. i) end
+    C.Tip('This timer\'s own chat message, flash, sound and on-screen options.')
+    if (imgui.BeginPopup('##tmopop' .. i)) then
+        imgui.Text(t.name)
+        if (DrawOpts(OptsOf(t), 'r' .. i)) then
+            if (F.edit == i) then ClearForm() end -- the form still has the old options
+            Save()
+        end
+        imgui.EndPopup()
+    end
+end
 local function TimerActions(t, i, st, now)
     -- One main button (Start / Pause / Resume), Restart, and the rest under "...".
     if (t.from == 'Reminders') then
+        OptionsButton(t, i)
+        imgui.SameLine()
         imgui.TextDisabled('from Reminders > Effects')
         if (not t.vday) then
             imgui.SameLine()
@@ -333,6 +401,8 @@ local function TimerActions(t, i, st, now)
         return nil, nil
     end
     if (t.auto ~= nil) then
+        OptionsButton(t, i)
+        imgui.SameLine()
         imgui.TextDisabled('from the Resets tab')
         return nil, nil
     end
@@ -347,12 +417,15 @@ local function TimerActions(t, i, st, now)
     imgui.SameLine()
     if (imgui.SmallButton('Restart##tmrs' .. i)) then t.ends = NextEnds(t, now); t.left = nil; t.told = nil; t.alerted = nil; Save() end
     imgui.SameLine()
+    OptionsButton(t, i)
+    imgui.SameLine()
     if (imgui.SmallButton('...##tmmore' .. i)) then imgui.OpenPopup('##tmpop' .. i) end
     if (imgui.BeginPopup('##tmpop' .. i)) then
         if (imgui.Selectable('Edit##tme' .. i)) then
             F.edit = i; F.name[1] = t.name; F.note[1] = t.note or ''
             F.h[1], F.m[1], F.s[1] = math.floor(t.dur / 3600), math.floor((t.dur % 3600) / 60), t.dur % 60
-            F.rep[1], F.chat[1] = t.rep == true and not t.vday, t.chat == true
+            F.rep[1] = t.rep == true and not t.vday
+            F.opt = { chat = t.chat, hide = t.hide, alert = CopyAlert(OptsOf(t).alert) }
             F.vday[1], F.vhour[1] = t.vday == true, t.vhour or 0
             F.formOpen = true
         end
@@ -442,16 +515,15 @@ local function Draw()
     if (imgui.CollapsingHeader((F.edit and 'Edit timer' or 'New timer') .. '##tmform', (#S.list == 0) and ImGuiTreeNodeFlags_DefaultOpen or 0)) then
         DrawForm()
     end
-    if (imgui.CollapsingHeader('Options##tmopts')) then
+    if (imgui.CollapsingHeader('On-screen timers##tmopts')) then
         local ov = { S.overlay.on == true }
         if (imgui.Checkbox('Show running timers on screen##tmov', ov)) then S.overlay.on = ov[1]; Save() end
         C.Tip('A small window listing every running timer, soonest first. Shift + drag it anywhere.')
         imgui.SameLine()
         local ovp = { S.overlay.paused == true }
         if (imgui.Checkbox('Paused ones too##tmovp', ovp)) then S.overlay.paused = ovp[1]; Save() end
-        imgui.TextDisabled('When a timer ends:')
-        if (C.AlertSettings(S.alert, 'tm')) then Save() end
-        imgui.TextDisabled('Timers keep counting while the game is closed and are shared by all your characters.\nHighwind timers are an option on the Resets tab (off by default). Reminders used as timers (Reminders > Effects) have their own alert.')
+
+        imgui.TextDisabled('Timers keep counting while the game is closed and are shared by all your characters.\nHighwind timers are an option on the Resets tab (off by default). Each timer\'s Options button has its own chat message, flash and sound.')
     end
 end
 

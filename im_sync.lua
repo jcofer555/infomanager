@@ -44,7 +44,7 @@ local PARTS = {
         keys = { 'clock', 'hwShare', 'hwWatchAuto', 'hwTimers' } },
     { id = 'enm', label = 'ENM chat messages (Resets tab)', file = 'enm_settings.lua', whole = true },
     { id = 'binds', label = 'Bindings you made (added to theirs; built-in shortcuts go with General / Checks)', file = 'binds.lua', keys = { 'gap' }, add = { 'list' } },
-    { id = 'timers', label = 'Timers you made (added to theirs; not Highwind ones)', file = 'timers.lua', keys = { 'alert' }, add = { 'list' },
+    { id = 'timers', label = 'Timers you made (added to theirs; not Highwind ones)', file = 'timers.lua', add = { 'list' },
         keep = function(e) return e.auto == nil end,
         clean = function(e) e.ends, e.left, e.told, e.alerted = nil, nil, nil, nil end },
     { id = 'lists', label = 'To-Do lists (added to theirs)', file = 'lists.lua', add = { 'lists' } },

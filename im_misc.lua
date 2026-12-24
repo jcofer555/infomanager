@@ -445,10 +445,7 @@ local function TimerReminders()
             if (ef.tid == nil) then S.efTid = (S.efTid or 0) + 1; ef.tid = S.efTid; Save() end
             local id = 'ef:' .. ef.tid
             keep[id] = true
-            if (info.timers.Repeat(id, ef.name, EveryOf(ef) * (ef.secs and 1 or 60), ef.tmDay, ef.tmHour)) then
-                if (C.AlertChat(ef.alert)) then ctx.say('Reminder: ' .. ef.name .. '.') end
-                pcall(C.Alert, ef.alert)
-            end
+            info.timers.Repeat(id, ef.name, EveryOf(ef) * (ef.secs and 1 or 60), ef.tmDay, ef.tmHour, ef.alert)
         end
     end
     info.timers.Keep('ef:', keep)
@@ -607,6 +604,9 @@ local function DrawEffects()
                 end
                 C.Tip('Untick an effect so it no longer counts for this reminder.\nTo be reminded about another effect on its own (e.g. Third Eye), add it below as its own entry.')
             end
+            imgui.TextDisabled('How it tells you:')
+            if (C.AlertSettings(ef.alert, 'ef' .. i, true)) then Save() end
+            imgui.Separator()
             end
             local tm = { ef.timer == true }
             if (imgui.Checkbox('Also use as a timer##eftm' .. i, tm)) then ef.timer = tm[1] or nil; Save() end
@@ -626,13 +626,17 @@ local function DrawEffects()
                 end
                 local left = ef.on and ef.tid and info.timers ~= nil and info.timers.Left('ef:' .. ef.tid) or nil
                 if (left) then imgui.TextDisabled('Next in ' .. C.FmtDuration(left) .. '.') end
+                -- The timer has its own options, separate from the effect reminder's (same as its Options button on the Timers tab).
+                if (ef.tid and info.timers ~= nil) then
+                    imgui.TextDisabled('How the timer tells you:')
+                    info.timers.DrawOptions('ef:' .. ef.tid)
+                end
                 imgui.Unindent(24)
             end
-            imgui.TextDisabled('How it tells you:')
-            if (C.AlertSettings(ef.alert, 'ef' .. i, true)) then Save() end
             imgui.TreePop()
         end
     end
+    if (del and S.effects[del].tid and info.timers ~= nil) then info.timers.ForgetOptions('ef:' .. S.effects[del].tid) end
     if (del) then table.remove(S.effects, del); table.remove(efState, del); Save() end
     imgui.SetNextItemWidth(200)
     imgui.InputText('##efadd', EF.add, 48)
@@ -1490,6 +1494,7 @@ M.settings = {
                 ef.on, ef.wait, ef.again, ef.before, ef.zoneReset, ef.town = true, (ef.name == 'Food') and 3 or 1, 0, 0, true, false
                 ef.secs, ef.instant, ef.party, ef.dropOnly, ef.alert = nil, nil, nil, nil, C.AlertDefaults(nil)
                 ef.tmEvery, ef.tmDay, ef.tmHour = nil, nil, nil
+                if (ef.tid and info.timers ~= nil) then info.timers.ForgetOptions('ef:' .. ef.tid) end
                 if (#(ef.ids or {}) > 0) then ef.timer = nil end -- one that isn't an effect can only be a timer
             end
             S.efPos = nil; efPlaced = false
