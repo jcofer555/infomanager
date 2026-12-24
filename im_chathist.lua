@@ -126,7 +126,7 @@ local function FlushWaiting()
 end
 
 -- System and NPC lines. Called by infomanager.lua after its other text handlers, so lines the
--- addon hides (its own \/checkparam) are already marked blocked and aren't saved.
+-- addon hides (its own /checkparam) are already marked blocked and aren't saved.
 function M.SystemText(e)
     if (not info.settings.Tab('History')) then return end
     if (e.injected or e.blocked) then return end
