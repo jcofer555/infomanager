@@ -1,14 +1,14 @@
 -- InfoManager: Chat history (shown in the History tab, "Chat"). Say, tell, party, linkshell,
 -- linkshell 2, shout and yell lines (yours and other players') are saved as they show in your chat
--- log: when, which character saw them, the channel and the line itself. The game's own system lines
--- (loot and lots, server messages, errors, conquest...) are saved as System. Search and filter them by
+-- log: when, which character saw them, the channel and the line itself. The game's own lines (area
+-- names, loot and lots, server messages, errors...) are saved as System, what NPCs say as NPC. Search and filter them by
 -- character, channel and date. Saved per character in chat_history.lua, only on this computer.
 return function(info, ctx)
 local imgui = require('imgui')
 local C = info.C
 local M = {}
 local MAX_ROWS = 5000 -- per character; the oldest lines go first
-local MAX_SYSTEM = 3000 -- System lines have their own limit, so they never push out what people said
+local MAX_OTHER = 3000 -- System and NPC lines have their own limits, so they never push out what people said
 
 -- Chat modes in text_in (incoming = other players, outgoing = you), same ids as the game's chat log.
 local MODES = {
@@ -20,30 +20,24 @@ local MODES = {
     [2] = 'Shout', [10] = 'Shout',
     [3] = 'Yell', [11] = 'Yell',
 }
--- The game's system lines. Left out on purpose: combat (Combat history), EXP and skill-ups (129,
--- 131: EXP history and the Skills tab) and what NPCs say (141, 144, 150-152).
-local SYSTEM_MODES = {}
-for _, id in ipairs({
-    81, 89,             -- learned a spell and the like
-    121,                -- items found, lots, synthesis results
-    123, 157,           -- errors ("You cannot use that command...")
-    127, 132, 133, 135, 136, 139, 142, 146, 209, -- general system messages, items received, level down
-    138,                -- trades
-    140,                -- /clock
-    148,                -- fishing and other activity messages
-    161,                -- conquest update
-    200,                -- server message
-    202, 204, 206, 208, -- equipment sets, search comments, /echo, being examined
-}) do SYSTEM_MODES[id] = true end
-local CHANNELS = { 'Say', 'Tell', 'Party', 'Linkshell', 'Linkshell 2', 'Shout', 'Yell', 'System' }
+-- What NPCs say.
+local NPC_MODES = { [141] = true, [144] = true, [150] = true, [151] = true, [152] = true, [210] = true }
+-- Every other line counts as System, except these: emotes, combat and spells (Combat history), EXP
+-- and skill-ups (EXP history, Skills tab). Listing what to skip, not what to save, so a message
+-- type nobody has listed still gets saved.
+local SKIP_MODES = { [7] = true, [8] = true, [15] = true, [122] = true, [129] = true, [131] = true, [211] = true, [212] = true, [220] = true, [222] = true }
+for _, range in ipairs({ { 20, 80 }, { 90, 90 }, { 100, 114 }, { 162, 191 } }) do
+    for id = range[1], range[2] do SKIP_MODES[id] = true end
+end
+local CHANNELS = { 'Say', 'Tell', 'Party', 'Linkshell', 'Linkshell 2', 'Shout', 'Yell', 'System', 'NPC' }
 local COLORS = {
     ['Say'] = { 1, 1, 1, 1 }, ['Tell'] = { 0.95, 0.55, 0.95, 1 }, ['Party'] = { 0.45, 0.85, 1, 1 },
     ['Linkshell'] = { 0.55, 1, 0.55, 1 }, ['Linkshell 2'] = { 0.75, 1, 0.45, 1 },
     ['Shout'] = { 1, 0.6, 0.55, 1 }, ['Yell'] = { 0.95, 0.38, 0.38, 1 }, -- two reds, like the game's
-    ['System'] = { 1, 0.95, 0.7, 1 },
+    ['System'] = { 1, 0.95, 0.7, 1 }, ['NPC'] = { 0.75, 0.8, 0.9, 1 },
 }
 
-local H = { all = nil, dirty = false, sysDirty = false, counts = {}, saveAt = 0, fChar = nil, fCh = nil, fDate = 0, fMonth = nil, search = { '' } }
+local H = { all = nil, dirty = false, sysDirty = false, counts = {}, waiting = {}, saveAt = 0, fChar = nil, fCh = nil, fDate = 0, fMonth = nil, search = { '' } }
 
 local LineText
 -- After an auto-translate phrase the game's closing mark left a stray "(" ("{Selbina}("), and
@@ -91,48 +85,58 @@ function LineText(s)
 end
 M.LineText = LineText
 
--- Adds a line, dropping the oldest one of its kind (System or player chat) once that kind is full.
-local function AddRow(me, ch, text)
+-- System and NPC lines are counted on their own; everything players say is counted together.
+local function Kind(ch) return (ch == 'System' or ch == 'NPC') and ch or 'chat' end
+
+-- Adds a line, dropping the oldest one of its kind once that kind is full.
+local function AddRow(me, ch, text, t)
     if (H.all == nil) then Load() end
     local box = H.all[me] or { rows = {} }
     H.all[me] = box
     box.rows = box.rows or {}
     local n = H.counts[me]
     if (n == nil) then
-        n = { sys = 0, chat = 0 }
-        for _, r in ipairs(box.rows) do
-            local k = (r.c == 'System') and 'sys' or 'chat'
-            n[k] = n[k] + 1
-        end
+        n = { System = 0, NPC = 0, chat = 0 }
+        for _, r in ipairs(box.rows) do n[Kind(r.c)] = n[Kind(r.c)] + 1 end
         H.counts[me] = n
     end
-    local sys = (ch == 'System')
-    local kind = sys and 'sys' or 'chat'
-    box.rows[#box.rows + 1] = { t = os.time(), c = ch, m = text }
+    local kind = Kind(ch)
+    box.rows[#box.rows + 1] = { t = t or os.time(), c = ch, m = text }
     n[kind] = n[kind] + 1
-    if (n[kind] > (sys and MAX_SYSTEM or MAX_ROWS)) then
+    if (n[kind] > ((kind == 'chat') and MAX_ROWS or MAX_OTHER)) then
         for i, r in ipairs(box.rows) do
-            if ((r.c == 'System') == sys) then
+            if (Kind(r.c) == kind) then
                 table.remove(box.rows, i)
                 n[kind] = n[kind] - 1
                 break
             end
         end
     end
-    if (sys) then H.sysDirty = true else H.dirty = true end
+    if (kind == 'chat') then H.dirty = true else H.sysDirty = true end
 end
 
--- The game's system lines. Called by infomanager.lua after its other text handlers, so lines the
--- addon hides (its own /checkparam) are already marked blocked and aren't saved.
+-- Lines that came while the character's name wasn't known yet ("=== Area: ... ===" while zoning).
+local function FlushWaiting()
+    if (#H.waiting == 0) then return end
+    local me = C.PlayerName()
+    if (me == nil or me == '') then return end
+    local list = H.waiting
+    H.waiting = {}
+    for _, w in ipairs(list) do AddRow(me, w.c, w.m, w.t) end
+end
+
+-- System and NPC lines. Called by infomanager.lua after its other text handlers, so lines the
+-- addon hides (its own \/checkparam) are already marked blocked and aren't saved.
 function M.SystemText(e)
     if (not info.settings.Tab('History')) then return end
     if (e.injected or e.blocked) then return end
-    if (not SYSTEM_MODES[(e.mode or 0) % 256]) then return end
-    local me = C.PlayerName()
-    if (me == nil or me == '') then return end
-    local text = LineText(((e.message_modified or e.message or ''):gsub('\7', ' '))) -- \7: a line break inside a message
+    local mode = (e.mode or 0) % 256
+    if (MODES[mode] ~= nil or SKIP_MODES[mode]) then return end
+    local text = LineText(((e.message_modified or e.message or ''):gsub('[\7\r\n]+', ' '))) -- \7: a line break inside a message
     if (text:match('%S') == nil) then return end
-    AddRow(me, 'System', text)
+    local ch = (NPC_MODES[mode] and text:sub(1, 3) ~= '===') and 'NPC' or 'System'
+    if (#H.waiting < 200) then H.waiting[#H.waiting + 1] = { c = ch, m = text, t = os.time() } end
+    FlushWaiting()
 end
 
 function M.text_in(e)
@@ -148,6 +152,7 @@ function M.text_in(e)
 end
 
 function M.present()
+    FlushWaiting()
     if (H.dirty and os.clock() >= H.saveAt) then
         H.saveAt = os.clock() + 10 -- at most 10 seconds of chat lost if the game closes or crashes
         pcall(Save)
@@ -271,7 +276,7 @@ function M.Draw()
     for k = #shown, 1501, -1 do shown[k] = nil end
     imgui.Text(string.format('%d lines', total))
     if (total > 1500) then imgui.SameLine(); imgui.TextDisabled('(the newest 1500 are listed; search or filter to find older lines)') end
-    if (#rows == 0) then imgui.TextDisabled('No chat saved yet. Say, tell, party, linkshell, shout, yell and system lines are saved from now on while the addon runs.') end
+    if (#rows == 0) then imgui.TextDisabled('No chat saved yet. Say, tell, party, linkshell, shout, yell, system and NPC lines are saved from now on while the addon runs.') end
 
     local cols = { 'Date and time', 'Channel', 'Line' }
     local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable, ImGuiTableFlags_SizingFixedFit or 0x2000) -- columns fit their text
