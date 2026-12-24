@@ -120,10 +120,9 @@ local CraftSkills = {
 local CraftRanks = { [0]='Amateur','Recruit','Initiate','Novice','Apprentice','Journeyman','Craftsman','Artisan','Adept','Veteran','Expert' }
 
 -- Currency layouts: { byte offset into the packet (header included), format, label }.
--- 'i' = int32, 'H' = uint16.
--- UNVERIFIED: Currencies1 is written from memory of the retail 0x113 layout. Compare it
--- against your in-game Status > Currencies menu once and report any mismatch.
--- Currencies2 (0x118) is not mapped yet; the raw packet is still saved so it can be filled in.
+-- 'i' = int32, 'H' = uint16, 'B' = one byte. An optional 4th value is a 9 bit number that starts
+-- that many bits in. Both follow the 0x113 / 0x118 packets as documented by XiPackets,
+-- LandSandBoat and Windower (the same everywhere), in the order the game's menus list them.
 local Currencies1 = {
     { 0x04, 'i', 'Conquest Points (San d\'Oria)' },
     { 0x08, 'i', 'Conquest Points (Bastok)' },
@@ -145,11 +144,98 @@ local Currencies1 = {
     { 0x38, 'i', 'Guild Points (Bonecraft)' },
     { 0x3C, 'i', 'Guild Points (Alchemy)' },
     { 0x40, 'i', 'Guild Points (Cooking)' },
+    { 0x44, 'i', 'Cinders' },
+    { 0x48, 'B', 'Synergy Fewell (Fire)' }, { 0x49, 'B', 'Synergy Fewell (Ice)' },
+    { 0x4A, 'B', 'Synergy Fewell (Wind)' }, { 0x4B, 'B', 'Synergy Fewell (Earth)' },
+    { 0x4C, 'B', 'Synergy Fewell (Lightning)' }, { 0x4D, 'B', 'Synergy Fewell (Water)' },
+    { 0x4E, 'B', 'Synergy Fewell (Light)' }, { 0x4F, 'B', 'Synergy Fewell (Dark)' },
+    { 0x50, 'i', 'Ballista Points' },
+    { 0x54, 'i', 'Fellow Points' },
+    { 0x58, 'H', 'Chocobucks (San d\'Oria)' }, { 0x5A, 'H', 'Chocobucks (Bastok)' }, { 0x5C, 'H', 'Chocobucks (Windurst)' },
+    { 0x5E, 'H', 'Daily Tally' },
+    { 0x60, 'i', 'Research Marks' },
+    { 0x64, 'B', 'Wizened Tunnel Worms' }, { 0x65, 'B', 'Wizened Morion Worms' }, { 0x66, 'B', 'Wizened Phantom Worms' },
+    { 0x68, 'i', 'Moblin Marbles' },
+    { 0x6C, 'H', 'Infamy' }, { 0x6E, 'H', 'Prestige' },
+    { 0x70, 'i', 'Legion Points' },
+    { 0x74, 'i', 'Sparks of Eminence' },
+    { 0x78, 'i', 'Shining Stars' },
     { 0x7C, 'i', 'Imperial Standing' }, -- confirmed with /info find
+    { 0x80, 'i', 'Assault Points (Leujaoam Sanctum)' }, { 0x84, 'i', 'Assault Points (Mamool Ja Training Grounds)' },
+    { 0x88, 'i', 'Assault Points (Lebros Cavern)' }, { 0x8C, 'i', 'Assault Points (Periqia)' },
+    { 0x90, 'i', 'Assault Points (Ilrusi Atoll)' },
+    { 0x94, 'i', 'Nyzul Tokens' },
+    { 0x98, 'i', 'Zeni' },
+    { 0x9C, 'i', 'Jettons' },
+    { 0xA0, 'i', 'Therion Ichor' },
+    { 0xA4, 'i', 'Allied Notes' },
+    { 0xA8, 'H', 'Copper A.M.A.N. Vouchers' },
+    { 0xAA, 'H', 'Login Points' },
+    { 0xAC, 'i', 'Cruor' },
+    { 0xB0, 'i', 'Resistance Credits' },
+    { 0xB4, 'i', 'Dominion Notes' },
+    { 0xB8, 'B', '5th Echelon Battle Trophies' }, { 0xB9, 'B', '4th Echelon Battle Trophies' },
+    { 0xBA, 'B', '3rd Echelon Battle Trophies' }, { 0xBB, 'B', '2nd Echelon Battle Trophies' },
+    { 0xBC, 'B', '1st Echelon Battle Trophies' },
+    { 0xBD, 'B', 'Cave Conservation Points' },
+    { 0xBE, 'B', 'Imperial Army I.D. Tags' },
+    { 0xBF, 'B', 'Op Credits' },
+    { 0xC0, 'i', 'Traverser Stones' },
+    { 0xC4, 'i', 'Voidstones' },
+    { 0xC8, 'i', 'Kupofried\'s Corundums' },
+    { 0xCC, 'B', 'Moblin Pheromone Sacks' },
+    { 0xCE, 'B', 'Rem\'s Tale Chapter 1' }, { 0xCF, 'B', 'Rem\'s Tale Chapter 2' }, { 0xD0, 'B', 'Rem\'s Tale Chapter 3' },
+    { 0xD1, 'B', 'Rem\'s Tale Chapter 4' }, { 0xD2, 'B', 'Rem\'s Tale Chapter 5' }, { 0xD3, 'B', 'Rem\'s Tale Chapter 6' },
+    { 0xD4, 'B', 'Rem\'s Tale Chapter 7' }, { 0xD5, 'B', 'Rem\'s Tale Chapter 8' }, { 0xD6, 'B', 'Rem\'s Tale Chapter 9' },
+    { 0xD7, 'B', 'Rem\'s Tale Chapter 10' },
+    { 0xD8, 'H', 'Bloodshed Plans', 0 }, { 0xD9, 'H', 'Umbrage Plans', 1 }, { 0xDA, 'H', 'Ritualistic Plans', 2 },
+    { 0xDB, 'H', 'Tutelary Plans', 3 }, { 0xDC, 'H', 'Primacy Plans', 4 },
+    { 0xE0, 'H', 'Reclamation Marks' },
+    { 0xE4, 'i', 'Unity Accolades' },
+    { 0xE8, 'H', 'Fire Crystals' }, { 0xEA, 'H', 'Ice Crystals' }, { 0xEC, 'H', 'Wind Crystals' }, { 0xEE, 'H', 'Earth Crystals' },
+    { 0xF0, 'H', 'Lightning Crystals' }, { 0xF2, 'H', 'Water Crystals' }, { 0xF4, 'H', 'Light Crystals' }, { 0xF6, 'H', 'Dark Crystals' },
+    { 0xF8, 'H', 'Deeds' },
 }
-local Currencies2 = {
-    -- Add entries here once the 0x118 layout is confirmed, e.g. { 0x04, 'i', 'Bayld' },
-}
+local Currencies2 = (function()
+    local t = {
+        { 0x04, 'i', 'Bayld' }, { 0x08, 'H', 'Kinetic Units' }, { 0x0A, 'B', 'Coalition Imprimaturs' },
+        { 0x0B, 'B', 'Mystical Canteens' }, { 0x0C, 'i', 'Obsidian Fragments' },
+        { 0x10, 'H', 'Lebondopt Wings' }, { 0x12, 'H', 'Pulchridopt Wings' }, { 0x14, 'i', 'Mweya Plasm Corpuscles' },
+    }
+    -- One byte each from 0x18 on: every stone's normal, +1 and +2 count.
+    local at = 0x18
+    for _, n in ipairs({ 'Ghastly', 'Verdigris', 'Wailing', 'Snowslit', 'Snowtip', 'Snowdim', 'Snoworb', 'Leafslit', 'Leaftip',
+        'Leafdim', 'Leaforb', 'Duskslit', 'Dusktip', 'Duskdim', 'Duskorb' }) do
+        for _, plus in ipairs({ '', ' +1', ' +2' }) do t[#t + 1] = { at, 'B', n .. ' Stones' .. plus }; at = at + 1 end
+    end
+    for _, f in ipairs({
+        { 0x45, 'B', 'Pellucid Stones' }, { 0x46, 'B', 'Fern Stones' }, { 0x47, 'B', 'Taupe Stones' },
+        { 0x48, 'H', 'Mellidopt Wings' }, { 0x4A, 'H', 'Escha Beads' }, { 0x4C, 'i', 'Escha Silt' }, { 0x50, 'i', 'Potpourri' },
+        { 0x54, 'i', 'Hallmarks' }, { 0x58, 'i', 'Total Hallmarks' }, { 0x5C, 'i', 'Badges of Gallantry' }, { 0x60, 'i', 'Crafter Points' },
+    }) do t[#t + 1] = f end
+    -- One byte each from 0x64 on.
+    at = 0x64
+    for _, n in ipairs({ 'Fire Crystals Set', 'Ice Crystals Set', 'Wind Crystals Set', 'Earth Crystals Set', 'Lightning Crystals Set',
+        'Water Crystals Set', 'Light Crystals Set', 'Dark Crystals Set', 'MC-I-SR01s Set', 'MC-I-SR02s Set', 'MC-I-SR03s Set',
+        'Liquefaction Spheres Set', 'Induration Spheres Set', 'Detonation Spheres Set', 'Scission Spheres Set', 'Impaction Spheres Set',
+        'Reverberation Spheres Set', 'Transfixion Spheres Set', 'Compression Spheres Set', 'Fusion Spheres Set', 'Distortion Spheres Set',
+        'Fragmentation Spheres Set', 'Gravitation Spheres Set', 'Light Spheres Set', 'Darkness Spheres Set' }) do
+        t[#t + 1] = { at, 'B', n }; at = at + 1
+    end
+    for _, f in ipairs({
+        { 0x80, 'i', 'Silver A.M.A.N. Vouchers' }, { 0x84, 'i', 'Domain Points' }, { 0x88, 'i', 'Domain Points Earned Today' },
+        { 0x8C, 'i', 'Mog Segments' }, { 0x90, 'i', 'Gallimaufry' }, { 0x94, 'H', 'Imperial Standing Accolades' },
+        { 0x98, 'i', 'Temenos Units' }, { 0x9C, 'i', 'Apollyon Units' },
+    }) do t[#t + 1] = f end
+    return t
+end)()
+-- One currency's amount out of a packet, or nil when the packet is too short for it.
+function info.ReadCurrency(f, data)
+    local ok, v = pcall(struct.unpack, f[2], data, f[1] + 1)
+    if (not ok or type(v) ~= 'number') then return nil end
+    if (f[4] ~= nil) then v = math.floor(v / 2 ^ f[4]) % 512 end
+    return v
+end
 local CurrencyPackets = {
     [0x113] = { key = 'c1', layout = Currencies1 },
     [0x118] = { key = 'c2', layout = Currencies2 },
@@ -313,8 +399,7 @@ local function OnCurrencyPacket(e)
     local ok, err = pcall(function()
         local vals = {}
         for _, f in ipairs(def.layout) do
-            local v = struct.unpack(f[2], e.data, f[1] + 1)
-            vals[f[3]] = v
+            vals[f[3]] = info.ReadCurrency(f, e.data)
         end
         currencyCache[def.key] = vals
         currencyRaw[def.key] = ToHex(e.data)
@@ -2121,8 +2206,13 @@ function info.CurrencyKind(label)
         return 'Conquest', { 1.0, 0.5, 0.5, 1 }
     end
     if (label:find('Guild Points', 1, true)) then return 'Guild', { 0.95, 0.7, 0.45, 1 } end
-    if (label:find('Seal', 1, true) or label:find('Crest', 1, true)) then return 'Seals', { 0.8, 0.65, 1.0, 1 } end
-    if (label == 'Imperial Standing') then return 'Aht Urhgan', { 0.45, 0.9, 0.85, 1 } end
+    if (label:find('Seal', 1, true) or label:find('Crests', 1, true)) then return 'Seals', { 0.8, 0.65, 1.0, 1 } end
+    if (label:find('Imperial', 1, true) or label:find('Assault', 1, true) or label == 'Nyzul Tokens' or label == 'Zeni') then return 'Aht Urhgan', { 0.45, 0.9, 0.85, 1 } end
+    if (label:find('Synergy', 1, true) or label == 'Cinders') then return 'Synergy', nil end
+    if (label:find('Crystals', 1, true)) then return 'Crystals', nil end
+    if (label:find(' Stones', 1, true) and label ~= 'Traverser Stones') then return 'Stones', nil end
+    if (label:find('Spheres Set', 1, true) or label:find('^MC%-')) then return 'Mog Garden', nil end
+    if (label:find('Rem\'s Tale', 1, true) or label:find(' Plans', 1, true)) then return 'Armor upgrades', nil end
     return 'Other', nil
 end
 
@@ -2149,7 +2239,8 @@ local function DrawCurrencyTable(id, layout, values, extra, gil, zeros)
         for _, f in ipairs(layout) do w[1] = math.max(w[1], info.C.TextW(f[3]) + info.Px(12)) end
         for _, r in ipairs(rows) do w[2] = math.max(w[2], info.C.TextW(FormatNumber(r.total)) + info.Px(16)) end
     end
-    if (imgui.BeginTable(id, #cols, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders))) then
+    if (imgui.BeginTable(id, #cols, bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders), { 0, -info.Px(22) })) then
+        imgui.TableSetupScrollFreeze(0, 1)
         for i, c in ipairs(cols) do
             if (w[i] ~= nil) then imgui.TableSetupColumn(c, ImGuiTableColumnFlags_WidthFixed or 16, w[i])
             else imgui.TableSetupColumn(c, ImGuiTableColumnFlags_WidthStretch or 8) end
@@ -2197,7 +2288,7 @@ local function DrawCurrencies(d)
             pcall(function()
                 local bin = hex:gsub('%x%x', function(h) return string.char(tonumber(h, 16)) end)
                 for _, f in ipairs(lay) do
-                    local v = struct.unpack(f[2], bin, f[1] + 1)
+                    local v = info.ReadCurrency(f, bin)
                     if (v ~= nil) then values[f[3]] = v end
                 end
             end)
@@ -2215,7 +2306,10 @@ local function DrawCurrencies(d)
 
     local zv = { info.curZeros == true }
     if (imgui.Checkbox('Also show the ones at 0##curzero', zv)) then info.curZeros = zv[1] end
-    local shown = DrawCurrencyTable('cur2', layout, values, bags, d.gil, info.curZeros)
+    if (info.curZeros and raw.c2 == nil) then
+        imgui.SameLine(); imgui.TextDisabled('(open the Currencies 2 menu in game once to fill in that part)')
+    end
+    local shown = DrawCurrencyTable('cur3', layout, values, bags, d.gil, info.curZeros)
     if (hasData and shown == 0) then
         imgui.TextDisabled('Every currency is 0.')
     end
@@ -6229,14 +6323,26 @@ local function Draw()
             imgui.EndTabItem()
         end
     end
-    if (imgui.BeginTabBar('##settingspages')) then
+    -- Every other page is its own tab.
+    local rest, placed = {}, {}
+    for _, n in ipairs(FIRST) do if (pages[n] ~= nil) then rest[#rest + 1] = n; placed[n] = true end end
+    for _, n in ipairs(LAST) do placed[n] = true end
+    for _, m in ipairs(info.mods) do
+        for _, pg in ipairs(m.settings or {}) do
+            if (not inGeneral[pg.name] and not elsewhere[pg.name] and not placed[pg.name]) then rest[#rest + 1] = pg.name; placed[pg.name] = true end
+        end
+    end
+    for _, n in ipairs(LAST) do if (pages[n] ~= nil) then rest[#rest + 1] = n end end
+    -- ImGui keeps a tab bar's order from when it was first shown, even after the addon is reloaded, so
+    -- the bar's id has the order in it: a new order gets a fresh bar.
+    if (imgui.BeginTabBar('##settingspages' .. table.concat(rest, '|'))) then
         local f = (jump ~= nil and (inGeneral[jump] or jump == 'General')) and (ImGuiTabItemFlags_SetSelected or 2) or 0
         local open
         if (f ~= 0) then open = imgui.BeginTabItem('General', nil, f) else open = imgui.BeginTabItem('General') end
         if (open) then
             local okT, errT = pcall(DrawGeneralTop, pages)
             if (not okT) then imgui.TextColored({ 1, 0.4, 0.4, 1 }, 'Error: ' .. tostring(errT)) end
-            if (imgui.BeginTabBar('##settingsgeneral')) then
+            if (imgui.BeginTabBar('##settingsgeneral' .. table.concat(GENERAL, '|'))) then
                 local want = pendingSub
                 for _, n in ipairs(GENERAL) do
                     if (pages[n] ~= nil) then Page(n, pages[n]) end
@@ -6246,16 +6352,6 @@ local function Draw()
             end
             imgui.EndTabItem()
         end
-        -- Every other page is its own tab.
-        local rest, placed = {}, {}
-        for _, n in ipairs(FIRST) do if (pages[n] ~= nil) then rest[#rest + 1] = n; placed[n] = true end end
-        for _, n in ipairs(LAST) do placed[n] = true end
-        for _, m in ipairs(info.mods) do
-            for _, pg in ipairs(m.settings or {}) do
-                if (not inGeneral[pg.name] and not elsewhere[pg.name] and not placed[pg.name]) then rest[#rest + 1] = pg.name; placed[pg.name] = true end
-            end
-        end
-        for _, n in ipairs(LAST) do if (pages[n] ~= nil) then rest[#rest + 1] = n end end
         for _, n in ipairs(rest) do Page(n, pages[n]) end
         imgui.EndTabBar()
     end
