@@ -812,7 +812,7 @@ end
 C.LAYER_WINDOWS = {
     { 'main', 'Character Info (/info)', 'normal' }, { 'bar', 'Show / Hide bar', 'normal' },
     { 'bags', 'Bags window', 'normal' }, { 'timers', 'Timers window', 'normal' },
-    { 'synth', 'Synthesis window', 'normal' },
+    { 'synth', 'Synthesis window', 'normal' }, { 'synfind', 'Recipe finder', 'normal' },
     { 'clock', 'Clock', 'back' }, { 'lvlbar', 'Exp Bar', 'normal' },
     -- Gil / Items / Cooldowns are drawn on the screen itself: Normal and Behind both keep them under
     -- the windows, Always on top draws them over everything.

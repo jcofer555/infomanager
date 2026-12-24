@@ -1,9 +1,8 @@
 -- InfoManager: Synthesis tab. Pick recipes from the HorizonXI wiki (synth_data.lua, built by
 -- tools/update_synth.py) with search filters and a dropdown; the ones you add are listed in their own
 -- small window with what you have of each ingredient. Saved for all your characters in synth.lua.
--- The window's Synth button sends the game's own /lastsynth once per click, and only when your last synth
--- was that same recipe. Nothing here builds a synth itself, repeats, queues or runs on a timer
--- (HorizonXI rule VII: actions must come from the player).
+-- The Recipe finder is a second window that comes up with the game's synthesis menu (im_synthmenu.lua) and
+-- shows the recipes that use what you put in. It only shows things: you make the synth in the game's menu.
 return function(info, ctx)
 local imgui = require('imgui')
 local C = info.C
@@ -16,6 +15,8 @@ if (S.win.on == nil) then S.win.on = false end     -- turned on when the first r
 if (S.win.ing == nil) then S.win.ing = true end    -- ingredient lines
 if (S.win.info == nil) then S.win.info = true end  -- craft and level next to the name
 if (S.win.have == nil) then S.win.have = false end -- only the recipes there are ingredients for
+S.find = S.find or {} -- the Recipe finder: { auto, x, y, w, h }
+if (S.find.auto == nil) then S.find.auto = true end
 local function Save() C.Save('synth.lua', S) end
 
 info.synthWin = {
@@ -44,53 +45,37 @@ local function Key(r)
 end
 
 -- ----- items -----
--- The wiki uses an item's full name; the game shortens long ones ("Chocobo Fltchgs."), so names it doesn't
--- know are looked up by the long name in the item's log text. That index is made once, when first needed.
-local logIndex = nil
-local function LogIndex()
-    if (logIndex ~= nil) then return logIndex end
-    logIndex = {}
+-- The wiki uses an item's full name; the game shortens long ones ("Chocobo Fltchgs."), so an item goes by
+-- its name and by the long names in its log text ("bag of chocobo fletchings"), all in lower case.
+local itemNames = {}
+local function NamesOf(id)
+    local t = itemNames[id]
+    if (t ~= nil) then return t end
+    t = {}
     pcall(function()
-        local rm = C.Res()
-        for id = 1, 29695 do
-            local it = rm:GetItemById(id)
-            if (it ~= nil) then
-                for _, f in ipairs({ 'LogNameSingular', 'LogNamePlural' }) do
-                    pcall(function()
-                        local s = it[f][1]
-                        if (type(s) ~= 'string' or s == '') then return end
-                        s = s:lower()
-                        logIndex[s] = logIndex[s] or id
-                        local tail = s:match('^%a+ of (.+)$') -- "bag of chocobo fletchings"
-                        if (tail ~= nil) then logIndex[tail] = logIndex[tail] or id end
-                    end)
-                end
-            end
+        local it = C.Res():GetItemById(id)
+        if (it == nil) then return end
+        for _, f in ipairs({ 'Name', 'LogNameSingular', 'LogNamePlural' }) do
+            pcall(function()
+                local s = it[f][1]
+                if (type(s) ~= 'string' or s == '') then return end
+                s = s:lower()
+                t[s] = true
+                local tail = (f ~= 'Name') and s:match('^%a+ of (.+)$') or nil
+                if (tail ~= nil) then t[tail] = true end
+            end)
         end
     end)
-    return logIndex
-end
-local ids = {}
-local function ItemId(name)
-    local id = ids[name]
-    if (id == nil) then
-        local el = name:match('^(%a+) Crystal$')
-        if (el ~= nil and CRYSTAL[el] ~= nil) then id = CRYSTAL[el][1]
-        else
-            local it = C.ItemByName(name)
-            id = (it ~= nil and it.Id) or LogIndex()[name:lower()] or false
-        end
-        ids[name] = id
-    end
-    return id or nil
+    itemNames[id] = t
+    return t
 end
 
 -- What is in your bags, read at most once a second: inv = the inventory (a synth only uses that one),
--- all = every bag together.
-local bags = { at = -10, inv = {}, all = {} }
+-- all = every bag together, both by item id and by item name; rev goes up when something changed.
+local bags = { at = -10, inv = {}, all = {}, rev = 0, sig = '' }
 local function Bags()
     if (os.clock() - bags.at < 1) then return bags end
-    local b = { at = os.clock(), inv = {}, all = {} }
+    local ci, ca = {}, {}
     pcall(function()
         local inv = C.Mem():GetInventory()
         for _, bag in ipairs(C.BAGS) do
@@ -98,12 +83,25 @@ local function Bags()
                 local e = inv:GetContainerItem(bag.id, j)
                 if (e ~= nil and e.Id ~= 0 and e.Id ~= 65535) then
                     local n = math.max(e.Count or 1, 1)
-                    b.all[e.Id] = (b.all[e.Id] or 0) + n
-                    if (bag.id == 0) then b.inv[e.Id] = (b.inv[e.Id] or 0) + n end
+                    ca[e.Id] = (ca[e.Id] or 0) + n
+                    if (bag.id == 0) then ci[e.Id] = (ci[e.Id] or 0) + n end
                 end
             end
         end
     end)
+    local sig = {}
+    for id, n in pairs(ca) do sig[#sig + 1] = id .. ':' .. n .. ':' .. (ci[id] or 0) end
+    table.sort(sig)
+    sig = table.concat(sig, ',')
+    bags.at = os.clock()
+    if (sig == bags.sig) then return bags end
+    local b = { at = bags.at, inv = {}, all = {}, rev = bags.rev + 1, sig = sig }
+    for set, from in pairs({ [b.inv] = ci, [b.all] = ca }) do
+        for id, n in pairs(from) do
+            set[id] = n
+            for name in pairs(NamesOf(id)) do set[name] = (set[name] or 0) + n end
+        end
+    end
     bags = b
     return b
 end
@@ -116,8 +114,7 @@ local function CanMake(r, set)
     local n = CrystalCount(set, r.x)
     for _, e in ipairs(r.i) do
         if (n <= 0) then return 0 end
-        local id = ItemId(e[1])
-        n = math.min(n, math.floor(((id and set[id]) or 0) / math.max(e[2], 1)))
+        n = math.min(n, math.floor((set[e[1]:lower()] or 0) / math.max(e[2], 1)))
     end
     return n
 end
@@ -156,68 +153,6 @@ local function CountColor(inv, all, need)
     return { 1.0, 0.45, 0.45, 1.0 }
 end
 
--- ----- your last synth, and the Synth button -----
--- The game sends 0x096 when you start a synth; it is only read here, to know which recipe /lastsynth repeats.
-local last = nil          -- { crystal = item id, items = { [id] = count }, n = how many }
-local pressedAt = -10
-function M.packet_out(e)
-    if (e.id ~= 0x096 or e.blocked) then return end
-    last = nil
-    local d = e.data
-    local n = (d ~= nil) and d:byte(0x09 + 1) or nil
-    if (n == nil or n < 1 or n > 8 or #d < 0x0A + n * 2) then return end
-    local l = { crystal = C.U16(d, 0x06), items = {}, n = n }
-    for i = 0, n - 1 do
-        local id = C.U16(d, 0x0A + i * 2)
-        l.items[id] = (l.items[id] or 0) + 1
-    end
-    last = l
-end
-local lastMe = nil
-function M.packet_in(e)
-    if (e.id ~= 0x00A) then return end -- another character logged in: their last synth isn't known
-    local me = C.ZoneInId(e.data)
-    if (me ~= lastMe) then last = nil; lastMe = me end
-end
-local function IsLast(r)
-    local c = CRYSTAL[r.x]
-    if (last == nil or c == nil or (last.crystal ~= c[1] and last.crystal ~= c[2])) then return false end
-    local n = 0
-    for _, e in ipairs(r.i) do
-        local id = ItemId(e[1])
-        if (id == nil or last.items[id] ~= e[2]) then return false end
-        n = n + e[2]
-    end
-    return n == last.n
-end
--- 0 = standing still doing nothing; 44 = synthesizing.
-local function MyStatus()
-    local ok, v = pcall(function() return C.Mem():GetEntity():GetStatus(C.Mem():GetParty():GetMemberTargetIndex(0)) end)
-    return ok and tonumber(v) or nil
-end
--- Why the button can't be used right now, or nil when it can.
-local function WhyNot(r)
-    if (not IsLast(r)) then return 'Make this once yourself from the crystal first.\nAfter that this button repeats it, one synth for each click.' end
-    local st = MyStatus()
-    if (st == 44 or os.clock() - pressedAt < 3) then return 'Synthesizing...' end
-    if (st ~= 0) then return 'You can\'t synthesize right now.' end
-    if (CanMake(r, Bags().inv) < 1) then return 'Not enough ingredients in your inventory.' end
-    return nil
-end
-local function SynthButton(r, id)
-    local why = WhyNot(r)
-    if (why ~= nil) then
-        imgui.TextDisabled('Synth')
-        if (imgui.IsItemHovered()) then C.DataTip(why) end
-    else
-        if (imgui.SmallButton('Synth##syn' .. id)) then
-            pressedAt = os.clock()
-            C.Queue('/lastsynth')
-        end
-        if (imgui.IsItemHovered()) then C.DataTip('Makes it once more (the game\'s /lastsynth).') end
-    end
-end
-
 -- ----- recipes -----
 local data, dataErr = nil, nil
 local function Data()
@@ -237,54 +172,83 @@ local function Data()
 end
 local KINDS = { 'Synthesis', 'Desynthesis', 'Both' }
 local WHERE = { 'Name or ingredient', 'Name', 'Ingredient' }
-local F = { q = { '' }, where = 1, craft = 1, crystal = 1, lo = { 0 }, hi = { 110 }, kind = 1, skill = { false }, have = { false } }
+-- Two sets of filters: the tab's and the Recipe finder's.
+local function NewFilters()
+    return { q = { '' }, where = 1, craft = 1, crystal = 1, lo = { 0 }, hi = { 110 }, kind = 1, skill = { false }, have = { false },
+        found = { sig = nil, list = {}, total = 0 } }
+end
+local F = NewFilters()
 local CRAFT_LIST, CRYSTAL_LIST = { 'All crafts' }, { 'All crystals' }
 for _, c in ipairs(CRAFTS) do CRAFT_LIST[#CRAFT_LIST + 1] = c end
 for _, c in ipairs(CRYSTALS) do CRYSTAL_LIST[#CRYSTAL_LIST + 1] = c end
 
 local MAX = 300 -- rows in the dropdown at once
-local found = { sig = nil, list = {}, total = 0 }
-local function Search()
-    local bagStamp = F.have[1] and Bags().at or 0
+-- Does r use everything in put (a list of { names = NamesOf(id), n = how many }), alone or with more?
+local function Uses(r, put)
+    for _, p in ipairs(put) do
+        local ok = false
+        for _, e in ipairs(r.i) do if (p.names[e[1]:lower()] and e[2] >= p.n) then ok = true; break end end
+        if (not ok) then return false end
+    end
+    return true
+end
+-- Fl = filters; for the finder also with = { put = items in the menu, sig = text that changes with them, crystal = 'Fire' or nil }.
+local function Search(Fl, with)
+    local b = (with ~= nil or Fl.have[1]) and Bags() or nil
     local skills = {}
-    if (F.skill[1]) then for i, c in ipairs(CRAFTS) do skills[i] = Skill(c) or 0 end end
-    local sig = table.concat({ F.q[1], F.where, F.craft, F.crystal, F.lo[1], F.hi[1], F.kind, tostring(F.skill[1]), tostring(F.have[1]),
-        bagStamp, table.concat(skills, ',') }, '|')
-    if (sig == found.sig) then return found end
+    if (Fl.skill[1]) then for i, c in ipairs(CRAFTS) do skills[i] = Skill(c) or 0 end end
+    local crystal = Fl.crystal > 1 and CRYSTAL_LIST[Fl.crystal] or (with and with.crystal) or nil
+    local sig = table.concat({ Fl.q[1], Fl.where, Fl.craft, crystal or '', Fl.lo[1], Fl.hi[1], Fl.kind, tostring(Fl.skill[1]), tostring(Fl.have[1]),
+        b and b.rev or 0, table.concat(skills, ','), with and with.sig or '' }, '|')
+    if (sig == Fl.found.sig) then return Fl.found end
     local mine = {}
     for i, c in ipairs(CRAFTS) do mine[c] = skills[i] end
-    local q = F.q[1]:lower():gsub('^%s+', ''):gsub('%s+$', '')
-    local craft = F.craft > 1 and CRAFT_LIST[F.craft] or nil
-    local crystal = F.crystal > 1 and CRYSTAL_LIST[F.crystal] or nil
+    local q = Fl.q[1]:lower():gsub('^%s+', ''):gsub('%s+$', '')
+    local craft = Fl.craft > 1 and CRAFT_LIST[Fl.craft] or nil
     local out, later, total = {}, {}, 0 -- recipes that make what you typed come first, then ones that use it
+    local cap = with and math.huge or MAX
     for _, r in ipairs(Data()) do
         local ok = (craft == nil or r.c == craft) and (crystal == nil or r.x == crystal)
-            and (F.kind == 3 or (r.d == true) == (F.kind == 2))
+            and (Fl.kind == 3 or (r.d == true) == (Fl.kind == 2))
         -- Recipes with no known level only show while the level range is left open.
-        if (ok and (F.lo[1] > 0 or F.hi[1] < 110)) then ok = r.lv ~= nil and r.lv >= F.lo[1] and r.lv <= F.hi[1] end
+        if (ok and (Fl.lo[1] > 0 or Fl.hi[1] < 110)) then ok = r.lv ~= nil and r.lv >= Fl.lo[1] and r.lv <= Fl.hi[1] end
+        if (ok and with ~= nil) then ok = Uses(r, with.put) end
         local inMade = true
         if (ok and q ~= '') then
             inMade = r.made:find(q, 1, true) ~= nil
             local inIng = false
-            if (F.where ~= 2 and not (F.where == 1 and inMade)) then
+            if (Fl.where ~= 2 and not (Fl.where == 1 and inMade)) then
                 for _, e in ipairs(r.i) do if (e[1]:lower():find(q, 1, true)) then inIng = true; break end end
             end
-            ok = (F.where == 1 and (inMade or inIng)) or (F.where == 2 and inMade) or (F.where == 3 and inIng)
+            ok = (Fl.where == 1 and (inMade or inIng)) or (Fl.where == 2 and inMade) or (Fl.where == 3 and inIng)
         end
-        if (ok and F.skill[1]) then
+        if (ok and Fl.skill[1]) then
             ok = r.lv ~= nil and r.lv <= (mine[r.c] or 0)
             for _, s in ipairs(r.s or {}) do ok = ok and (Level(s[2]) or 999) <= (mine[s[1]] or 0) end
         end
-        if (ok and F.have[1]) then ok = CanMake(r, Bags().all) > 0 end
+        -- A synth only uses the inventory, so the finder counts that; the tab counts every bag.
+        if (ok and Fl.have[1]) then ok = CanMake(r, with and b.inv or b.all) > 0 end
         if (ok) then
             total = total + 1
             local t = inMade and out or later
-            if (#t < MAX) then t[#t + 1] = r end
+            if (#t < cap) then t[#t + 1] = r end
         end
     end
-    for _, r in ipairs(later) do if (#out < MAX) then out[#out + 1] = r end end
-    found = { sig = sig, list = out, total = total }
-    return found
+    if (with ~= nil) then
+        -- What you can make now first, then by level.
+        local can, at = {}, {}
+        for _, t in ipairs({ out, later }) do for i, r in ipairs(t) do can[r] = CanMake(r, b.inv) > 0; at[r] = i end end
+        local function Order(x, y)
+            if (can[x] ~= can[y]) then return can[x] end
+            if ((x.lv or 999) ~= (y.lv or 999)) then return (x.lv or 999) < (y.lv or 999) end
+            return at[x] < at[y]
+        end
+        table.sort(out, Order); table.sort(later, Order)
+    end
+    local list = {}
+    for _, t in ipairs({ out, later }) do for _, r in ipairs(t) do if (#list < (with and 100 or MAX)) then list[#list + 1] = r end end end
+    Fl.found = { sig = sig, list = list, total = total }
+    return Fl.found
 end
 
 local function InList(r)
@@ -304,33 +268,37 @@ local function Add(r)
 end
 
 -- ----- the tab -----
-local function DrawPicker()
+-- The filter boxes, for the tab ('syn') and the Recipe finder ('syf').
+local function DrawFilters(Fl, id, haveTip)
     imgui.SetNextItemWidth(info.Px(220))
-    imgui.InputText('##synq', F.q, 64)
+    imgui.InputText('##' .. id .. 'q', Fl.q, 64)
     imgui.SameLine()
-    F.where = C.Combo('Search in##synwhere', F.where, WHERE, 150)
-    F.craft = C.Combo('##syncraft', F.craft, CRAFT_LIST, 130)
+    Fl.where = C.Combo('Search in##' .. id .. 'where', Fl.where, WHERE, 150)
+    Fl.craft = C.Combo('##' .. id .. 'craft', Fl.craft, CRAFT_LIST, 130)
     imgui.SameLine()
-    F.crystal = C.Combo('##syncrystal', F.crystal, CRYSTAL_LIST, 120)
+    Fl.crystal = C.Combo('##' .. id .. 'crystal', Fl.crystal, CRYSTAL_LIST, 120)
     imgui.SameLine()
-    F.kind = C.Combo('Type##synkind', F.kind, KINDS, 120)
+    Fl.kind = C.Combo('Type##' .. id .. 'kind', Fl.kind, KINDS, 120)
     imgui.SetNextItemWidth(info.Px(150))
-    if (imgui.SliderInt('to##synlo', F.lo, 0, 110) and F.lo[1] > F.hi[1]) then F.hi[1] = F.lo[1] end
+    if (imgui.SliderInt('to##' .. id .. 'lo', Fl.lo, 0, 110) and Fl.lo[1] > Fl.hi[1]) then Fl.hi[1] = Fl.lo[1] end
     imgui.SameLine()
     imgui.SetNextItemWidth(info.Px(150))
-    if (imgui.SliderInt('Level##synhi', F.hi, 0, 110) and F.hi[1] < F.lo[1]) then F.lo[1] = F.hi[1] end
-    imgui.Checkbox('Within my skill##synskill', F.skill)
+    if (imgui.SliderInt('Level##' .. id .. 'hi', Fl.hi, 0, 110) and Fl.hi[1] < Fl.lo[1]) then Fl.lo[1] = Fl.hi[1] end
+    imgui.Checkbox('Within my skill##' .. id .. 'skill', Fl.skill)
     C.Tip('Only recipes whose craft and subcraft levels you have reached.')
     imgui.SameLine()
-    imgui.Checkbox('I have the ingredients##synhave', F.have)
-    C.Tip('Only recipes you have the crystal and every ingredient for, counting all your bags.')
+    imgui.Checkbox('I have the ingredients##' .. id .. 'have', Fl.have)
+    C.Tip(haveTip)
     imgui.SameLine()
-    if (imgui.SmallButton('Clear filters##synclr')) then
-        F.q[1], F.where, F.craft, F.crystal, F.kind = '', 1, 1, 1, 1
-        F.lo[1], F.hi[1], F.skill[1], F.have[1] = 0, 110, false, false
+    if (imgui.SmallButton('Clear filters##' .. id .. 'clr')) then
+        Fl.q[1], Fl.where, Fl.craft, Fl.crystal, Fl.kind = '', 1, 1, 1, 1
+        Fl.lo[1], Fl.hi[1], Fl.skill[1], Fl.have[1] = 0, 110, false, false
+        return true
     end
-
-    local res = Search()
+end
+local function DrawPicker()
+    DrawFilters(F, 'syn', 'Only recipes you have the crystal and every ingredient for, counting all your bags.')
+    local res = Search(F)
     imgui.SetNextItemWidth(info.Px(460))
     local label = (res.total == 0) and 'No recipe matches these filters' or string.format('Pick a recipe to add (%d found)', res.total)
     if (imgui.BeginCombo('##synpick', label, ImGuiComboFlags_HeightLarge or 8)) then
@@ -402,6 +370,11 @@ end
 local function Draw()
     if (Data() == nil) then imgui.TextColored({ 1, 0.4, 0.4, 1 }, dataErr); return end
     DrawPicker()
+    if (imgui.Button((info.synthFind.IsShown() and 'Close the Recipe finder' or 'Open the Recipe finder') .. '###synfindbtn')) then info.synthFind.Toggle() end
+    C.Tip('A window that shows the recipes for the items you pick, or the ones you put in the game\'s synthesis menu.')
+    imgui.SameLine()
+    local auto = { S.find.auto == true }
+    if (imgui.Checkbox('Open it with the game\'s synthesis menu##synauto', auto)) then S.find.auto = auto[1]; Save() end
     imgui.Separator()
     DrawList()
     imgui.Spacing()
@@ -413,7 +386,13 @@ local function Draw()
         imgui.SameLine()
         Check('Only what I can make now', 'have', 'Hides recipes you don\'t have the ingredients for in your inventory.')
         C.TextSlider('synth', 'Text size')
-        imgui.TextDisabled('Its Synth button repeats your last synth (/lastsynth), one synth per click, on the recipe you made last.')
+    end
+    if (imgui.CollapsingHeader('Recipe finder##synfopts')) then
+        C.TextSlider('synfind', 'Text size##f')
+        if (imgui.SmallButton('Put it back in its place##synfpos')) then S.find.x, S.find.y, S.find.w, S.find.h = nil, nil, nil, nil; info.synthFind.first = true; Save() end
+        imgui.SameLine()
+        if (imgui.SmallButton('Learn the synthesis menu again##synflearn')) then info.synthMenu.Forget() end
+        C.Tip('If the finder shows the wrong items for what you put in: click this, then make any synth with 2 or more items.')
     end
     imgui.TextDisabled('Recipes: HorizonXI wiki, CC BY-SA 4.0.')
 end
@@ -463,23 +442,19 @@ local function DrawWindow()
             end
             if (#S.list == 0) then imgui.TextDisabled('No recipes yet: add them on the Synthesis tab.')
             elseif (#rows == 0) then imgui.TextDisabled('No ingredients for any recipe on your list.') end
-            local okX, x0 = pcall(imgui.GetCursorPosX)
-            local btnX = ((okX and type(x0) == 'number') and x0 or 8) + C.FitWidth(names, 0) + 10
             for k, x in ipairs(rows) do
                 local r = x.r
                 if (k > 1 and S.win.ing) then imgui.Separator() end
                 local txt = names[k]
                 if (x.can > 0) then C.Green(txt) else imgui.Text(txt) end
                 if (imgui.IsItemHovered()) then C.DataTip(Details(r)) end
-                imgui.SameLine(btnX)
-                SynthButton(r, x.i)
                 if (S.win.info) then imgui.TextDisabled(CraftText(r)) end
                 if (S.win.ing) then
                     imgui.Indent(10)
                     IngLine(r.x .. ' Crystal', CrystalCount(b.inv, r.x), CrystalCount(b.all, r.x), 1)
                     for _, e in ipairs(r.i) do
-                        local id = ItemId(e[1])
-                        IngLine(e[1], id and b.inv[id] or 0, id and b.all[id] or 0, e[2])
+                        local n = e[1]:lower()
+                        IngLine(e[1], b.inv[n] or 0, b.all[n] or 0, e[2])
                     end
                     imgui.Unindent(10)
                 end
@@ -503,9 +478,214 @@ local function DrawWindow()
     info.theme.Pop(th)
 end
 
+-- ----- the Recipe finder -----
+-- Comes up when the game's synthesis menu opens and goes when it closes; opened by hand it stays until you
+-- close it. Items count from two places: what you put in the game's menu, and what you add here.
+local G = NewFilters()
+local W = { open = false, byHand = false, seen = false, goneAt = nil, hand = {}, noCrystal = nil, drag = false }
+info.synthFind = {
+    first = true,
+    IsShown = function() return W.open and info.settings.Tab('Synthesis') end,
+    Toggle = function() W.open = not W.open; W.byHand = W.open end,
+}
+if (info.RegisterPos ~= nil) then
+    info.RegisterPos('synfind', function() return { S.find.x or false, S.find.y or false } end, function(t)
+        S.find.x, S.find.y = tonumber(t[1]) and t[1] or nil, tonumber(t[2]) and t[2] or nil
+        info.synthFind.first = true
+        Save()
+    end)
+end
+local EL = {}
+for el, c in pairs(CRYSTAL) do EL[c[1]], EL[c[2]] = el, el end
+local usedIn = nil -- every ingredient name of every recipe
+local function IsIngredient(id)
+    if (usedIn == nil) then
+        usedIn = {}
+        for _, r in ipairs(Data()) do for _, e in ipairs(r.i) do usedIn[e[1]:lower()] = e[1] end end
+    end
+    for n in pairs(NamesOf(id)) do if (usedIn[n]) then return usedIn[n] end end
+    return nil
+end
+local function FollowMenu()
+    local up = info.synthMenu ~= nil and info.synthMenu.IsOpen()
+    if (up) then
+        W.goneAt = nil
+        if (not W.seen) then
+            W.seen, W.noCrystal = true, nil
+            if (S.find.auto and not W.open) then W.open, W.byHand = true, false end
+        end
+    elseif (W.seen) then
+        -- The menu also goes away while the synth is being made; wait a moment before closing.
+        W.goneAt = W.goneAt or os.clock()
+        if (os.clock() - W.goneAt > 1.5) then
+            W.seen, W.goneAt = false, nil
+            if (not W.byHand) then W.open, W.hand = false, {} end
+        end
+    end
+    return up
+end
+-- Everything the recipes must use: { put = {...}, list = { { name, n, hand } }, sig, crystal }.
+local function PutIn(up)
+    local n, order, hand = {}, {}, {}
+    for _, id in ipairs(up and info.synthMenu.Items() or {}) do
+        if (n[id] == nil) then n[id] = 0; order[#order + 1] = id end
+        n[id] = n[id] + 1
+    end
+    for id, c in pairs(W.hand) do
+        hand[#hand + 1] = id
+        if (n[id] == nil) then n[id] = 0 end
+        n[id] = math.max(n[id], c)
+    end
+    table.sort(hand)
+    for _, id in ipairs(hand) do
+        local dup = false
+        for _, o in ipairs(order) do dup = dup or o == id end
+        if (not dup) then order[#order + 1] = id end
+    end
+    local t = { put = {}, list = {}, sig = '', crystal = nil }
+    for i, id in ipairs(order) do
+        t.put[i] = { names = NamesOf(id), n = n[id] }
+        t.list[i] = { id = id, name = IsIngredient(id) or next(NamesOf(id)) or ('Item ' .. id), n = n[id], hand = W.hand[id] ~= nil }
+        t.sig = t.sig .. id .. '*' .. n[id] .. ','
+    end
+    local cr = up and info.synthMenu.Crystal() or nil
+    if (cr ~= nil and cr ~= W.noCrystal) then t.crystal = EL[cr]; t.crystalId = cr end
+    return t
+end
+local function DrawPut(up, with, b)
+    if (up and not info.synthMenu.Learned()) then
+        if (info.synthMenu.Tried() >= 3) then
+            imgui.TextDisabled('The items in the game\'s menu can\'t be read. Add them here instead.')
+        else
+            imgui.TextDisabled('To follow what you put in, this needs to see one synth of 2 or more items first. Until then, add them here.')
+        end
+    end
+    imgui.Text('Items:')
+    if (#with.list == 0) then imgui.SameLine(); imgui.TextDisabled('none') end
+    for k, e in ipairs(with.list) do
+        if (k % 4 ~= 1 or k == 1) then imgui.SameLine() end
+        local txt = e.name .. ((e.n > 1) and (' x' .. e.n) or '')
+        if (e.hand) then
+            if (imgui.SmallButton(txt .. '  x##syfrm' .. e.id)) then W.hand[e.id] = nil end
+            if (imgui.IsItemHovered()) then C.DataTip('Added here. Click to take it off.') end
+        else C.Green(txt) end
+    end
+    if (with.crystal ~= nil and G.crystal == 1) then
+        imgui.TextColored(CRYSTAL_COLOR[with.crystal], with.crystal .. ' Crystal')
+        imgui.SameLine()
+        if (imgui.SmallButton('Any crystal##syfcr')) then W.noCrystal = with.crystalId end
+    end
+    imgui.SetNextItemWidth(info.Px(220))
+    if (imgui.BeginCombo('##syfadd', 'Add an item you have', ImGuiComboFlags_HeightLarge or 8)) then
+        local rows = {}
+        for id in pairs(b.inv) do
+            if (type(id) == 'number') then
+                local name = IsIngredient(id)
+                if (name ~= nil) then rows[#rows + 1] = { id, name } end
+            end
+        end
+        table.sort(rows, function(x, y) if (x[2] ~= y[2]) then return x[2] < y[2] end return x[1] < y[1] end)
+        for _, r in ipairs(rows) do
+            local c = W.hand[r[1]] or 0
+            -- Another click asks for one more of it.
+            if (imgui.Selectable(string.format('%s (%d)%s##syfa%d', r[2], b.inv[r[1]], c > 0 and ('   x' .. c) or '', r[1]), c > 0,
+                ImGuiSelectableFlags_DontClosePopups or ImGuiSelectableFlags_NoAutoClosePopups or 1)) then
+                W.hand[r[1]] = math.min(c + 1, 8)
+            end
+        end
+        if (#rows == 0) then imgui.TextDisabled('Nothing in your inventory is used in a recipe.') end
+        imgui.EndCombo()
+    end
+end
+local function DrawFound(with, b)
+    local res = Search(G, with)
+    imgui.TextDisabled((res.total == 0) and 'No recipe matches.' or string.format('%d recipe%s%s', res.total, res.total == 1 and '' or 's',
+        res.total > #res.list and string.format(' (the first %d shown)', #res.list) or ''))
+    info.BeginChild('##syflist', { 0, 0 }, true)
+    local ok, err = pcall(function()
+        for i, r in ipairs(res.list) do
+            if (i > 1) then imgui.Separator() end
+            local have = InList(r)
+            if (imgui.SmallButton((have and '-' or '+') .. '##syfr' .. i)) then
+                if (have) then table.remove(S.list, have); Save() else Add(r) end
+            end
+            if (imgui.IsItemHovered()) then C.DataTip(have and 'Take it off your Synthesis window.' or 'Add it to your Synthesis window.') end
+            imgui.SameLine()
+            local can = CanMake(r, b.inv)
+            local txt = Title(r) .. (can > 0 and ('  (can make ' .. can .. ')') or '') .. (r.u and '  (not out yet)' or '')
+            if (can > 0) then C.Green(txt) else imgui.Text(txt) end
+            if (imgui.IsItemHovered()) then C.DataTip(Details(r)) end
+            imgui.TextDisabled(CraftText(r))
+            imgui.Indent(10)
+            IngLine(r.x .. ' Crystal', CrystalCount(b.inv, r.x), CrystalCount(b.all, r.x), 1)
+            for _, e in ipairs(r.i) do
+                local n = e[1]:lower()
+                IngLine(e[1], b.inv[n] or 0, b.all[n] or 0, e[2])
+            end
+            imgui.Unindent(10)
+        end
+    end)
+    imgui.EndChild()
+    if (not ok) then error(err, 0) end
+end
+local function DrawFinder()
+    if (not info.settings.Tab('Synthesis') or not C.InGame()) then return end
+    local up = FollowMenu()
+    if (not W.open or Data() == nil) then return end
+    local okD, dw, dh = pcall(function() local d = imgui.GetIO().DisplaySize; return d.x or d[1], d.y or d[2] end)
+    if (not okD or type(dw) ~= 'number') then dw, dh = 1920, 1080 end
+    if (info.synthFind.first) then
+        local w, h = S.find.w or 470, S.find.h or math.min(620, dh - 80)
+        imgui.SetNextWindowPos({ S.find.x or math.min(dw * 0.5 + 170, math.max(dw - w - 10, 0)), S.find.y or math.max((dh - h) * 0.5, 0) }, ImGuiCond_Always)
+        imgui.SetNextWindowSize({ w, h }, ImGuiCond_Always)
+        info.synthFind.first = false
+    end
+    local th = info.theme.Push()
+    local flags = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoFocusOnAppearing)
+    flags = bit.bor(flags, C.Layer('synfind'))
+    pcall(info.snap.Before, 'infomanager:synfind')
+    C.TextBegin('synfind')
+    if (imgui.Begin('Recipe finder##imsynfind', { true }, flags)) then
+        pcall(info.snap.After, 'infomanager:synfind')
+        local ok, err = pcall(function()
+            imgui.Text('Recipe finder')
+            imgui.SameLine()
+            if (imgui.SmallButton('x##syfclose')) then W.open, W.byHand, W.hand = false, false, {} end
+            local b = Bags()
+            if (DrawFilters(G, 'syf', 'Only recipes you have the crystal and every ingredient for in your inventory.')) then W.hand = {} end
+            imgui.Separator()
+            DrawPut(up, PutIn(up), b)
+            DrawFound(PutIn(up), b)
+        end)
+        if (not ok) then info.modErrors['im_synth.lua:finder'] = tostring(err) end
+        -- Remember where it was dragged to and its size, once the mouse is let go.
+        if (imgui.IsMouseDown(0)) then W.drag = true
+        elseif (W.drag) then
+            W.drag = false
+            local function Two(f)
+                local okP, a, c = pcall(f)
+                if (not okP) then return nil end
+                if (type(a) == 'table') then a, c = a.x or a[1], a.y or a[2] end
+                return tonumber(a) and math.floor(a), tonumber(c) and math.floor(c)
+            end
+            local x, y = Two(imgui.GetWindowPos)
+            local w, h = Two(imgui.GetWindowSize)
+            if (x and y and w and h and w > 60 and h > 60 and (x ~= S.find.x or y ~= S.find.y or w ~= S.find.w or h ~= S.find.h)) then
+                S.find.x, S.find.y, S.find.w, S.find.h = x, y, w, h
+                Save()
+            end
+        end
+    end
+    imgui.End()
+    C.TextEnd()
+    info.theme.Pop(th)
+end
+
 function M.present()
     local ok, err = pcall(DrawWindow)
     if (not ok) then info.modErrors['im_synth.lua:present'] = tostring(err) end
+    ok, err = pcall(DrawFinder)
+    if (not ok) then info.modErrors['im_synth.lua:findpresent'] = tostring(err) end
 end
 M.unload = function() if (dirty) then Save() end end
 

@@ -6087,7 +6087,7 @@ local TAB_WORK = {
     ['Status'] = 'the auto /checkparam and last-mob tracking',
     ['Resets'] = 'recording resets (ENM, Eco, Highwind), ENM chat lines, Highwind timers, and the Highwind clipboard helper',
     ['Timers'] = 'the timers overlay, timer alerts and timer chat lines',
-    ['Synthesis'] = 'the Synthesis window',
+    ['Synthesis'] = 'the Synthesis window and the Recipe finder',
     ['Friends'] = 'friend location sharing (the helper stops) and the Zone column scan',
     ['Blacklist'] = 'blocking tells and invites from blacklisted players and the auto-reply',
     ['Bindings'] = 'your button and key bindings',
@@ -8598,6 +8598,7 @@ function info.WindowBarStates()
         { key = 'cooldowns', label = 'Cooldowns', shown = info.settings.On('tally') and not tallyPos.coolHidden },
         { key = 'timers', label = 'Timers', shown = info.timersWin ~= nil and info.timersWin.IsShown() or false, missing = info.timersWin == nil },
         { key = 'synth', label = 'Synthesis', shown = info.synthWin ~= nil and info.synthWin.IsShown() or false, missing = info.synthWin == nil },
+        { key = 'synfind', label = 'Recipe finder', shown = info.synthFind ~= nil and info.synthFind.IsShown() or false, missing = info.synthFind == nil, extra = true },
         { key = 'clock', label = 'Clock', shown = info.clockWin ~= nil and info.clockWin.IsShown() or false, missing = info.clockWin == nil, extra = true },
     }
     -- Buttons the user added (Settings > Show / Hide bar): a label and a command, e.g. another addon's toggle.
@@ -8656,6 +8657,10 @@ function info.ToggleWindow(key)
     end
     if (key == 'synth') then
         if (info.synthWin ~= nil) then info.synthWin.Toggle() end
+        return
+    end
+    if (key == 'synfind') then
+        if (info.synthFind ~= nil) then info.synthFind.Toggle() end
         return
     end
     local f = (key == 'gil') and 'gilHidden' or ((key == 'cooldowns') and 'coolHidden' or 'itemsHidden')
@@ -9274,7 +9279,7 @@ function info.DrawModTab(t, d)
 end
 function info.LoadMods()
     local files = { 'im_common.lua', 'im_items.lua', 'im_fame.lua', 'im_combat.lua', 'im_history.lua', 'im_social.lua', 'im_events.lua', 'im_chathist.lua', 'im_parties.lua', 'im_combatlog.lua',
-        'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_timers.lua', 'im_lists.lua', 'im_synth.lua', 'im_dbox.lua', 'im_enm.lua', 'im_warps.lua', 'im_binds.lua', 'im_misc.lua', 'im_arrange.lua', 'im_sync.lua', 'im_seek.lua', 'im_winpos.lua' }
+        'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_timers.lua', 'im_lists.lua', 'im_synthmenu.lua', 'im_synth.lua', 'im_dbox.lua', 'im_enm.lua', 'im_warps.lua', 'im_binds.lua', 'im_misc.lua', 'im_arrange.lua', 'im_sync.lua', 'im_seek.lua', 'im_winpos.lua' }
     local base = (addon ~= nil and type(addon.path) == 'string') and addon.path or (AshitaCore:GetInstallPath() .. 'addons\\infomanager\\')
     for _, f in ipairs(files) do
         local chunk, err = loadfile(base .. f)
@@ -9428,6 +9433,12 @@ ashita.events.register('command', 'infomanager_command_cb', function(e)
         info.ToggleWindow('cooldowns') -- /info cooldowns: the Cooldowns window
     elseif (arg == 'synth' or arg == 'synthesis') then
         info.ToggleWindow('synth') -- /info synth: the Synthesis window (only shows or hides it)
+    elseif (arg == 'recipes' or arg == 'recipe') then
+        if (args[3] and args[3]:lower() == 'debug') then -- what the Recipe finder can see of the game's synthesis menu
+            for _, l in ipairs(info.synthMenu ~= nil and info.synthMenu.Describe() or {}) do info.ctx.say(l) end
+        else
+            info.ToggleWindow('synfind') -- /info recipes: the Recipe finder
+        end
     elseif (arg == 'ki') then
         if (args[3] and args[3]:lower() == 'dump') then
             info.KeyItemDump()
