@@ -479,7 +479,7 @@ C.HEADER_TABLES = {}
 for _, id in ipairs({ 'combat', 'magic', 'crafts', 'jobs', 'warps', 'outposts', 'resets', 'famep', 'kiquests',
     '##loglist2quests', '##loglist2missions', '##kilist', 'cur3', '##bindtbl', '##optbl', '##scrows', '##scmake', '##frtbl', '##bltbl',
     '##frbltbl', '##vtdays', '##vtguild', '##vtair', '##wxtbl', '##hwtbl', '##timers', '##trials' }) do C.HEADER_TABLES[id] = true end
-for i = 1, 20 do C.HEADER_TABLES['##haapt' .. i] = true end
+for i = 1, 20 do C.HEADER_TABLES['##haapt' .. i] = true; C.HoverTable('##haapt' .. i) end -- one per section
 local HOVER_COLOR = { 0.5, 0.65, 0.9, 0.30 }
 local function XY(fn)
     local ok, x, y = pcall(fn)
