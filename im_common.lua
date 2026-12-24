@@ -469,6 +469,11 @@ C.HOVER_TABLES = {
     -- Currencies, Quests, Missions and Battlefields add theirs with C.HoverTable(id).
 }
 function C.HoverTable(id) C.HOVER_TABLES[id] = true; return id end
+-- While Metrics draws, all its tables of numbers light up (the ones that only lay out settings have no
+-- table flags and don't). C.HoverAll(name) before it draws, C.HoverAll(nil) after. Metrics uses some table
+-- names more than once, so there each table is known by its name and how many times it came up.
+local hoverAll, hoverSeen = nil, {}
+function C.HoverAll(name) hoverAll, hoverSeen = name, {} end
 -- Tables with a header row: their columns can be resized by dragging the lines between them (user's ask).
 C.HEADER_TABLES = {}
 for _, id in ipairs({ 'combat', 'magic', 'crafts', 'jobs', 'warps', 'outposts', 'resets', 'famep', 'kiquests',
@@ -515,7 +520,13 @@ if (C.rawBeginTable == nil) then
         if (flags == nil) then r = C.rawBeginTable(id, cols) else r = C.rawBeginTable(id, cols, flags, ...) end
         if (not r) then return r end
         local t = false
-        if (C.HOVER_TABLES[id]) then
+        local lit = C.HOVER_TABLES[id]
+        if (hoverAll ~= nil) then
+            lit = type(flags) == 'number' and flags ~= 0
+            hoverSeen[id] = (hoverSeen[id] or 0) + 1
+            id = hoverAll .. '|' .. tostring(id) .. '|' .. hoverSeen[id]
+        end
+        if (lit) then
             t = { id = id, cols = tonumber(cols) or 1 }
             local rc = rects[id]
             local mx, my = XY(imgui.GetMousePos)
@@ -533,6 +544,7 @@ if (C.rawBeginTable == nil) then
         local t = stack[#stack]
         if (t and t.hot) then
             RowDone(t)
+            t.any = true
             t.row = not (type(flags) == 'number' and flags % 2 == 1) -- 1 = a header row
         end
         if (flags == nil) then return rawRow() end
@@ -540,7 +552,7 @@ if (C.rawBeginTable == nil) then
     end
     imgui.TableHeadersRow = function()
         local t = stack[#stack]
-        if (t and t.hot) then RowDone(t); t.row = false end
+        if (t and t.hot) then RowDone(t); t.any, t.row = true, false end
         return rawHead()
     end
     imgui.TableSetColumnIndex = function(i)
@@ -556,7 +568,8 @@ if (C.rawBeginTable == nil) then
         if (not t or not t.hot) then return rawNext() end
         -- After the last column it starts a new row by itself.
         local okC, c = pcall(imgui.TableGetColumnIndex)
-        if (okC and type(c) == 'number' and c >= t.cols - 1) then RowDone(t); t.row = true else Track(t) end
+        -- (So does the very first one, in a table that never calls TableNextRow.)
+        if (not t.any or (okC and type(c) == 'number' and c >= t.cols - 1)) then RowDone(t); t.any, t.row = true, true else Track(t) end
         local r = rawNext()
         CellStart(t)
         return r

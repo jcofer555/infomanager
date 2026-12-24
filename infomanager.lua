@@ -8853,6 +8853,7 @@ info.metrics = (function()
             Timers.Cycle(Timers.Types.DPS)
             M.DotTick()
         end)
+        if (info.C) then info.C.HoverAll('metricswin') end -- the row under the mouse lights up (off again below)
         M.DrawMini()
         if (not tickOk) then M.lastError = tostring(tickErr) end
 
@@ -8867,6 +8868,7 @@ info.metrics = (function()
             end)
             if (not popOk) then M.popupError = tostring(popErr) end
         end
+        if (info.C) then info.C.HoverAll(nil) end
     end
 
     -- Metrics' packet_in handler.
@@ -8962,6 +8964,7 @@ info.metrics = (function()
         imgui.PushStyleVar(ImGuiStyleVar_ItemSpacing,      { 0,  5 })
         imgui.PushStyleVar(ImGuiStyleVar_ItemInnerSpacing, { 5,  0 })
         pcall(WindowManager.SetThemeElements)
+        if (info.C) then info.C.HoverAll('metricstab') end -- the row under the mouse lights up
         local drawOk, drawErr = pcall(function()
             if (Parse.Config.IsNanoMode() or Parse.Config.IsMiniMode()) then
                 Parse.Content()
@@ -8969,6 +8972,7 @@ info.metrics = (function()
                 Hub.SingleWindow()
             end
         end)
+        if (info.C) then info.C.HoverAll(nil) end
         if (not drawOk) then M.drawError = tostring(drawErr) end
         pcall(WindowManager.PopThemeElements)
         imgui.PopStyleVar(3)
