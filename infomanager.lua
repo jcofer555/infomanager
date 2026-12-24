@@ -1189,7 +1189,7 @@ function info.CollectInfo()
 
     -- Key items: scan now. If the scan finds nothing (client not ready yet), keep the last saved list.
     local okKi, kiIds = false, nil
-    if (ScanKeyItems ~= nil) then okKi, kiIds = pcall(ScanKeyItems) end
+    if (ScanKeyItems ~= nil) then okKi, kiIds = pcall(ScanKeyItems, prev and prev.keyitems and prev.keyitems.ids) end
     if (okKi and type(kiIds) == 'table' and #kiIds > 0) then
         d.keyitems = { ids = kiIds, updated = os.time() }
     elseif (prev) then
@@ -2921,10 +2921,19 @@ local function PacketKeyItemIds(name)
     return ids
 end
 
-ScanKeyItems = function()
+-- saved = the ids saved last time. Getting or losing a key item sends only the table it is in, so
+-- right after a reload that one table can be all there is: ids from the tables that haven't come
+-- yet are kept from the saved list. (Zoning sends every table.)
+ScanKeyItems = function(saved)
     local mem = AshitaCore:GetMemoryManager()
     local name = mem:GetParty():GetMemberName(0)
     local fromPackets = PacketKeyItemIds(name)
+    if (next(kiTables) ~= nil and (kiTablesOwner == nil or kiTablesOwner == name)) then
+        for _, id in ipairs(saved or {}) do
+            if (kiTables[math.floor(id / 512)] == nil) then fromPackets[#fromPackets + 1] = id end
+        end
+        table.sort(fromPackets)
+    end
     if (#fromPackets > 0) then return fromPackets end
 
     local player = mem:GetPlayer()
@@ -4461,7 +4470,22 @@ end
 -- For the other tabs (Battlefields): the same item tooltip, by item id.
 function info.ItemTooltip(id, name) ItemsDrawTooltip({ id = id, name = name }) end
 
+-- A color for each place an item can be: the same kind of place gets the same color.
+local LOCATION_COLORS = {
+    { '^Inventory', { 0.50, 1.00, 0.50, 1 } }, { '^Safe', { 0.45, 0.75, 1.00, 1 } }, { '^Storage$', { 0.85, 0.68, 0.45, 1 } },
+    { '^Locker', { 1.00, 0.62, 0.30, 1 } }, { '^Satchel', { 1.00, 0.90, 0.40, 1 } }, { '^Sack', { 0.78, 0.62, 1.00, 1 } },
+    { '^Case', { 1.00, 0.60, 0.80, 1 } }, { '^Wardrobe', { 0.40, 0.92, 0.85, 1 } }, { '^Temporary', { 0.70, 0.70, 0.70, 1 } },
+    { 'Slip', { 1.00, 0.50, 0.45, 1 } },
+}
+local function LocationColor(location)
+    for _, c in ipairs(LOCATION_COLORS) do if (tostring(location):find(c[1])) then return c[2] end end
+    return { 1, 1, 1, 1 }
+end
+
 local function ItemsDrawResults()
+    local padY = 2
+    pcall(function() padY = tonumber(imgui.GetStyle().CellPadding.y) or 2 end)
+    imgui.PushStyleVar(ImGuiStyleVar_CellPadding, { info.Px(8), padY }) -- a little room on both sides of each column
     local showCharacter = (ItemsUI.character == ITEMS_ALL)
     local columns = showCharacter and 4 or 3
     local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable, ImGuiTableFlags_SizingFixedFit or 0x2000) -- columns fit their text, like History
@@ -4494,12 +4518,13 @@ local function ItemsDrawResults()
                 imgui.Text(row.character)
             end
             imgui.TableNextColumn()
-            imgui.Text(row.entry.location)
+            imgui.TextColored(LocationColor(row.entry.location), row.entry.location)
             imgui.TableNextColumn()
             imgui.Text(tostring(row.entry.count))
         end
         imgui.EndTable()
     end
+    imgui.PopStyleVar(1)
 end
 
 -- Width for a character dropdown: the longest name in `names` plus room for the arrow and a little padding.
