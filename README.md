@@ -218,7 +218,7 @@ The eventtracker addon as a tab, without its delivery box part (that is the Deli
 - **Sync:** sends an event to another player through /tell lines that both sides hide. It also works with the separate eventtracker addon (1.18 or newer).
 - **Discord:** posts the points to your webhook. The webhook and bot token are never part of Settings > Sync settings.
 
-**Coming from eventtracker:** nothing is copied by itself. **Copy from eventtracker** under the event list replaces this character's events, blacklist, chat templates and Discord settings with the ones eventtracker saved, after asking; eventtracker's own file is only read. Unload eventtracker (`/addon unload eventtracker`), or both answer `/et` and both handle syncs. Hiding the tab stops its invites, drop recording and syncs.
+**Coming from eventtracker:** the tab keeps its own events and doesn't read the ones eventtracker saved. Unload eventtracker (`/addon unload eventtracker`), or both answer `/et` and both handle syncs. Hiding the tab stops its invites, drop recording and syncs.
 
 ## Guides updates
 

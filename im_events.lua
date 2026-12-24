@@ -6,8 +6,7 @@
 --   * Files: config\addons\infomanager\<character>\events.lua (events, webhook, bot token), saved by
 --     Ashita's settings library; events_autotranslate.txt (learned phrases), events_capture (what the
 --     Search Results reader writes) and short-lived events_discord_* files next to the others.
---   * Nothing is taken from the separate eventtracker addon by itself. "Copy from eventtracker" under
---     the event list copies its events when you ask; its own file is only read, never changed.
+--   * Nothing is taken from the separate eventtracker addon's saved files.
 --   * events_known.lua = the known events, events_at.lua = auto-translate {Phrase} tags,
 --     tools\seacapture.ps1 = reads the names in the game's Search Results from the screen.
 --   * The webhook and the bot token are never part of Settings > Sync settings.
@@ -3708,7 +3707,6 @@ end
 local function reload_boxes()
     fill_templates();
     ui.current = nil;
-    ui.old_there = nil;
     ui.webhook[1] = data.webhook or '';
     ui.bot_token[1] = (data.discord or { }).bot_token or '';
     ui.tag_id[1] = (data.discord or { }).tag_id or '';
@@ -3720,60 +3718,6 @@ settings.register(CFG, 'events_settings_update', function (s)
     invite.queue, invite.pending = { }, { };
     reload_boxes();
 end);
-
-----------------------------------------------------------------------------------------------------
--- Copying the separate eventtracker addon's events, only when asked
-----------------------------------------------------------------------------------------------------
--- eventtracker's saved file for the logged-in character, or nil.
-local function old_file()
-    local char = settings.settings_path():match('([^\\]+)\\*$');
-    if (char == nil or char == 'defaults') then return nil; end
-    local path = ('%s\\config\\addons\\eventtracker\\%s\\settings.lua'):fmt(AshitaCore:GetInstallPath(), char);
-    if (not ashita.fs.exists(path)) then return nil; end
-    local ok, t = pcall(function () return loadfile(path)(); end);
-    return (ok and type(t) == 'table') and t or nil;
-end
-
-local function copy_old()
-    local old = old_file();
-    if (old == nil or type(old.events) ~= 'table') then return false; end
-    for _, k in ipairs({ 'events', 'blacklist', 'discord', 'templates' }) do
-        if (type(old[k]) == 'table') then data[k] = old[k]; end
-    end
-    for _, k in ipairs({ 'webhook', 'invite_delay', 'auto_drops', 'chat_mode' }) do
-        if (old[k] ~= nil) then data[k] = old[k]; end
-    end
-    -- Its delivery box parts stay behind.
-    for _, ev in ipairs(data.events) do
-        ev.tracked = nil;
-        fix_event(ev);
-    end
-    for _, post in pairs(discord_cfg().posts) do
-        if (type(post) == 'table' and type(post.msgs) == 'table') then post.msgs.dbox = nil; end
-    end
-    reload_boxes();
-    save();
-    return true;
-end
-
-local function draw_old()
-    if (ui.old_there == nil) then ui.old_there = old_file() ~= nil; end
-    if (not ui.old_there) then return; end
-    imgui.Spacing();
-    if (imgui.Button('Copy from eventtracker##et_old')) then imgui.OpenPopup('et_oldpop'); end
-    C.Tip('Brings over this character\'s events, points, blacklist, chat templates and Discord\nsettings from the separate eventtracker addon (not its delivery box counts).');
-    if (imgui.BeginPopup('et_oldpop')) then
-        imgui.Text('Replace everything on this tab with what eventtracker saved?');
-        imgui.TextDisabled('Events made only here are lost. eventtracker\'s own file is not changed.');
-        if (imgui.Button('Yes, replace##et_oldy')) then
-            set_status(copy_old() and ('Copied %d event(s) from eventtracker.'):fmt(#data.events) or 'Could not read eventtracker\'s saved events.');
-            imgui.CloseCurrentPopup();
-        end
-        imgui.SameLine();
-        if (imgui.Button('No##et_oldn')) then imgui.CloseCurrentPopup(); end
-        imgui.EndPopup();
-    end
-end
 
 ----------------------------------------------------------------------------------------------------
 -- The tab, and what runs every frame
@@ -3793,7 +3737,6 @@ local function Draw()
     sync.draw_sync_offers();
     if (ui.current == nil) then
         draw_event_list();
-        draw_old();
     else
         draw_event_view();
     end
