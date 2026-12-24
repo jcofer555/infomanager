@@ -8854,6 +8854,7 @@ ashita.events.register('text_in', 'infomanager_exphist_text_cb', function(e) if 
 ashita.events.register('d3d_present', 'infomanager_exphist_cb', function() pcall(info.exphist.Tick) end)
 ashita.events.register('unload', 'infomanager_exphist_unload_cb', function() if (info.exphist.X.dirty) then pcall(info.exphist.Save) end end)
 ashita.events.register('text_in', 'infomanager_gilhist_text_cb', function(e) if (info.settings.Tab('History')) then pcall(info.gilhist.OnText, e) end end)
+ashita.events.register('text_in', 'infomanager_chathist_sys_cb', function(e) if (info.chathist ~= nil) then pcall(info.chathist.SystemText, e) end end) -- after checkparam_cb, which hides some lines
 ashita.events.register('packet_in', 'infomanager_gilhist_in_cb', function(e) if (info.settings.Tab('History')) then info.gilhist.OnPacketIn(e) end end)
 ashita.events.register('packet_out', 'infomanager_gilhist_out_cb', function(e) if (info.settings.Tab('History')) then info.gilhist.OnPacketOut(e) end end)
 -- Xbox controller: pressing B three times quickly (within 0.8 seconds) hides the Character Info
