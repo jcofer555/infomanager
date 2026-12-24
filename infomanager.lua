@@ -6012,7 +6012,7 @@ local function Draw()
     -- then these tabs. Reminders is a main tab.)
     local GENERAL = { 'Checks', 'Windows', 'Arrange tabs' }
     -- The other tabs, in the user's order. A page not named here (from a module) goes before LAST.
-    local FIRST = { 'Show / Hide bar', 'Exp', 'Bags', 'Gil', 'Clock', 'TrueFont', 'Helpers', 'TrueFPS', 'Aggro warning', 'Outpost warps' }
+    local FIRST = { 'Show / Hide bar', 'Exp', 'Bags', 'Gil', 'Clock', 'TrueFont', 'TrueFPS', 'Helpers', 'Aggro warning', 'Outpost warps' }
     local LAST = { 'Credits', 'Sync settings' }
     local pages, inGeneral = { ['Checks'] = DrawGeneral, ['Aggro warning'] = function() info.aggro.DrawSettings() end,
         ['Exp'] = function() info.DrawExpPage() end }, {}
