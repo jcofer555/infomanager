@@ -7185,7 +7185,7 @@ local function DrawInfoWindow()
             end
             info.mainDrawnAt = os.clock()
             do
-                -- The tabs, in the order set on Settings > General > Arrange tabs, sit in rows of ten
+                -- The tabs, in the order set on Settings > General > Arrange tabs, sit in rows
                 -- (info.DrawTabRows). info.tabEntries[name] draws a built-in tab as a subtab of a combined tab
                 -- (BeginTabItem ... EndTabItem); module tabs come from info.ModTabs().
                 if (info.tabEntries == nil) then
@@ -9212,9 +9212,14 @@ function info.TabGroupsWith(tab)
     end
     return out
 end
--- ----- The main window's tabs: rows of ten -----
+-- ----- The main window's tabs: rows of ten (or your own number) -----
 -- ImGui's own tab bar is always a single row, so these are buttons in the theme's tab colors.
-info.TABS_PER_ROW = 10
+-- How many go in a row: Settings > General > Arrange tabs, window_settings tabsPerRow (10 when not set).
+info.TABS_PER_ROW, info.TABS_PER_ROW_MAX = 10, 40
+function info.TabsPerRow()
+    local n = math.floor(tonumber((info.windowSettings or {}).tabsPerRow) or info.TABS_PER_ROW)
+    return math.max(1, math.min(info.TABS_PER_ROW_MAX, n))
+end
 -- The tab to show: the one asked for (info.selectTab and the like), else the one already open, else the first.
 -- tabs = { { key, label, group (combined tabs) } }
 function info.PickMainTab(tabs)
@@ -9250,8 +9255,9 @@ function info.DrawTabRows(tabs, cur)
     local avail = imgui.GetContentRegionAvail()
     if (type(avail) == 'table') then avail = avail.x or avail[1] end
     avail = tonumber(avail) or 600
-    for first = 1, #tabs, info.TABS_PER_ROW do
-        local last = math.min(first + info.TABS_PER_ROW - 1, #tabs)
+    local per = info.TabsPerRow()
+    for first = 1, #tabs, per do
+        local last = math.min(first + per - 1, #tabs)
         -- A row wider than the window: its longest names are cut so all of it stays in reach.
         local w, sorted = {}, {}
         for i = first, last do w[i] = math.ceil(info.C.TextW(tabs[i].label) + pad * 2); sorted[#sorted + 1] = w[i] end

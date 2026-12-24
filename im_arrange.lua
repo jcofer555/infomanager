@@ -7,7 +7,7 @@
     - Order inside tabs: the parts of a tab (for example Teleports and Outpost Warps on Warps) can be
       put in another order. Lists come from info.SECTIONS in infomanager.lua.
     - Rename any tab, pick the tab the window opens on, show every tab again.
-    Saved in window_settings.lua: hiddenTabs, tabOrder, tabGroups, sectionOrder, tabLabels, startTab.
+    Saved in window_settings.lua: hiddenTabs, tabOrder, tabGroups, sectionOrder, tabLabels, startTab, tabsPerRow.
 ]]--
 
 local imgui = require('imgui')
@@ -175,11 +175,28 @@ local function DrawStartTab()
     C.Tip('The tab the Character Info window shows when you open it.')
 end
 
+-- "Tabs per row": how many tabs of the main window go in a row before the next one starts.
+local function DrawPerRow()
+    imgui.Text('Tabs per row:')
+    imgui.SameLine()
+    imgui.SetNextItemWidth(info.Px(200))
+    local v = { info.TabsPerRow() }
+    if (imgui.SliderInt('##arrperrow', v, 1, info.TABS_PER_ROW_MAX)) then
+        WS().tabsPerRow = (v[1] ~= info.TABS_PER_ROW) and v[1] or nil
+        info.SaveWindowSettings()
+    end
+    if (WS().tabsPerRow ~= nil) then
+        imgui.SameLine()
+        if (imgui.SmallButton('Default##arrperrowdef')) then WS().tabsPerRow = nil; info.SaveWindowSettings() end
+    end
+end
+
 local function DrawTabs()
     imgui.Text('Tabs')
     imgui.TextDisabled('Untick a tab to take it off the tab bar (it still shows inside any combined tab it is in).')
     imgui.TextDisabled('Settings always stays last. Rename gives a tab your own name.')
     DrawStartTab()
+    DrawPerRow()
     local order = info.settings.TopOrder()
     local to, from = nil, nil
     local work = info.settings.TAB_WORK or {}
@@ -390,13 +407,13 @@ local function DrawArrange()
     imgui.Separator()
     DrawSectionOrder()
     C.ResetButton('arrange', function()
-        ws.tabGroups, ws.sectionOrder, ws.tabOrder, ws.hiddenTabs, ws.tabLabels, ws.startTab = nil, nil, nil, nil, nil, nil
+        ws.tabGroups, ws.sectionOrder, ws.tabOrder, ws.hiddenTabs, ws.tabLabels, ws.startTab, ws.tabsPerRow = nil, nil, nil, nil, nil, nil, nil
         -- The built-in combined tabs (Items, Lists) come back too, as on a fresh install.
         ws.defaultGroups = nil
         if (info.DefaultGroups ~= nil) then pcall(info.DefaultGroups) end
         F.rename = {}
         Save()
-    end, 'the tabs (all shown, default order, original names, opening tab), combined tabs and the order inside tabs')
+    end, 'the tabs (all shown, default order, original names, opening tab, tabs per row), combined tabs and the order inside tabs')
 end
 
 M.settings = { { name = 'Arrange tabs', draw = DrawArrange } }

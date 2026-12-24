@@ -336,7 +336,7 @@ In the Character Info window, click **Total gil** (under the job and EXP line) t
 
 The game time (with the day) and your local time are on their own row under the Character picker, on every tab. The local time follows **12 hour** and **Seconds** on Settings > Clock.
 
-The tabs sit in rows of ten. When a row is wider than the window, its longest names are cut short; hover one for the full name.
+The tabs sit in rows of ten; **Tabs per row** on Settings > General > Arrange tabs changes that (1 to 40). When a row is wider than the window, its longest names are cut short; hover one for the full name.
 
 **Arrange tabs** (Settings > General > Arrange tabs):
 - **Tabs:** tick / untick each tab (and each combined tab) to show or hide it in the tab bar, and order them with Top / Up / Down / Bottom. **Rename** gives any tab (or combined tab) your own name; the list shows its original name and which combined tabs it is also in. **Open on this tab** picks the tab the window opens on (or the one you had open last). **Show every tab** and **Original tab names** undo hiding and renaming in one click. *Reset to defaults* also brings back the built-in Items and Lists combined tabs. 

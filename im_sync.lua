@@ -25,7 +25,7 @@ local PREFIX = 'IMSYNC1:'
 -- whole = the whole file. clean(e) strips what must not travel from each list entry.
 local PARTS = {
     { id = 'layout', label = 'Tab layout (order, hidden tabs, combined tabs, order inside tabs)', file = 'window_settings.lua',
-        keys = { 'tabOrder', 'hiddenTabs', 'tabGroups', 'sectionOrder', 'defaultGroups', 'tabLabels', 'startTab' } },
+        keys = { 'tabOrder', 'hiddenTabs', 'tabGroups', 'sectionOrder', 'defaultGroups', 'tabLabels', 'startTab', 'tabsPerRow' } },
     { id = 'window', label = 'General, Checks, Aggro warning (with distances), Windows layers, text sizes and theme', file = 'window_settings.lua',
         keys = { 'onTop', 'hideOverlays', 'aggroTint', 'off', 'aggroChoco', 'aggroHeight', 'aggroNames', 'aggroSound', 'aggroSight', 'layer', 'textSize', 'barFree', 'theme', 'metricsDot', 'headerGil', 'battleTips' } },
     { id = 'bar', label = 'Show / Hide bar buttons', file = 'window_settings.lua', keys = { 'barCustom', 'barHide', 'barOrder', 'barAdd', 'barLabels' } },
