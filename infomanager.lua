@@ -5755,7 +5755,7 @@ local TAB_WORK = {
 }
 local CHECKS = {
     { 'tally', 'Gil and Items windows', 'The small Gil window (Gil, Total gil, session) and Items window on screen. Each also has its own Show / Hide on the Show / Hide bar. Item rows are set on the Items window panel page.' },
-    { 'winbar', 'Show the Show / Hide bar', 'A small bar with Show / Hide buttons for the Character Info (Main), Gil, Bags, Items and Timers windows. Drag it by its edge to move it.' },
+    { 'winbar', 'Show the Show / Hide bar', 'A small bar with Show / Hide buttons for the Character Info (Main), Gil, Bags, Items and Timers windows.' },
     { 'bar', 'Exp Bar', 'The job, level and EXP bar at the bottom of the screen' },
     { 'expboost', 'EXP boost tracking', 'Watches for Dedication / EXP boost effects' },
     { 'currency', 'Currencies capture', 'Saves currencies when you open the Currencies menus' },
@@ -5945,6 +5945,13 @@ end
 -- Settings > Show / Hide bar: the bar itself, its buttons, and the text size of every window.
 local function DrawBarPage(buttons)
     CheckRow('winbar')
+    local mid = { info.BarCentered() }
+    if (imgui.Checkbox('Keep it in the middle at the top of the screen##setbarmid', mid)) then
+        info.windowSettings = info.windowSettings or {}
+        info.windowSettings.barFree = (not mid[1]) or nil
+        info.SaveWindowSettings()
+    end
+    if (imgui.IsItemHovered()) then imgui.SetTooltip('It stays centered when buttons are added, removed or change size.\nTurn this off to drag the bar anywhere; it goes back to where you last had it.') end
     imgui.Separator()
     if (buttons ~= nil and imgui.CollapsingHeader('Buttons##setbarbtns', ImGuiTreeNodeFlags_DefaultOpen or 32)) then
         local ok, err = pcall(buttons)
@@ -8359,6 +8366,9 @@ end, function(t)
     barFirst = true
     SaveTallyPos()
 end)
+-- The bar stays in the middle at the top of the screen (user's ask) unless that is turned off on
+-- Settings > Show / Hide bar (window_settings barFree).
+function info.BarCentered() return not (info.windowSettings and info.windowSettings.barFree) end
 local function DrawWindowBar()
     info.barRects = {}
     if (not IsLoggedIn() or info.settings.On('winbar') == false) then return end
@@ -8366,15 +8376,27 @@ local function DrawWindowBar()
         tallyPos.bx, tallyPos.by = tallyPos.gx or 20, math.max((tallyPos.gy or 200) - 34, 0)
         SaveTallyPos() -- keep this first spot, so it doesn't move on the next reload
     end
-    imgui.SetNextWindowPos({ tallyPos.bx, tallyPos.by }, barFirst and ImGuiCond_Always or ImGuiCond_FirstUseEver)
-    barFirst = false
+    local sw = nil
+    if (info.BarCentered()) then
+        pcall(function() sw = tonumber(imgui.GetIO().DisplaySize.x) end)
+        if (sw ~= nil and sw <= 0) then sw = nil end
+    end
+    if (sw ~= nil) then
+        -- Placed by its top middle point, so it is centered at whatever width it has this frame.
+        imgui.SetNextWindowPos({ math.floor(sw / 2), 0 }, ImGuiCond_Always, { 0.5, 0 })
+        barFirst = true -- turning this off puts it back on its own spot
+        info.barDrag = false
+    else
+        imgui.SetNextWindowPos({ tallyPos.bx, tallyPos.by }, barFirst and ImGuiCond_Always or ImGuiCond_FirstUseEver)
+        barFirst = false
+    end
     local th = info.theme.Push()
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, { 5, 4 })
     local flags = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_NoResize, ImGuiWindowFlags_AlwaysAutoResize,
         ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_NoSavedSettings,
         ImGuiWindowFlags_NoFocusOnAppearing)
     if (info.C and info.C.Layer) then flags = bit.bor(flags, info.C.Layer('bar')) end
-    info.snap.Before('infomanager:winbar')
+    if (sw ~= nil) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove or 4) else info.snap.Before('infomanager:winbar') end
     if (info.C) then info.C.TextBegin('bar') end
     if (imgui.Begin('Windows##imwinbar', { true }, flags)) then
         info.snap.After('infomanager:winbar')
@@ -8406,12 +8428,12 @@ local function DrawWindowBar()
             end)
             if (imgui.IsItemHovered()) then
                 if (b.cmd ~= nil) then imgui.SetTooltip('Sends ' .. tostring(b.cmd) .. '. ' .. (b.live and 'Show / Hide follows that addon\'s window.' or 'Show / Hide follows your clicks here (fix it in Settings > Show / Hide bar).'))
-                else imgui.SetTooltip((b.shown and 'Hide' or 'Show') .. ' the ' .. b.label .. ' window. Drag this bar by its edge to move it.') end
+                else imgui.SetTooltip((b.shown and 'Hide' or 'Show') .. ' the ' .. b.label .. ' window.' .. (sw == nil and ' Drag this bar by its edge to move it.' or '')) end
             end
           end
         end
         -- Remember where it was dragged to (only after a mouse press on the bar itself).
-        if (imgui.IsMouseDown(0) and info.HoveredHere()) then info.barDrag = true end
+        if (sw == nil and imgui.IsMouseDown(0) and info.HoveredHere()) then info.barDrag = true end
         if (info.barDrag and not imgui.IsMouseDown(0)) then
             info.barDrag = false
             local okP, wx, wy = pcall(imgui.GetWindowPos)

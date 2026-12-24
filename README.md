@@ -280,7 +280,7 @@ Each EXP or limit point gain in chat ("You gain 120 experience points", includin
 
 The Settings tab has these pages: **General** (at the top: Always on top and Hide overlays, **Help tooltips** and **Update wiki data** (the **?** button explains it); then its own tabs: **Checks**, **Windows** and **Arrange tabs**), **Show / Hide bar**, **Exp**, Bags, **Gil**, Clock, TrueFont, Helpers, TrueFPS, **Aggro warning**, **Outpost warps**, Credits and Sync settings. Reminders (Items and Effects) has its own tab on the main row. The keyboard Esc x3 and controller shortcuts are on the **Bindings** tab (Built-in shortcuts), and the ENM chat message options are on the **Resets** tab under the ENM key items.
 
-**Show / Hide bar** (Settings > Show / Hide bar): turn the bar on or off, pick and order its buttons, and set the **text size of each window** on its own (Character Info, Bags, Timers, Clock, Exp Bar, Gil, Items, Cooldowns, the popups and so on). Metrics' own windows are sized in the Metrics settings.
+**Show / Hide bar** (Settings > Show / Hide bar): turn the bar on or off, **Keep it in the middle at the top of the screen** (on by default; it stays centered as buttons come and go, and turning it off lets you drag the bar anywhere), pick and order its buttons, and set the **text size of each window** on its own (Character Info, Bags, Timers, Clock, Exp Bar, Gil, Items, Cooldowns, the popups and so on). Metrics' own windows are sized in the Metrics settings.
 
 **Tables:** the row under the mouse lights up in the addon's tables. On **Battlefields**, hovering a reward shows the item; **Item tooltips** at the top turns that off.
 

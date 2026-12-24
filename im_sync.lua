@@ -27,7 +27,7 @@ local PARTS = {
     { id = 'layout', label = 'Tab layout (order, hidden tabs, combined tabs, order inside tabs)', file = 'window_settings.lua',
         keys = { 'tabOrder', 'hiddenTabs', 'tabGroups', 'sectionOrder', 'defaultGroups', 'tabLabels', 'startTab' } },
     { id = 'window', label = 'General, Checks, Aggro warning (with distances), Windows layers, text sizes and theme', file = 'window_settings.lua',
-        keys = { 'onTop', 'hideOverlays', 'aggroTint', 'off', 'aggroChoco', 'aggroHeight', 'aggroNames', 'aggroSound', 'aggroSight', 'layer', 'textSize', 'theme', 'metricsDot', 'headerGil', 'battleTips' } },
+        keys = { 'onTop', 'hideOverlays', 'aggroTint', 'off', 'aggroChoco', 'aggroHeight', 'aggroNames', 'aggroSound', 'aggroSight', 'layer', 'textSize', 'barFree', 'theme', 'metricsDot', 'headerGil', 'battleTips' } },
     { id = 'bar', label = 'Show / Hide bar buttons', file = 'window_settings.lua', keys = { 'barCustom', 'barHide', 'barOrder', 'barAdd', 'barLabels' } },
     { id = 'expbar', label = 'Exp Bar options (not where it is)', file = 'bar_settings.lua', keys = { 'hide', 'bg', 'own', 'colors', 'w', 'h', 'v' } },
     { id = 'panel', label = 'Items window panel rows', file = 'tally_items.lua', whole = true },
