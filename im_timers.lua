@@ -260,9 +260,8 @@ local function DrawForm()
     imgui.Checkbox('Once every Vana\'diel day##tmvday', F.vday)
     C.Tip('Goes off once per game day (every 57 min 36 s of real time) at the game hour you pick, and keeps repeating.\n0 = midnight, when the day changes.')
     if (F.vday[1]) then
-        imgui.SameLine(); imgui.SetNextItemWidth(90)
-        imgui.InputInt('game hour (0-23)##tmvhour', F.vhour, 1, 6)
-        F.vhour[1] = math.max(0, math.min(23, F.vhour[1]))
+        imgui.SameLine(); imgui.SetNextItemWidth(160)
+        imgui.SliderInt('game hour (0-23)##tmvhour', F.vhour, 0, 23)
     else
     imgui.SetNextItemWidth(70); imgui.InputInt('h##tmh', F.h, 1, 1)
     imgui.SameLine(); imgui.SetNextItemWidth(70); imgui.InputInt('m##tmm', F.m, 1, 5)

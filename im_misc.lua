@@ -432,8 +432,9 @@ local function DrawEffectPending()
     end
     C.End()
 end
--- "Use as a timer" (ef.timer): the entry goes off every ef.tmEvery minutes / seconds, or once per
--- Vana'diel day at game hour ef.tmHour (ef.tmDay), whether an effect is on or not. The countdown itself
+-- "Also use as a timer" (ef.timer): on top of its effect reminder, the entry goes off every ef.tmEvery
+-- minutes / seconds, or once per Vana'diel day at game hour ef.tmHour (ef.tmDay), whether the effect is
+-- on or not. One made with "Add as a timer" has no effect ids, so it is only a timer. The countdown itself
 -- is a timer in im_timers.lua (id 'ef:<tid>'), so it shows on the Timers tab and in the on-screen list.
 local function EveryOf(ef) return math.max(ef.secs and 10 or 1, tonumber(ef.tmEvery) or (ef.secs and 1800 or 30)) end
 local function TimerReminders()
@@ -453,7 +454,7 @@ local function TimerReminders()
     info.timers.Keep('ef:', keep)
 end
 local function EffectTick(ef, st)
-    if (not ef.on or ef.timer or #(ef.ids or {}) == 0) then return end
+    if (not ef.on or #(ef.ids or {}) == 0) then return end
     local z = C.ZoneId()
     if (z ~= st.zone) then
         st.zone = z
@@ -521,15 +522,7 @@ local function EffectsTick()
     end
 end
 local EF = { add = { '' } }
--- A time you can set with the slider or by typing it in the box next to it (the box goes higher).
-local function TimeRow(label, id, cur, mx, hi)
-    local new = nil
-    local v = { cur }
-    imgui.SetNextItemWidth(140)
-    if (imgui.SliderInt('##' .. id, v, 0, mx)) then new = v[1] end
-    imgui.SameLine()
-    return C.NumBox(label .. '##n' .. id, cur, 0, hi, 100) or new
-end
+
 local function DrawEffects()
     imgui.TextWrapped('Reminds you when an effect isn\'t on: food, or anything an ability or spell puts on you (Protect, Haste, Berserk, Reraise...). Add one by name below.')
     if (imgui.SmallButton('Show the Tell party popup now##efprev')) then
@@ -544,20 +537,11 @@ local function DrawEffects()
         local v = { ef.on ~= false }
         if (imgui.Checkbox('##efon' .. i, v)) then ef.on = v[1]; Save() end
         imgui.SameLine()
-        local open = imgui.TreeNode(ef.name .. (ef.timer and ' (timer)' or ((#(ef.ids or {}) == 0) and ' (unknown effect)' or '')) .. '###eftree' .. i)
+        local noIds = #(ef.ids or {}) == 0
+        local open = imgui.TreeNode(ef.name .. (ef.timer and (noIds and ' (timer)' or ' (+ timer)') or (noIds and ' (unknown effect)' or '')) .. '###eftree' .. i)
         imgui.SameLine()
         if (imgui.SmallButton('Remove##efdel' .. i)) then del = i end
         if (open) then
-            local tm = { ef.timer == true }
-            if (imgui.Checkbox('Use as a timer##eftm' .. i, tm)) then ef.timer = tm[1] or nil; efState[i] = nil; Save() end
-            C.Tip('Goes off again and again on a set time instead of watching the effect.\nThe countdown shows on the Timers tab and in the on-screen timers.')
-            if (ef.timer) then
-                if (imgui.RadioButton('Every so often##eftme' .. i, not ef.tmDay)) then ef.tmDay = nil; Save() end
-                imgui.SameLine()
-                if (imgui.RadioButton('Once every Vana\'diel day##eftmd' .. i, ef.tmDay == true)) then ef.tmDay = true; Save() end
-                C.Tip('Once per game day (every 57 min 36 s of real time), at the game hour you pick.')
-            end
-            if (not (ef.timer and ef.tmDay)) then
             imgui.Text('Times in:')
             imgui.SameLine()
             if (imgui.RadioButton('minutes##efum' .. i, not ef.secs) and ef.secs) then
@@ -574,33 +558,22 @@ local function DrawEffects()
                 if (ef.tmEvery) then ef.tmEvery = ef.tmEvery * 60 end
                 Save()
             end
-            end
             local un = ef.secs and 'seconds' or 'minutes'
             local mx, mxb = ef.secs and 600 or 30, ef.secs and 300 or 10
             local hi = ef.secs and 86400 or 1440 -- the most you can type
-            if (ef.timer) then
-                if (ef.tmDay) then
-                    local hr = C.NumBox('game hour (0-23, 0 = when the day changes)##eftmh' .. i, tonumber(ef.tmHour) or 0, 0, 23, 100)
-                    if (hr ~= nil) then ef.tmHour = hr; Save() end
-                else
-                    local ev = C.NumBox(un .. ' between reminders##eftmn' .. i, EveryOf(ef), ef.secs and 10 or 1, hi, 110)
-                    if (ev ~= nil) then ef.tmEvery = ev; Save() end
-                end
-                local left = ef.on and ef.tid and info.timers ~= nil and info.timers.Left('ef:' .. ef.tid) or nil
-                if (left) then imgui.TextDisabled('Next in ' .. C.FmtDuration(left) .. '.') end
-            else
+            -- The effect's own options (left out for a plain timer whose name isn't an effect).
+            if (not noIds or not ef.timer or #IdsFor(ef.name) > 0) then
             local dro = { ef.dropOnly == true }
             if (imgui.Checkbox('Only tell me when it wears off##efdo' .. i, dro)) then ef.dropOnly = dro[1] or nil; Save() end
             C.Tip('Says "' .. ef.name .. ' just wore off." (and flashes / beeps if set) the moment it goes away, and nothing else:\nno "' .. ef.name .. ' is not on." reminders while it stays off.')
             if (not ef.dropOnly) then
-                local w = TimeRow(un:gsub('^%l', string.upper) .. ' without it before the first reminder', 'efw' .. i, tonumber(ef.wait) or 1, mx, hi)
+                local w = C.NumSlider(un:gsub('^%l', string.upper) .. ' without it before the first reminder##efw' .. i, tonumber(ef.wait) or 1, 0, mx, hi)
                 if (w ~= nil) then ef.wait = w; Save() end
-                local ag = TimeRow('Remind again every (' .. un .. ', 0 = only once)', 'efa' .. i, tonumber(ef.again) or 0, mx, hi)
+                local ag = C.NumSlider('Remind again every (' .. un .. ', 0 = only once)##efa' .. i, tonumber(ef.again) or 0, 0, mx, hi)
                 if (ag ~= nil) then ef.again = ag; Save() end
             end
-            local bf = TimeRow('Warn before it wears off (' .. un .. ', 0 = off)', 'efb' .. i, tonumber(ef.before) or 0, mxb, hi)
+            local bf = C.NumSlider('Warn before it wears off (' .. un .. ', 0 = off)##efb' .. i, tonumber(ef.before) or 0, 0, mxb, hi)
             if (bf ~= nil) then ef.before = bf; Save() end
-            C.Tip('Type a number in the box, or drag the slider.')
             local zr = { ef.zoneReset ~= false }
             if (imgui.Checkbox('Zoning starts the count again##efz' .. i, zr)) then ef.zoneReset = zr[1]; Save() end
             local tw = { ef.town == true }
@@ -635,6 +608,26 @@ local function DrawEffects()
                 C.Tip('Untick an effect so it no longer counts for this reminder.\nTo be reminded about another effect on its own (e.g. Third Eye), add it below as its own entry.')
             end
             end
+            local tm = { ef.timer == true }
+            if (imgui.Checkbox('Also use as a timer##eftm' .. i, tm)) then ef.timer = tm[1] or nil; Save() end
+            C.Tip('On top of the options above, it also goes off again and again on a set time, whether the effect is on or not.\nThe countdown shows on the Timers tab and in the on-screen timers.')
+            if (ef.timer) then
+                imgui.Indent(24)
+                if (imgui.RadioButton('Every so often##eftme' .. i, not ef.tmDay)) then ef.tmDay = nil; Save() end
+                imgui.SameLine()
+                if (imgui.RadioButton('Once every Vana\'diel day##eftmd' .. i, ef.tmDay == true)) then ef.tmDay = true; Save() end
+                C.Tip('Once per game day (every 57 min 36 s of real time), at the game hour you pick.')
+                if (ef.tmDay) then
+                    local hr = C.NumSlider('game hour (0-23, 0 = when the day changes)##eftmh' .. i, tonumber(ef.tmHour) or 0, 0, 23, 23)
+                    if (hr ~= nil) then ef.tmHour = hr; Save() end
+                else
+                    local ev = C.NumSlider(un .. ' between reminders##eftmn' .. i, EveryOf(ef), ef.secs and 10 or 1, ef.secs and 600 or 120, hi)
+                    if (ev ~= nil) then ef.tmEvery = ev; Save() end
+                end
+                local left = ef.on and ef.tid and info.timers ~= nil and info.timers.Left('ef:' .. ef.tid) or nil
+                if (left) then imgui.TextDisabled('Next in ' .. C.FmtDuration(left) .. '.') end
+                imgui.Unindent(24)
+            end
             imgui.TextDisabled('How it tells you:')
             if (C.AlertSettings(ef.alert, 'ef' .. i, true)) then Save() end
             imgui.TreePop()
@@ -648,8 +641,9 @@ local function DrawEffects()
         local ids = IdsFor(name)
         local nm = name
         for _, b in ipairs(BuffNames()) do if (b[1] == ids[1]) then nm = BaseName(b[2]) end end
+        if (asTimer) then ids = {} end -- only a timer; an effect can still be ticked for it later
         S.effects[#S.effects + 1] = { name = nm, ids = ids, on = true, wait = 1, again = 0, before = 0, zoneReset = true, town = false,
-            alert = C.AlertDefaults(nil), timer = asTimer or nil }
+            alert = C.AlertDefaults(nil), timer = asTimer or nil, pinned = asTimer or nil }
         EF.add[1] = ''
         Save()
     end

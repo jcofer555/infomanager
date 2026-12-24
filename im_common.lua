@@ -390,11 +390,63 @@ function C.TextW(t)
     return tonumber(w) or 50
 end
 -- Every number slider in the addon (user's ask): - and + buttons step it, drag the slider to slide
--- it, Ctrl+click the slider to type a number. It stays inside the slider's range.
+-- it, click the number to type one (Enter or clicking elsewhere sets it). It stays inside the slider's
+-- range; tmax (optional) lets - / + and typing go higher than the slider does.
 if (C.rawSliderInt == nil) then
     C.rawSliderInt, C.rawSliderFloat = imgui.SliderInt, imgui.SliderFloat
+    local press, typing = {}, {} -- by label: a mouse press on the slider / the number being typed
+    local function Active() local ok, a = pcall(imgui.IsItemActive); return ok and a == true end
+    -- The slider itself. A press that doesn't move is a click: the value stays and typing starts.
+    local function Slide(raw, isFloat, label, v, vmin, vmax, fmt, flags)
+        local e = typing[label]
+        if (e ~= nil and os.clock() - e.at > 1) then typing[label], e = nil, nil end -- its window was closed
+        if (e ~= nil) then
+            if (e.frames == 0) then pcall(imgui.SetKeyboardFocusHere) end
+            e.frames, e.at = e.frames + 1, os.clock()
+            local sel = ImGuiInputTextFlags_AutoSelectAll or 4096
+            local ch
+            if (isFloat) then ch = imgui.InputFloat('##t', e.v, 0, 0, fmt or '%.2f', sel)
+            else ch = imgui.InputInt('##t', e.v, 0, 0, sel) end
+            if (ch) then e.edited = true end
+            if (Active()) then e.was = true; return false end
+            if (not e.was and e.frames < 10) then return false end -- not focused yet
+            typing[label] = nil
+            local n = tonumber(e.v[1])
+            if (not e.edited or n == nil or n == v[1]) then return false end
+            v[1] = isFloat and n or math.floor(n)
+            return true
+        end
+        local before = v[1]
+        local moved
+        if (fmt == nil) then moved = raw('##s', v, vmin, vmax)
+        elseif (flags == nil) then moved = raw('##s', v, vmin, vmax, fmt)
+        else moved = raw('##s', v, vmin, vmax, fmt, flags) end
+        local p = press[label]
+        if (p ~= nil and os.clock() - p.at > 1) then press[label], p = nil, nil end
+        if (Active()) then
+            if (p == nil) then
+                -- Ctrl+click is ImGui's own typing; leave that alone.
+                local okC, ctrl = pcall(function() return imgui.GetIO().KeyCtrl end)
+                p = { drag = okC and ctrl == true }
+                press[label] = p
+            end
+            p.at = os.clock()
+            if (not p.drag) then
+                local okD, d = pcall(imgui.IsMouseDragging, 0, 3)
+                if (not okD or d) then p.drag = true else v[1] = before; return false end
+            end
+        elseif (p ~= nil) then
+            press[label] = nil
+            if (not p.drag) then
+                v[1] = before
+                typing[label] = { v = { before }, frames = 0, at = os.clock() }
+                return false
+            end
+        end
+        return moved
+    end
     local function Wrap(raw, isFloat)
-        return function(label, v, vmin, vmax, fmt, flags)
+        return function(label, v, vmin, vmax, fmt, flags, tmax)
             label = tostring(label or '')
             local shown = label:gsub('##.*$', '')
             local step
@@ -413,19 +465,16 @@ if (C.rawSliderInt == nil) then
             if (imgui.Button('-', { bh, bh })) then v[1] = math.floor(((tonumber(v[1]) or 0) - step) * 1000 + 0.5) / 1000; changed = true end
             imgui.SameLine(0, 2)
             imgui.SetNextItemWidth(math.max(40, w - 2 * (bh + 2)))
-            local moved
-            if (fmt == nil) then moved = raw('##s', v, vmin, vmax)
-            elseif (flags == nil) then moved = raw('##s', v, vmin, vmax, fmt)
-            else moved = raw('##s', v, vmin, vmax, fmt, flags) end
-            if (moved) then changed = true end
-            if (imgui.IsItemHovered()) then C.DataTip('Drag to slide, Ctrl+click to type a number') end
+            if (Slide(raw, isFloat, label, v, vmin, vmax, fmt, flags)) then changed = true end
+            if (imgui.IsItemHovered() and typing[label] == nil) then C.DataTip('Drag to slide, click to type a number') end
             imgui.SameLine(0, 2)
             if (imgui.Button('+', { bh, bh })) then v[1] = math.floor(((tonumber(v[1]) or 0) + step) * 1000 + 0.5) / 1000; changed = true end
             imgui.PopID()
             if (shown ~= '') then imgui.SameLine(); imgui.Text(shown) end
             local n = tonumber(v[1]) or vmin or 0
             if (vmin ~= nil and n < vmin) then n = vmin end
-            if (vmax ~= nil and n > vmax) then n = vmax end
+            local top = tmax or vmax
+            if (top ~= nil and n > top) then n = top end
             if (n ~= v[1]) then v[1] = n; changed = true end
             return changed
         end
@@ -578,21 +627,12 @@ function C.Green(text) imgui.TextColored({ 0.45, 1.0, 0.45, 1.0 }, text) end
 function C.Red(text) imgui.TextColored({ 1.0, 0.45, 0.45, 1.0 }, text) end
 function C.Orange(text) imgui.TextColored({ 1.0, 0.75, 0.3, 1.0 }, text) end
 -- Combo from a list of strings; returns the new index (or the same).
--- A number you can type (with - / + buttons). Returns the new value, or nil while nothing changed.
--- It only counts once you leave the box or press Enter, so half-typed numbers are never used.
-local numPend = {}
-function C.NumBox(label, cur, lo, hi, width, step)
-    local v = { numPend[label] or cur }
-    imgui.SetNextItemWidth(width or 100)
-    if (imgui.InputInt(label, v, step or 1, (step or 1) * 10)) then numPend[label] = v[1] end
-    local n = numPend[label]
-    if (n == nil) then return nil end
-    local ok, active = pcall(imgui.IsItemActive)
-    if (ok and active) then return nil end
-    numPend[label] = nil
-    n = math.max(lo, math.min(hi, math.floor(tonumber(n) or cur)))
-    if (n == cur) then return nil end
-    return n
+-- A whole number on one slider: drag up to mx, type or - / + up to hi. Returns the new value or nil.
+function C.NumSlider(label, cur, lo, mx, hi, width)
+    local v = { cur }
+    imgui.SetNextItemWidth(width or 160)
+    if (imgui.SliderInt(label, v, lo, mx, nil, nil, hi) and v[1] ~= cur) then return v[1] end
+    return nil
 end
 function C.Combo(id, cur, list, width)
     if (width) then imgui.SetNextItemWidth(width) end

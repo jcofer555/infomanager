@@ -218,7 +218,7 @@ local function DrawReminder()
                     end
                 end
                 -- Or any number of minutes you type.
-                local sm = C.NumBox('min##rsnm' .. i, tonumber(S.remind.snoozeMin) or 10, 1, 1440, 90)
+                local sm = C.NumSlider('min##rsnm' .. i, tonumber(S.remind.snoozeMin) or 10, 1, 120, 1440, 140)
                 if (sm ~= nil) then S.remind.snoozeMin = sm; Save() end
                 imgui.SameLine()
                 if (imgui.SmallButton('Snooze##rsnb' .. i)) then
@@ -614,7 +614,7 @@ local function DrawReminderSettings()
         if (imgui.RadioButton(o[1] .. '##rstay' .. i, (tonumber(S.remind.stay) or 0) == o[2])) then S.remind.stay = o[2]; Save() end
     end
     C.Tip('A popup that closes by itself stays away until you zone. The popup also has Snooze (5 min to 2 hours, or minutes you type), Until I zone, Until reload and Turn off.')
-    local st = C.NumBox('seconds (0 = until I answer it)##rstayn', tonumber(S.remind.stay) or 0, 0, 86400, 110)
+    local st = C.NumSlider('seconds (0 = until I answer it)##rstayn', tonumber(S.remind.stay) or 0, 0, 600, 86400)
     if (st ~= nil) then S.remind.stay = st; Save() end
     if (next(snoozeUntil) ~= nil or next(dismissZone) ~= nil or next(dismissLoad) ~= nil) then
         if (imgui.SmallButton('Clear snoozes##rclr')) then snoozeUntil, dismissZone, dismissLoad = {}, {}, {}; cache.t = 0 end
