@@ -142,8 +142,8 @@ function info.DrawSeekers()
     if (#rows == 0) then imgui.TextDisabled('Nobody near you has it up right now.'); return end
     for i, r in ipairs(rows) do
         imgui.Text(r.name)
-        if (r.dist ~= nil) then imgui.SameLine(130); imgui.TextDisabled(string.format('%.0f yalms', r.dist)) end
-        imgui.SameLine(210)
+        if (r.dist ~= nil) then imgui.SameLine(info.Px(130)); imgui.TextDisabled(string.format('%.0f yalms', r.dist)) end
+        imgui.SameLine(info.Px(210))
         if (imgui.SmallButton('Tell##sktell' .. i)) then tell.to, tell.msg[1] = r.name, ''; imgui.OpenPopup('##sktellpop') end
         C.Tip('Type a /tell to ' .. r.name .. ' and send it.')
         imgui.SameLine()
@@ -159,7 +159,7 @@ function info.DrawSeekers()
     end
     if (imgui.BeginPopup('##sktellpop')) then
         imgui.Text('Tell ' .. (tell.to or '?') .. ':')
-        imgui.SetNextItemWidth(320)
+        imgui.SetNextItemWidth(info.Px(320))
         if (imgui.IsWindowAppearing()) then imgui.SetKeyboardFocusHere() end
         local enter = imgui.InputText('##sktellmsg', tell.msg, 120, ImGuiInputTextFlags_EnterReturnsTrue or 32)
         if ((enter or imgui.Button('Send##sktellsend')) and tell.to ~= nil and tell.msg[1]:gsub('%s', '') ~= '') then

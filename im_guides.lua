@@ -123,8 +123,8 @@ local function Draw()
     if (upd.msg) then imgui.SameLine(); imgui.TextDisabled(upd.msg) end
     if (#G.data == 0) then imgui.Text('guides_data.lua was not found (it should be next to infomanager.lua).'); return end
     local grp = G.data[G.group] or G.data[1]
-    imgui.Text('Kind:'); imgui.SameLine(90)
-    imgui.SetNextItemWidth(220)
+    imgui.Text('Kind:'); imgui.SameLine(info.Px(90))
+    imgui.SetNextItemWidth(info.Px(220))
     if (imgui.BeginCombo('##gdgroup', grp.group)) then
         for _, p in ipairs(info.ABC(G.data, function(g) return g.group end)) do local i, g = p[1], p[2]
             if (imgui.Selectable(g.group .. '##gdg' .. i, i == G.group)) then G.group, G.page = i, 1 end
@@ -133,16 +133,16 @@ local function Draw()
     end
     grp = G.data[G.group] or G.data[1]
     local page = grp.pages[G.page] or grp.pages[1]
-    imgui.Text('Guide:'); imgui.SameLine(90)
-    imgui.SetNextItemWidth(320)
+    imgui.Text('Guide:'); imgui.SameLine(info.Px(90))
+    imgui.SetNextItemWidth(info.Px(320))
     if (imgui.BeginCombo('##gdpage', page and page.title or '')) then
         for _, pp in ipairs(info.ABC(grp.pages)) do local i, p = pp[1], pp[2]
             if (imgui.Selectable(p.title .. '##gdp' .. i, i == G.page)) then G.page = i end
         end
         imgui.EndCombo()
     end
-    imgui.Text('Search:'); imgui.SameLine(90)
-    imgui.SetNextItemWidth(220)
+    imgui.Text('Search:'); imgui.SameLine(info.Px(90))
+    imgui.SetNextItemWidth(info.Px(220))
     imgui.InputText('##gdsearch', G.search, 64)
     imgui.SameLine()
     imgui.Checkbox('Only lines with items I have##gdown', G.ownedOnly)

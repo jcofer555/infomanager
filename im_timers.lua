@@ -244,6 +244,7 @@ function M.DrawOverlay()
     if (not ovMoving) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove or 4) end
     flags = bit.bor(flags, C.Layer('timers'))
     pcall(info.snap.Before, 'infomanager:timers')
+    C.TextBegin('timers')
     if (imgui.Begin('Timers##imtimersov', { true }, flags)) then
         pcall(info.snap.After, 'infomanager:timers')
         -- Each row's text first, so the Share buttons can line up in one column on the right.
@@ -285,6 +286,7 @@ function M.DrawOverlay()
         if (ovDirty and not imgui.IsMouseDown(0)) then ovDirty = false; Save() end
     end
     imgui.End()
+    C.TextEnd()
     info.theme.Pop(th)
 end
 
@@ -307,20 +309,20 @@ local function ClearForm()
 end
 
 local function DrawForm()
-    imgui.SetNextItemWidth(180)
+    imgui.SetNextItemWidth(info.Px(180))
     imgui.InputText('Name##tmname', F.name, 48)
     imgui.SameLine()
-    imgui.SetNextItemWidth(220)
+    imgui.SetNextItemWidth(info.Px(220))
     imgui.InputText('Note##tmnote', F.note, 96)
     imgui.Checkbox('Once every Vana\'diel day##tmvday', F.vday)
     C.Tip('Goes off once per game day (every 57 min 36 s of real time) at the game hour you pick, and keeps repeating.\n0 = midnight, when the day changes.')
     if (F.vday[1]) then
-        imgui.SameLine(); imgui.SetNextItemWidth(160)
+        imgui.SameLine(); imgui.SetNextItemWidth(info.Px(160))
         imgui.SliderInt('game hour (0-23)##tmvhour', F.vhour, 0, 23)
     else
-    imgui.SetNextItemWidth(70); imgui.InputInt('h##tmh', F.h, 1, 1)
-    imgui.SameLine(); imgui.SetNextItemWidth(70); imgui.InputInt('m##tmm', F.m, 1, 5)
-    imgui.SameLine(); imgui.SetNextItemWidth(70); imgui.InputInt('s##tms', F.s, 1, 10)
+    imgui.SetNextItemWidth(info.Px(70)); imgui.InputInt('h##tmh', F.h, 1, 1)
+    imgui.SameLine(); imgui.SetNextItemWidth(info.Px(70)); imgui.InputInt('m##tmm', F.m, 1, 5)
+    imgui.SameLine(); imgui.SetNextItemWidth(info.Px(70)); imgui.InputInt('s##tms', F.s, 1, 10)
     F.h[1] = math.max(0, math.min(999, F.h[1])); F.m[1] = math.max(0, math.min(59, F.m[1])); F.s[1] = math.max(0, math.min(59, F.s[1]))
     imgui.SameLine()
     imgui.TextDisabled('Quick:')
@@ -393,7 +395,7 @@ local function TimerActions(t, i, st, now)
     if (t.from == 'Reminders') then
         OptionsButton(t, i)
         imgui.SameLine()
-        imgui.TextDisabled(tostring(t.auto):sub(1, 3) == 'it:' and 'from Reminders > Food' or 'from Reminders > Effects')
+        imgui.TextDisabled(tostring(t.auto):sub(1, 3) == 'it:' and 'from Reminders > Items' or 'from Reminders > Effects')
         if (not t.vday) then
             imgui.SameLine()
             if (imgui.SmallButton('Restart##tmrs' .. i)) then t.ends = NextEnds(t, now); t.told = nil; t.alerted = nil; Save() end

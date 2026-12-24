@@ -139,25 +139,25 @@ function M.Draw()
 
     local LX = 110
     local p, list
-    imgui.Text('Show:'); imgui.SameLine(LX)
+    imgui.Text('Show:'); imgui.SameLine(info.Px(LX))
     list = { { 'Joins and leaves' }, { 'People' } }
     p = gh.Combo('##ptview', 'Show', H.view, list)
     if (p) then H.view = p[1] end
     if (H.view == 'Joins and leaves') then
-        imgui.Text('Event:'); imgui.SameLine(LX)
+        imgui.Text('Event:'); imgui.SameLine(info.Px(LX))
         list = { { 'Joins, leaves and moves' }, { 'Joined', 'Joined' }, { 'Left', 'Left' }, { 'Moved', 'Moved' } }
         p = gh.Combo('##ptev', 'Event', H.fEv or 'Joins, leaves and moves', list)
         if (p) then H.fEv = p[2] end
     end
-    imgui.Text('Party:'); imgui.SameLine(LX)
+    imgui.Text('Party:'); imgui.SameLine(info.Px(LX))
     list = { { 'All parties' } }
     for i, n in ipairs(PARTY_NAMES) do list[#list + 1] = { n, i } end
     p = gh.Combo('##ptparty', 'Party', H.fParty and PARTY_NAMES[H.fParty] or 'All parties', list)
     if (p) then H.fParty = p[2] end
-    imgui.Text('Date:'); imgui.SameLine(LX)
+    imgui.Text('Date:'); imgui.SameLine(info.Px(LX))
     gh.DateCombo('##ptdate', H, months)
-    imgui.Text('Search:'); imgui.SameLine(LX)
-    imgui.SetNextItemWidth(220)
+    imgui.Text('Search:'); imgui.SameLine(info.Px(LX))
+    imgui.SetNextItemWidth(info.Px(220))
     imgui.InputText('##ptsearch', H.search, 64)
     imgui.SameLine(); imgui.TextDisabled('a name or job')
     if (imgui.Button('Clear filters##pt')) then H.fEv, H.fParty, H.fDate, H.fMonth, H.search[1] = nil, nil, 0, nil, '' end

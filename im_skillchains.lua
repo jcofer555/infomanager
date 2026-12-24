@@ -92,8 +92,8 @@ local function ResultColor(r)
 end
 
 local function TypeCombo(id, cur, label)
-    imgui.Text(label); imgui.SameLine(130)
-    imgui.SetNextItemWidth(170)
+    imgui.Text(label); imgui.SameLine(info.Px(130))
+    imgui.SetNextItemWidth(info.Px(170))
     local pick = cur
     if (imgui.BeginCombo(id, cur or 'Any weapon')) then
         if (imgui.Selectable('Any weapon##' .. id, cur == nil)) then pick = nil end
@@ -108,8 +108,8 @@ end
 local function DrawAfter()
     UI.tOpen = TypeCombo('##scto', UI.tOpen, 'Opener weapon:')
     UI.tClose = TypeCombo('##sctc', UI.tClose, 'Closer weapon:')
-    imgui.Text('Search:'); imgui.SameLine(130)
-    imgui.SetNextItemWidth(170)
+    imgui.Text('Search:'); imgui.SameLine(info.Px(130))
+    imgui.SetNextItemWidth(info.Px(170))
     imgui.InputText('##scsearch', UI.search, 48)
     local q = UI.search[1]:lower()
     local avail = imgui.GetContentRegionAvail()
@@ -189,8 +189,8 @@ local function DrawAfter()
 end
 
 local function DrawMake()
-    imgui.Text('Skillchain:'); imgui.SameLine(130)
-    imgui.SetNextItemWidth(170)
+    imgui.Text('Skillchain:'); imgui.SameLine(info.Px(130))
+    imgui.SetNextItemWidth(info.Px(170))
     if (imgui.BeginCombo('##scres', UI.result .. ' ' .. LevelText(UI.result))) then
         for _, r in ipairs(RESULTS) do
             if (imgui.Selectable(r .. ' ' .. LevelText(r) .. '##scr' .. r, UI.result == r)) then UI.result = r end

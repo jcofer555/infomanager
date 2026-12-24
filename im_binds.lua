@@ -266,23 +266,23 @@ local function DrawTab()
         if (imgui.Button((F.pending and 'Record again' or 'Record a button or key') .. '##bindrec')) then rec = {}; F.pending = nil end
         if (F.pending) then imgui.SameLine(); C.Green(Describe({ dev = F.pending.dev, btn = F.pending.btn, hold = F.pending.hold, count = 1 })) end
     end
-    imgui.SetNextItemWidth(120)
+    imgui.SetNextItemWidth(info.Px(120))
     imgui.SliderInt('Presses##bindcnt', F.count, 1, 5)
     if (imgui.RadioButton('Run a command##bindac', F.action == 'cmd')) then F.action = 'cmd' end
     imgui.SameLine()
     if (imgui.RadioButton('Show / hide a window##bindaw', F.action == 'win')) then F.action = 'win' end
     if (F.action == 'cmd') then
-        imgui.SetNextItemWidth(320)
+        imgui.SetNextItemWidth(info.Px(320))
         imgui.InputText('Command##bindcmd', F.cmd, 200)
         C.Tip('Any slash command, e.g. /xmacro or /ma "Cure" <me>. Several: separate with ;')
     else
-        imgui.SetNextItemWidth(260)
+        imgui.SetNextItemWidth(info.Px(260))
         if (imgui.BeginCombo('Window##bindwin', WINDOWS[F.win][2])) then
             for _, p in ipairs(info.ABC(WINDOWS, function(w) return w[2] end)) do local i, w = p[1], p[2]; if (imgui.Selectable(w[2], i == F.win)) then F.win = i end end
             imgui.EndCombo()
         end
     end
-    imgui.SetNextItemWidth(200)
+    imgui.SetNextItemWidth(info.Px(200))
     imgui.InputText('Name (optional)##bindlbl', F.label, 60)
     local nb = F.pending and { dev = F.pending.dev, btn = F.pending.btn, hold = F.pending.hold, count = F.count[1] } or nil
     if (nb) then
@@ -315,7 +315,7 @@ local function DrawTab()
     if (F.msg) then imgui.SameLine(); imgui.TextDisabled(F.msg) end
     imgui.Spacing()
     local g = { math.floor(S.gap * 1000 + 0.5) }
-    imgui.SetNextItemWidth(160)
+    imgui.SetNextItemWidth(info.Px(160))
     if (imgui.SliderInt('Max time between presses (ms)##bindgap', g, 200, 1000)) then S.gap = g[1] / 1000; Save() end
     C.Tip('Presses closer together than this count as one pattern. The binding runs this long after your last press.')
 end

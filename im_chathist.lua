@@ -243,15 +243,15 @@ function M.Draw()
 
     local LX = 110
     local p, list
-    imgui.Text('Channel:'); imgui.SameLine(LX)
+    imgui.Text('Channel:'); imgui.SameLine(info.Px(LX))
     list = { { 'All channels' } }
     for _, c in ipairs(CHANNELS) do list[#list + 1] = { c, c } end
     p = gh.Combo('##chch', 'Channel', H.fCh or 'All channels', list)
     if (p) then H.fCh = p[2] end
-    imgui.Text('Date:'); imgui.SameLine(LX)
+    imgui.Text('Date:'); imgui.SameLine(info.Px(LX))
     gh.DateCombo('##chdate', H, months)
-    imgui.Text('Search:'); imgui.SameLine(LX)
-    imgui.SetNextItemWidth(220)
+    imgui.Text('Search:'); imgui.SameLine(info.Px(LX))
+    imgui.SetNextItemWidth(info.Px(220))
     imgui.InputText('##chsearch', H.search, 64)
     imgui.SameLine(); imgui.TextDisabled('a name or words')
     if (imgui.Button('Clear filters##ch')) then H.fChar, H.fCh, H.fDate, H.fMonth, H.search[1] = nil, nil, 0, nil, '' end

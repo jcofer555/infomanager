@@ -287,10 +287,11 @@ local function DrawReminder()
     imgui.SetNextWindowSize({ 360, 0 }, ImGuiCond_FirstUseEver or 4)
     local flags = bit.bor(ImGuiWindowFlags_NoCollapse or 32, ImGuiWindowFlags_AlwaysAutoResize or 64)
     flags = bit.bor(flags, C.Layer('remind'))
+    C.TextBegin('remind')
     if (C.Begin('Item reminder##imremind', nil, flags)) then
         for i, m in ipairs(miss) do
             imgui.TextColored({ 1.0, 0.75, 0.3, 1 }, Line(m))
-            imgui.SetNextItemWidth(110)
+            imgui.SetNextItemWidth(info.Px(110))
             if (imgui.BeginCombo('##rsn' .. i, 'Snooze...')) then
                 for _, sn in ipairs(SNOOZE) do
                     if (imgui.Selectable(sn[1] .. '##rsn' .. i .. sn[2])) then
@@ -334,6 +335,7 @@ local function DrawReminder()
         end
     end
     C.End()
+    C.TextEnd()
 end
 
 info.tallyIconW = function() return S.remind.icons and 16 or 0 end
@@ -361,7 +363,7 @@ info.tallyAfter = function(p)
                     dl:AddCircle({ cx, cy }, r, U32(hover and { 1, 1, 1, 0.9 } or { 1, 1, 1, 0.35 }), 12, 1.2)
                 end
                 if (hover) then
-                    pcall(imgui.SetTooltip, on and 'Reminder on (its options are in Reminders > Food). Click to turn off.'
+                    pcall(imgui.SetTooltip, on and 'Reminder on (its options are in Reminders > Items). Click to turn off.'
                         or 'Click to be reminded when you have none of this outside town.')
                 end
                 p.clicks[#p.clicks + 1] = { rect[1], rect[2], rect[3], rect[4], function()
@@ -466,6 +468,7 @@ local function DrawBags()
     if (not bagsMoving) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove or 4) end
     flags = bit.bor(flags, C.Layer('bags'))
     pcall(info.snap.Before, 'infomanager:bags')
+    C.TextBegin('bags')
     if (imgui.Begin('Bags##imbagswin', { true }, flags)) then
         pcall(info.snap.After, 'infomanager:bags')
         do
@@ -481,6 +484,7 @@ local function DrawBags()
         SavePos()
     end
     imgui.End()
+    C.TextEnd()
     info.theme.Pop(th)
 end
 
@@ -559,14 +563,14 @@ local function DrawGilGoal()
     if (not S.gilGoal.on) then return end
     imgui.Indent(16)
     local a = { tonumber(S.gilGoal.amount) or 0 }
-    imgui.SetNextItemWidth(160)
+    imgui.SetNextItemWidth(info.Px(160))
     if (imgui.InputInt('Amount##ggamt', a, 10000, 100000)) then S.gilGoal.amount = math.max(0, a[1]); S.gilGoal.told = {}; Save() end
     local c = { S.gilGoal.chat == true }
     if (imgui.Checkbox('Chat message##ggchat', c)) then S.gilGoal.chat = c[1]; Save() end
     if (S.gilGoal.chat) then
         imgui.SameLine()
         local t = { S.gilGoal.text or '' }
-        imgui.SetNextItemWidth(260)
+        imgui.SetNextItemWidth(info.Px(260))
         if (imgui.InputText('##ggtext', t, 120)) then S.gilGoal.text = t[1]; Save() end
         C.Tip('{gil} becomes your gil amount.')
     end
@@ -581,14 +585,14 @@ local function DrawGilLow()
     if (not g.on) then return end
     imgui.Indent(16)
     local a = { tonumber(g.amount) or 0 }
-    imgui.SetNextItemWidth(160)
+    imgui.SetNextItemWidth(info.Px(160))
     if (imgui.InputInt('Amount##glamt', a, 10000, 100000)) then g.amount = math.max(0, a[1]); g.told = {}; Save() end
     local c = { g.chat == true }
     if (imgui.Checkbox('Chat message##glchat', c)) then g.chat = c[1]; Save() end
     if (g.chat) then
         imgui.SameLine()
         local t = { g.text or '' }
-        imgui.SetNextItemWidth(260)
+        imgui.SetNextItemWidth(info.Px(260))
         if (imgui.InputText('##gltext', t, 120)) then g.text = t[1]; Save() end
         C.Tip('{gil} becomes your gil amount, {amount} the amount you set.')
     end
@@ -663,7 +667,7 @@ local function DrawSettings()
         if (imgui.SmallButton('Default order##bgdef')) then S.bags.order = nil; Save() end
         imgui.TreePop()
     end
-    imgui.PushItemWidth(120)
+    imgui.PushItemWidth(info.Px(120))
     local t1, t2 = { tonumber(S.bags.t1) or 75 }, { tonumber(S.bags.t2) or 90 }
     if (imgui.SliderInt('Warning from % full', t1, 1, 100)) then S.bags.t1 = t1[1]; Save() end
     if (imgui.SliderInt('Danger from % full', t2, 1, 100)) then S.bags.t2 = t2[1]; Save() end
@@ -694,7 +698,7 @@ local function DrawReminderOptions(d)
     if (WARP_KEYS[key]) then imgui.TextDisabled('Instant Warp and Warp Cudgel are one reminder: apart from the name and jobs, they share these options.') end
     local cur = 1
     for i, m in ipairs(MODES) do if (m[1] == j.mode) then cur = i end end
-    imgui.SetNextItemWidth(200)
+    imgui.SetNextItemWidth(info.Px(200))
     if (imgui.BeginCombo('Jobs##rjm' .. key, MODES[cur][2])) then
         for i, m in ipairs(MODES) do
             if (imgui.Selectable(m[2] .. '##rjm' .. key .. i, i == cur)) then j.mode = m[1]; Save(); cache.t = 0 end
@@ -837,6 +841,11 @@ local function DrawRemindersR()
     end, 'the reminder options, each item\'s too (your reminders, their names and jobs are kept)')
 end
 local function DrawGilR()
+    local shown = { info.settings.On('tally') }
+    if (imgui.Checkbox('Show the gil panel##setgilpanel', shown)) then info.settings.Set('off', 'tally', shown[1]) end
+    C.Tip('The small Gil, Items and Cooldowns windows on screen. Each one also has its own Show / Hide button on the Show / Hide bar.')
+    if (not shown[1]) then imgui.SameLine(); imgui.TextDisabled('(hidden: the settings below apply when it is shown)') end
+    imgui.Separator()
     DrawGilSession()
     imgui.Separator()
     imgui.Text('Gil alerts')

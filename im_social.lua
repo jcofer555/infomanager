@@ -404,7 +404,7 @@ local function DrawList(list, isFriends)
         if (fr == nil) then F.keyFor = nil; return end
         imgui.Text('Location key for ' .. fr.name .. ':')
         imgui.SameLine()
-        imgui.SetNextItemWidth(170)
+        imgui.SetNextItemWidth(info.Px(170))
         imgui.InputText('##frkey', F.key, 64, ImGuiInputTextFlags_Password or 0)
         imgui.SameLine()
         if (imgui.SmallButton('Make one##frkeymk')) then
@@ -444,10 +444,10 @@ local function DrawFriends()
             C.Orange('Location server can\'t be reached' .. (share.downSince and (' since ' .. os.date('%H:%M', share.downSince)) or '') .. ': ' .. share.status)
         end
     end
-    imgui.SetNextItemWidth(140)
+    imgui.SetNextItemWidth(info.Px(140))
     imgui.InputText('Name##fradd', F.add, 32)
     imgui.SameLine()
-    imgui.SetNextItemWidth(160)
+    imgui.SetNextItemWidth(info.Px(160))
     imgui.InputText('Note##frnote', F.note, 64)
     imgui.SameLine()
     local function add(list, other)
@@ -484,7 +484,7 @@ local function DrawFriends()
     end
     imgui.Separator()
     imgui.Text('Friends')
-    imgui.SetNextItemWidth(300)
+    imgui.SetNextItemWidth(info.Px(300))
     imgui.InputText('Message for Tell##frmsg', F.msg, 120)
     DrawList(S.friends, true)
     imgui.TextDisabled('Location sharing (server, helper): Settings > Helpers.')
@@ -534,10 +534,10 @@ M.present = function()
     if (on) then pcall(ScanWhere); pcall(ShareTick) end
 end
 local function DrawBlacklist()
-    imgui.SetNextItemWidth(140)
+    imgui.SetNextItemWidth(info.Px(140))
     imgui.InputText('Name##bladd', F.badd, 32)
     imgui.SameLine()
-    imgui.SetNextItemWidth(160)
+    imgui.SetNextItemWidth(info.Px(160))
     imgui.InputText('Note##blnote', F.bnote, 64)
     imgui.SameLine()
     if (imgui.Button('Blacklist##bladdbtn')) then
@@ -570,7 +570,7 @@ local function DrawBlacklist()
     if (S.blackReply) then
         imgui.SameLine()
         local bt = { S.blackReplyText or '' }
-        imgui.SetNextItemWidth(260)
+        imgui.SetNextItemWidth(info.Px(260))
         if (imgui.InputText('##frblreptxt', bt, 120)) then S.blackReplyText = bt[1]; Save() end
     end
     -- What the blacklist stopped, newest first (kept up to 200).
@@ -600,7 +600,7 @@ local function DrawShareSettings()
     local v = { S.share.on == true }
     if (imgui.Checkbox('Share my location and show theirs##shon', v)) then S.share.on = v[1]; share.outAt = -100; Save() end
     local url = { S.share.url or '' }
-    imgui.SetNextItemWidth(360)
+    imgui.SetNextItemWidth(info.Px(360))
     if (imgui.InputText('Server address##shurl', url, 200)) then S.share.url = url[1]; share.sentOff = false; share.outAt = -100; Save() end
     C.Tip('Your server\'s address, like https://im.yourdomain.com (adding /im_friends.php is fine too)')
     imgui.TextDisabled('Each friend gets their own location key: click Key on their row on the Friends tab. They put the same key on your row.')
@@ -621,7 +621,7 @@ local function DrawShareSettings()
         if (not any) then C.Orange('Give a friend a location key (Key on their row) to share with them.') end
     end
 end
--- Shown inside the Lists combined tab by default (Settings > Arrange tabs).
+-- Shown inside the Lists combined tab by default (Settings > General > Arrange tabs).
 M.tabs = { { name = 'Friends', draw = DrawFriends }, { name = 'Blacklist', draw = DrawBlacklist } }
 local function DrawShareR()
     imgui.Text('Share Locations')

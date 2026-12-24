@@ -173,16 +173,16 @@ function M.Draw()
         for _, v in ipairs(gh.SortedSet(set)) do list[#list + 1] = { v, v } end
         return gh.Combo(id, label, cur or allLabel, list)
     end
-    imgui.Text('Who:'); imgui.SameLine(LX)
+    imgui.Text('Who:'); imgui.SameLine(info.Px(LX))
     p = SetCombo('##cbwho', 'Who', 'Everyone', whos, H.fWho); if (p) then H.fWho = p[2] end
-    imgui.Text('Type:'); imgui.SameLine(LX)
+    imgui.Text('Type:'); imgui.SameLine(info.Px(LX))
     p = SetCombo('##cbtype', 'Type', 'All types', types, H.fType); if (p) then H.fType = p[2] end
-    imgui.Text('Target:'); imgui.SameLine(LX)
+    imgui.Text('Target:'); imgui.SameLine(info.Px(LX))
     p = SetCombo('##cbtarget', 'Target', 'All targets', targets, H.fTarget); if (p) then H.fTarget = p[2] end
-    imgui.Text('Date:'); imgui.SameLine(LX)
+    imgui.Text('Date:'); imgui.SameLine(info.Px(LX))
     gh.DateCombo('##cbdate', H, months)
-    imgui.Text('Search:'); imgui.SameLine(LX)
-    imgui.SetNextItemWidth(220)
+    imgui.Text('Search:'); imgui.SameLine(info.Px(LX))
+    imgui.SetNextItemWidth(info.Px(220))
     imgui.InputText('##cbsearch', H.search, 64)
     imgui.SameLine(); imgui.TextDisabled('a name, spell, weapon skill...')
     if (imgui.Button('Clear filters##cb')) then H.fWho, H.fType, H.fTarget, H.fDate, H.fMonth, H.search[1] = nil, nil, nil, 0, nil, '' end

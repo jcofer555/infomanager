@@ -1210,6 +1210,8 @@ end
 -- BeginChild that works on every imgui build Ashita ships: newer builds take child flags (a
 -- number) as the third argument, older ones a border boolean; a wrong type throws. The first form
 -- that works is remembered. Borders are dropped only if neither form is accepted.
+-- A fixed width or column spot (n pixels at the normal text size), sized to the text of the window being drawn.
+function info.Px(n) return math.floor(n * (info.textScale or 1) + 0.5) end
 function info.BeginChild(id, size, border)
     if (border and info.childArg ~= false) then
         local arg = info.childArg
@@ -1273,24 +1275,6 @@ function info.SortRows(rows, st, keys)
     return rows
 end
 -- ===== end Sortable table headers =====
-
--- Lights up the whole table row under the mouse. Call right after moving to a row's first column.
--- w = the table's width, h = the height of the row's tallest item. Goes by mouse position rather
--- than a full-width Selectable, so the row stays lit over its checkbox and tooltips still work.
-function info.HoverRow(w, h)
-    pcall(function()
-        if (not imgui.IsWindowHovered()) then return end
-        local mx, my = imgui.GetMousePos()
-        if (type(mx) == 'table') then mx, my = mx.x or mx[1], mx.y or mx[2] end
-        local x, y = imgui.GetCursorScreenPos()
-        if (type(x) == 'table') then x, y = x.x or x[1], x.y or x[2] end
-        local pad = 2 -- imgui's default cell padding
-        pcall(function() pad = tonumber(imgui.GetStyle().CellPadding.y) or pad end)
-        if (mx >= x - pad and mx < x + w and my >= y - pad and my < y + h + pad) then
-            imgui.TableSetBgColor(ImGuiTableBgTarget_RowBg1 or 2, imgui.GetColorU32({ 0.5, 0.65, 0.9, 0.30 }))
-        end
-    end)
-end
 
 -- ===== Skills tab helpers (info.skills) =====
 -- Combat, Magic and Crafting skills share one Skills tab, each in its own collapsible section.
@@ -1487,8 +1471,6 @@ end)()
 
 local function DrawSkillTable(id, names, data, isCraft, d)
     local labels = isCraft and { 'Skill', 'Level', 'Rank', 'Maxed', 'Per hour' } or { 'Skill', 'Level', 'Highest', 'Maxed', 'Per hour' }
-    local tableW = imgui.GetContentRegionAvail()
-    if (type(tableW) == 'table') then tableW = tableW.x or tableW[1] end
     if (imgui.BeginTable(id, #labels, ImGuiTableFlags_RowBg)) then
         for _, l in ipairs(labels) do imgui.TableSetupColumn(l) end
         local st = info.SortHeader(id, labels)
@@ -1520,7 +1502,6 @@ local function DrawSkillTable(id, names, data, isCraft, d)
             local e = data and data[sid]
             imgui.TableNextRow()
             imgui.TableSetColumnIndex(0)
-            info.HoverRow(tableW, imgui.GetFrameHeight()) -- the Per hour checkbox is the tallest item
             imgui.Text(names[sid])
             imgui.TableSetColumnIndex(1)
             textTip(info.skills.LevelText(d, sid, e))
@@ -2050,7 +2031,7 @@ function M.Draw(d)
     end
     imgui.Text('Channel:')
     imgui.SameLine()
-    imgui.PushItemWidth(120)
+    imgui.PushItemWidth(info.Px(120))
     local cur = tonumber(c.channel) or 3
     if (imgui.BeginCombo('##sharechan', (CHANNELS[cur] or CHANNELS[3])[1])) then
         for _, p in ipairs(info.ABC(CHANNELS)) do local i, ch = p[1], p[2]
@@ -2062,7 +2043,7 @@ function M.Draw(d)
     if ((CHANNELS[cur] or {})[1] == 'Tell') then
         imgui.SameLine()
         M.tell = M.tell or { tostring(c.tell or '') }
-        imgui.PushItemWidth(140)
+        imgui.PushItemWidth(info.Px(140))
         if (imgui.InputText('Name##sharetell', M.tell, 32)) then c.tell = M.tell[1]; info.SaveWindowSettings() end
         imgui.PopItemWidth()
     end
@@ -2085,6 +2066,7 @@ end)()
 -- Draws one currency table, listing only values that are not 0. Returns how many rows were shown.
 local function DrawCurrencyTable(id, layout, values, extra, gil)
     local shown = 0
+    if (info.C) then info.C.HoverTable(id) end -- the row under the mouse lights up
     if (imgui.BeginTable(id, 2, ImGuiTableFlags_RowBg)) then
         for _, f in ipairs(layout) do
             local stored = values and values[f[3]] or 0
@@ -2175,17 +2157,17 @@ local function DrawRank(d)
         d.rank = d.rank or { rank = 0, points = 0 }
         local rr = d.rank
         local changed = false
-        imgui.Text('Nation'); imgui.SameLine(110); imgui.SetNextItemWidth(160)
+        imgui.Text('Nation'); imgui.SameLine(info.Px(110)); imgui.SetNextItemWidth(info.Px(160))
         if (imgui.BeginCombo('##ranknation', NationNames[rr.nation] or 'Unknown')) then
             for i = 0, 2 do
                 if (imgui.Selectable(NationNames[i] .. '##rn' .. i, rr.nation == i)) then rr.nation = i; changed = true end
             end
             imgui.EndCombo()
         end
-        imgui.Text('Rank'); imgui.SameLine(110); imgui.SetNextItemWidth(160)
+        imgui.Text('Rank'); imgui.SameLine(info.Px(110)); imgui.SetNextItemWidth(info.Px(160))
         local rv = { tonumber(rr.rank) or 0 }
         if (imgui.InputInt('##rankrank', rv)) then rr.rank = math.max(0, math.min(10, rv[1])); changed = true end
-        imgui.Text('Rank points'); imgui.SameLine(110); imgui.SetNextItemWidth(160)
+        imgui.Text('Rank points'); imgui.SameLine(info.Px(110)); imgui.SetNextItemWidth(info.Px(160))
         local pv = { tonumber(rr.points) or 0 }
         if (imgui.InputInt('##rankpoints', pv, 100, 1000)) then rr.points = math.max(0, pv[1]); changed = true end
         if (changed) then rr.src = 'manual'; rr.updated = os.time(); SaveInfo() end
@@ -2228,7 +2210,7 @@ local function DrawRank(d)
     if (imgui.BeginPopup('##fameset')) then
         for _, key in ipairs(FameOrder) do
             local f = fame[key]
-            imgui.Text(FameRegions[key]); imgui.SameLine(260); imgui.SetNextItemWidth(95)
+            imgui.Text(FameRegions[key]); imgui.SameLine(info.Px(260)); imgui.SetNextItemWidth(info.Px(95))
             local v = { (f and f.level) or 0 }
             if (imgui.InputInt('##fame' .. key, v)) then
                 local lvl = math.max(0, math.min(9, v[1]))
@@ -2433,20 +2415,20 @@ local function DrawResets(d)
     for _, n in ipairs(EcoOrder) do
         if (done[n]) then
             imgui.TextDisabled(EcoNames[n])
-            imgui.SameLine(120)
+            imgui.SameLine(info.Px(120))
             imgui.TextDisabled(EcoNotes[n])
-            imgui.SameLine(250)
+            imgui.SameLine(info.Px(250))
             imgui.TextDisabled(EcoSneak[n])
         else
             imgui.Text(EcoNames[n])
-            imgui.SameLine(120)
+            imgui.SameLine(info.Px(120))
             imgui.Text(EcoNotes[n])
-            imgui.SameLine(250)
+            imgui.SameLine(info.Px(250))
             imgui.Text(EcoSneak[n])
         end
         -- Yell for a party for this nation: {Summoner} {Looking for Party} Eco <nation> {/tell}
         -- ({...} are sent as auto-translate phrases).
-        imgui.SameLine(400)
+        imgui.SameLine(info.Px(400))
         -- First click asks what you are: Summoner, Puller or both; that goes at the front of the yell.
         if (imgui.SmallButton('Yell LFP##ecoyell' .. n)) then imgui.OpenPopup('ecoyellpop' .. n) end
         if (imgui.IsItemHovered()) then imgui.SetTooltip('Yells: <{Summoner} / {Fisherman} / {Summoner} or {Fisherman}> {Looking for Party} Eco {' .. EcoNames[n] .. '} {/tell}\nClick to pick which.') end
@@ -2821,7 +2803,7 @@ local function DrawKeyItems(d)
         imgui.TextDisabled('No key item data yet. Run /info on this character.')
         return
     end
-    imgui.Text('Search:'); imgui.SameLine(110); imgui.SetNextItemWidth(220)
+    imgui.Text('Search:'); imgui.SameLine(info.Px(110)); imgui.SetNextItemWidth(info.Px(220))
     imgui.InputText('##kisearch', kiSearch, 64)
     imgui.SameLine(); imgui.TextDisabled('a key item name')
     local filter = (kiSearch[1] or ''):lower()
@@ -3268,17 +3250,17 @@ local function DrawLog(d, kind, areas)
 
     -- Laid out like the History tab: label on the left, narrow boxes (user's ask).
     local LX = 110
-    imgui.Text('Status:'); imgui.SameLine(LX); imgui.SetNextItemWidth(220)
+    imgui.Text('Status:'); imgui.SameLine(info.Px(LX)); imgui.SetNextItemWidth(info.Px(220))
     f.status = DrawFilterCombo('##status' .. kind, StatusOptions, f.status)
-    imgui.Text('Nation / Area:'); imgui.SameLine(LX); imgui.SetNextItemWidth(220)
+    imgui.Text('Nation / Area:'); imgui.SameLine(info.Px(LX)); imgui.SetNextItemWidth(info.Px(220))
     f.area = DrawFilterCombo('##area' .. kind, areaOptions, f.area)
-    imgui.Text('Search:'); imgui.SameLine(LX); imgui.SetNextItemWidth(220)
+    imgui.Text('Search:'); imgui.SameLine(info.Px(LX)); imgui.SetNextItemWidth(info.Px(220))
     imgui.InputText('##search' .. kind, LogSearch[kind], 64)
     imgui.SameLine(); imgui.TextDisabled('a name')
     local filter = (LogSearch[kind][1] or ''):lower()
     imgui.Separator()
 
-    local total = 0
+    local total, groups = 0, {}
     for i, a in ipairs(areas) do
         if (f.area == 1 or f.area - 1 == i) then
             local entries = ApplyMarks(d, AreaEntries(kind, a, raw, f.status), kind, a, f.status)
@@ -3291,49 +3273,78 @@ local function DrawLog(d, kind, areas)
             end
             if (#entries > 0) then
                 total = total + #entries
-                if (f.area == 1) then
-                    imgui.Spacing()
-                    imgui.Text(a.label .. ' (' .. #entries .. ')')
-                    imgui.Separator()
+                groups[#groups + 1] = { a = a, entries = entries }
+            end
+        end
+    end
+    if (total == 0) then
+        imgui.TextDisabled(filter ~= '' and 'No matches.' or 'Nothing to show for this filter.')
+        return
+    end
+    -- One table for every area, so the columns line up all the way down (user's ask). A gold row
+    -- names each area; clicking a header sorts the entries inside each area.
+    local function StatusText(en)
+        if (en.notStarted) then return 'Not started' end
+        if (en.marked) then return 'Completed (marked)' end
+        return en.done and 'Completed' or 'Current'
+    end
+    local id = '##loglist' .. kind
+    if (info.C) then info.C.HoverTable(id) end
+    local statusW, markW = 0, 0
+    pcall(function()
+        for _, t in ipairs({ 'Completed (marked)', 'Status v' }) do statusW = math.max(statusW, info.C.TextW(t)) end
+        markW = info.C.TextW('Mark done') + 12
+    end)
+    if (statusW == 0) then statusW, markW = 130, 80 end
+    local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders)
+    if (imgui.BeginTable(id, 3, flags, { 0, -4 })) then
+        local cols = { kind == 'quests' and 'Quest' or 'Mission', 'Status', 'Mark' }
+        imgui.TableSetupScrollFreeze(0, 1)
+        imgui.TableSetupColumn(cols[1], ImGuiTableColumnFlags_WidthStretch or 8)
+        imgui.TableSetupColumn(cols[2], ImGuiTableColumnFlags_WidthFixed or 16, statusW)
+        imgui.TableSetupColumn(cols[3], ImGuiTableColumnFlags_WidthFixed or 16, markW)
+        local st = info.SortHeader('loglist' .. kind, cols)
+        for _, g in ipairs(groups) do
+            local a = g.a
+            if (f.area == 1) then
+                imgui.TableNextRow()
+                imgui.TableSetColumnIndex(0)
+                imgui.TextColored({ 1.0, 0.8, 0.3, 1.0 }, a.label .. ' (' .. #g.entries .. ')')
+            end
+            info.SortRows(g.entries, st, { function(en) return en.name end, StatusText, function(en) return (not en.done or en.marked) and 1 or 0 end })
+            for _, en in ipairs(g.entries) do
+                imgui.TableNextRow()
+                imgui.TableSetColumnIndex(0)
+                -- Double-click opens the walkthrough from the HorizonXI wiki.
+                if (info.guides.DoubleClickRow(en.name, kind .. a.key .. en.name, info.guides.IsHighlighted(kind, en.name), true)) then
+                    info.guides.OpenEntry(kind, a.key, en.name)
                 end
-                for _, en in ipairs(entries) do
-                    -- Double-click opens the walkthrough from the HorizonXI wiki.
-                    if (info.guides.DoubleClickRow(en.name, kind .. a.key .. en.name, info.guides.IsHighlighted(kind, en.name))) then
-                        info.guides.OpenEntry(kind, a.key, en.name)
-                    end
-                    if (imgui.IsItemHovered()) then imgui.SetTooltip('Double-click for the walkthrough') end
-                    imgui.SameLine()
-                    if (en.notStarted) then
-                        imgui.TextDisabled('[Not started]')
-                    elseif (en.marked) then
-                        imgui.TextColored({ 0.4, 1.0, 0.4, 1.0 }, '[Completed, marked]')
-                    elseif (en.done) then
-                        imgui.TextColored({ 0.4, 1.0, 0.4, 1.0 }, '[Completed]')
-                    else
-                        imgui.TextColored({ 1.0, 0.65, 0.1, 1.0 }, '[Current]')
-                    end
-                    -- Mark done / Unmark by hand (for things done before the addon could see the log).
-                    if (not en.done or en.marked) then
-                        imgui.SameLine()
-                        local bid = '##lm' .. kind .. a.key .. en.name
-                        if (en.marked) then
-                            if (imgui.SmallButton('Unmark' .. bid)) then
-                                d.logManual[kind][a.key][en.name] = nil
-                                SaveInfo()
-                            end
-                        elseif (imgui.SmallButton('Mark done' .. bid)) then
-                            d.logManual = d.logManual or {}
-                            d.logManual[kind] = d.logManual[kind] or {}
-                            d.logManual[kind][a.key] = d.logManual[kind][a.key] or {}
-                            d.logManual[kind][a.key][en.name] = true
+                if (imgui.IsItemHovered()) then imgui.SetTooltip('Double-click for the walkthrough') end
+                imgui.TableSetColumnIndex(1)
+                if (en.notStarted) then imgui.TextDisabled(StatusText(en))
+                elseif (en.done) then imgui.TextColored({ 0.4, 1.0, 0.4, 1.0 }, StatusText(en))
+                else imgui.TextColored({ 1.0, 0.65, 0.1, 1.0 }, StatusText(en)) end
+                imgui.TableSetColumnIndex(2)
+                -- Mark done / Unmark by hand (for things done before the addon could see the log).
+                if (not en.done or en.marked) then
+                    local bid = '##lm' .. kind .. a.key .. en.name
+                    if (en.marked) then
+                        if (imgui.SmallButton('Unmark' .. bid)) then
+                            d.logManual[kind][a.key][en.name] = nil
                             SaveInfo()
                         end
+                    elseif (imgui.SmallButton('Mark done' .. bid)) then
+                        d.logManual = d.logManual or {}
+                        d.logManual[kind] = d.logManual[kind] or {}
+                        d.logManual[kind][a.key] = d.logManual[kind][a.key] or {}
+                        d.logManual[kind][a.key][en.name] = true
+                        SaveInfo()
                     end
                 end
             end
         end
+        imgui.EndTable()
     end
-    if (total == 0) then imgui.TextDisabled(filter ~= '' and 'No matches.' or 'Nothing to show for this filter.') end
 end
 -- ===== end Quests / Missions tabs =====
 
@@ -3507,10 +3518,17 @@ info.guides = (function()
     local function Orange(t) imgui.TextColored({ 1.0, 0.65, 0.1, 1.0 }, t) end
 
     -- A list row that reacts to a double click. Returns true when double-clicked.
-    local function DoubleClickRow(label, id, selected)
+    -- fill: it takes up its whole table cell, and leaves the lighting up to the table's own row highlight.
+    local function DoubleClickRow(label, id, selected, fill)
         local w = imgui.CalcTextSize(label)
         if (type(w) == 'table') then w = w.x or w[1] end
-        imgui.Selectable(label .. '##' .. id, selected == true, ImGuiSelectableFlags_AllowDoubleClick or 4, { (w or 100) + 4, 0 })
+        local clear = fill and selected ~= true
+        if (clear) then
+            imgui.PushStyleColor(ImGuiCol_HeaderHovered, { 0, 0, 0, 0 })
+            imgui.PushStyleColor(ImGuiCol_HeaderActive, { 0, 0, 0, 0 })
+        end
+        imgui.Selectable(label .. '##' .. id, selected == true, ImGuiSelectableFlags_AllowDoubleClick or 4, { fill and 0 or ((w or 100) + 4), 0 })
+        if (clear) then imgui.PopStyleColor(2) end
         return imgui.IsItemHovered() and imgui.IsMouseDoubleClicked(0)
     end
 
@@ -3521,6 +3539,7 @@ info.guides = (function()
         local name = 'Walkthrough##infoguide'
         info.KeepOnTop()
         info.snap.Before('infomanager:guide')
+        if (info.C) then info.C.TextBegin('guide') end
         if (imgui.Begin(name, open, (info.C and info.C.Layer) and info.C.Layer('guide') or 0)) then
             info.snap.After('infomanager:guide')
             info.NoteFocus()
@@ -3536,7 +3555,7 @@ info.guides = (function()
                 imgui.TextDisabled('horizonffxi.wiki/' .. G.title:gsub(' ', '_'))
                 imgui.Separator()
                 if (p.h and #p.h > 0 and imgui.BeginTable('guidehdr', 2, ImGuiTableFlags_RowBg)) then
-                    imgui.TableSetupColumn('Field', ImGuiTableColumnFlags_WidthFixed or 16, 110)
+                    imgui.TableSetupColumn('Field', ImGuiTableColumnFlags_WidthFixed or 16, info.Px(110))
                     imgui.TableSetupColumn('Value')
                     local goTo = nil
                     for fi, f in ipairs(p.h) do
@@ -3599,6 +3618,7 @@ info.guides = (function()
           if (not okB) then imgui.TextWrapped('Error: ' .. tostring(errB)) end
         end
         imgui.End()
+        if (info.C) then info.C.TextEnd() end
         return open[1]
     end
     local function DrawGuideWindow(d)
@@ -3622,6 +3642,7 @@ info.guides = (function()
         local open = { true }
         info.KeepOnTop()
         info.snap.Before('infomanager:keyitem')
+        if (info.C) then info.C.TextBegin('keyitem') end
         if (imgui.Begin('Key item##infokipop', open, (info.C and info.C.Layer) and info.C.Layer('keyitem') or 0)) then
             info.snap.After('infomanager:keyitem')
             info.NoteFocus()
@@ -3639,7 +3660,7 @@ info.guides = (function()
                 local map = LogMap(d, areaLists)
                 if (imgui.BeginTable('kiquests', 2, ImGuiTableFlags_RowBg)) then
                     imgui.TableSetupColumn('Quest / mission')
-                    imgui.TableSetupColumn('Status', ImGuiTableColumnFlags_WidthFixed or 16, 110)
+                    imgui.TableSetupColumn('Status', ImGuiTableColumnFlags_WidthFixed or 16, info.Px(110))
                     for i, e in ipairs(list) do
                         local m = map[e.title]
                         local pg = Load().pages[e.title]
@@ -3665,6 +3686,7 @@ info.guides = (function()
           if (not okB) then imgui.TextWrapped('Error: ' .. tostring(errB)) end
         end
         imgui.End()
+        if (info.C) then info.C.TextEnd() end
         return open[1]
     end
     local function DrawKIWindow(d, areaLists)
@@ -4135,6 +4157,9 @@ local function ItemsDrawTooltip(entry)
     imgui.EndTooltip()
 end
 
+-- For the other tabs (Battlefields): the same item tooltip, by item id.
+function info.ItemTooltip(id, name) ItemsDrawTooltip({ id = id, name = name }) end
+
 local function ItemsDrawResults()
     local showCharacter = (ItemsUI.character == ITEMS_ALL)
     local columns = showCharacter and 4 or 3
@@ -4146,7 +4171,7 @@ local function ItemsDrawResults()
         imgui.TableSetupColumn('Item')
         if (showCharacter) then imgui.TableSetupColumn('Character') end
         imgui.TableSetupColumn('Location')
-        imgui.TableSetupColumn('Qty', ImGuiTableColumnFlags_WidthFixed, 40)
+        imgui.TableSetupColumn('Qty', ImGuiTableColumnFlags_WidthFixed, info.Px(40))
         imgui.TableHeadersRow()
 
         for i, row in ipairs(ItemsUI.results) do
@@ -4198,12 +4223,12 @@ local function DrawItems()
     imgui.SameLine()
     if (imgui.Button('Refresh##items')) then ItemsRefresh() end
 
-    imgui.SetNextItemWidth(200)
+    imgui.SetNextItemWidth(info.Px(200))
     if (imgui.InputText('Search##items', ItemsUI.search, 256)) then ItemsUI.dirty = true end
     imgui.SameLine()
     if (imgui.Checkbox('Descriptions##items', ItemsUI.useDesc)) then ItemsUI.dirty = true end
 
-    imgui.SetNextItemWidth(200)
+    imgui.SetNextItemWidth(info.Px(200))
     if (imgui.BeginCombo('Job##items', ItemJobs[ItemsUI.job] or 'All')) then
         if (imgui.Selectable('All', ItemsUI.job == 0)) then ItemsUI.job = 0; ItemsUI.dirty = true end
         for _, p in ipairs(info.ABC(ItemJobs)) do local id, name = p[1], p[2]
@@ -4212,7 +4237,7 @@ local function DrawItems()
         imgui.EndCombo()
     end
     -- Slot and item level sit on their own row under Job.
-    imgui.SetNextItemWidth(140)
+    imgui.SetNextItemWidth(info.Px(140))
     if (imgui.BeginCombo('Slot##items', ItemsUI.slot == 0 and 'All items' or ItemSlotFilters[ItemsUI.slot][1])) then
         if (imgui.Selectable('All items##itemslotall', ItemsUI.slot == 0)) then ItemsUI.slot = 0; ItemsUI.dirty = true end
         for _, p in ipairs(info.ABC(ItemSlotFilters)) do local i, sf = p[1], p[2]
@@ -4221,7 +4246,7 @@ local function DrawItems()
         imgui.EndCombo()
     end
     imgui.SameLine()
-    imgui.SetNextItemWidth(70)
+    imgui.SetNextItemWidth(info.Px(70))
     if (imgui.InputText('Item level##items', ItemsUI.level, 16)) then ItemsUI.dirty = true end
 
     imgui.SameLine()
@@ -4230,7 +4255,7 @@ local function DrawItems()
     else
         imgui.TextDisabled('like 30-40 or 75')
     end
-    imgui.SetNextItemWidth(120)
+    imgui.SetNextItemWidth(info.Px(120))
     if (imgui.BeginCombo('Bag##itemsbag', ItemsUI.bag or 'All bags')) then
         if (imgui.Selectable('All bags##itembagall', ItemsUI.bag == nil)) then ItemsUI.bag = nil; ItemsUI.dirty = true end
         for _, p in ipairs(info.ABC(ItemsStorages)) do local st = p[2]
@@ -4348,7 +4373,7 @@ info.autotrans = (function()
         imgui.SameLine()
         imgui.TextDisabled('(click a phrase to add it as {Phrase}; it is sent as auto-translate)')
         if (T.failed) then imgui.TextDisabled(T.failed) return end
-        imgui.SetNextItemWidth(170)
+        imgui.SetNextItemWidth(info.Px(170))
         if (imgui.BeginCombo('##lfpatcat', T.cat == 0 and 'All categories' or (T.cats[T.cat] or '?'))) then
             if (imgui.Selectable('All categories', T.cat == 0)) then T.cat = 0 end
             for _, p in ipairs(info.ABC(SortedKeys(T.cats), function(k) return T.cats[k] end)) do local k = p[2]
@@ -4357,7 +4382,7 @@ info.autotrans = (function()
             imgui.EndCombo()
         end
         imgui.SameLine()
-        imgui.SetNextItemWidth(200)
+        imgui.SetNextItemWidth(info.Px(200))
         imgui.InputText('Search phrases##lfpat', T.search, 64)
         local q = (T.search[1] or ''):lower()
         if (q == '' and T.cat == 0) then
@@ -4650,7 +4675,7 @@ local function Draw()
         for _, id in ipairs(SortedKeys(JobNames)) do
             local lv = lvOf(id)
             if (lv > 0) then
-                if (col > 0) then imgui.SameLine(col * 110) end
+                if (col > 0) then imgui.SameLine(info.Px(col * 110)) end
                 local v = { picks[id] == true }
                 if (imgui.Checkbox(string.format('%s %d##lfpjob%s%d', JobNames[id], lv, tag, id), v)) then picks[id] = v[1] or nil end
                 col = (col + 1) % 5
@@ -4693,14 +4718,14 @@ local function Draw()
     imgui.Separator()
     local tpls = Templates()
     if (S.template > #tpls) then S.template = 0 end
-    imgui.SetNextItemWidth(360)
+    imgui.SetNextItemWidth(info.Px(360))
     if (imgui.BeginCombo('Template##lfp', tpls[S.template] or 'Custom')) then
         for _, p in ipairs(info.ABC(tpls)) do local i, t = p[1], p[2]
             if (imgui.Selectable(t .. '##lfptpl' .. i, i == S.template)) then S.template = i; S.message[1] = t end
         end
         imgui.EndCombo()
     end
-    imgui.SetNextItemWidth(360)
+    imgui.SetNextItemWidth(info.Px(360))
     imgui.InputText('Text##lfpmsg', S.message, 256)
     -- Template editing: add the text as a new template, overwrite the picked one, or remove it.
     if (imgui.Button('Add as template##lfp')) then
@@ -4742,7 +4767,7 @@ local function Draw()
         end
     end
     local sepIdx = tonumber(S.all.__separator) or 1
-    imgui.SetNextItemWidth(360)
+    imgui.SetNextItemWidth(info.Px(360))
     if (imgui.BeginCombo('Job separator##lfp', (SEPARATORS[sepIdx] or SEPARATORS[1])[1])) then
         for i, sp in ipairs(SEPARATORS) do
             if (imgui.Selectable(sp[1] .. '##lfpsep' .. i, i == sepIdx)) then
@@ -4767,7 +4792,7 @@ local function Draw()
         if (imgui.Checkbox(c[1] .. '##lfpch', v)) then S.channels[c[3]] = v[1] or nil end
     end
     if (S.channels.tell) then
-        imgui.SetNextItemWidth(200)
+        imgui.SetNextItemWidth(info.Px(200))
         imgui.InputText('Tell name##lfptell', S.tellTarget, 32)
     end
     if (imgui.Button('Send##lfp')) then Send(msg) end
@@ -4786,7 +4811,7 @@ local function Draw()
     imgui.Spacing()
     imgui.Text('Saved sets')
     imgui.Separator()
-    imgui.SetNextItemWidth(200)
+    imgui.SetNextItemWidth(info.Px(200))
     imgui.InputText('##lfpsetname', S.setName, 48)
     imgui.SameLine()
     if (imgui.Button('Save set##lfp')) then
@@ -4929,8 +4954,8 @@ local function Draw()
     local mainLvl = player:GetMainJobLevel()
     local LX = 130 -- x where every filter control starts
 
-    imgui.Text('Camp type:'); imgui.SameLine(LX)
-    imgui.SetNextItemWidth(300)
+    imgui.Text('Camp type:'); imgui.SameLine(info.Px(LX))
+    imgui.SetNextItemWidth(info.Px(300))
     if (imgui.BeginCombo('##campstype', C.ctype or 'All types')) then
         if (imgui.Selectable('All types##campstall', C.ctype == nil)) then C.ctype = nil end
         for _, p in ipairs(info.ABC(Types())) do local i, t = p[1], p[2]
@@ -4942,8 +4967,8 @@ local function Draw()
         imgui.EndCombo()
     end
 
-    imgui.Text('Section:'); imgui.SameLine(LX)
-    imgui.SetNextItemWidth(300)
+    imgui.Text('Section:'); imgui.SameLine(info.Px(LX))
+    imgui.SetNextItemWidth(info.Px(300))
     local label = (C.section > 0 and sections[C.section]) and sections[C.section].title or 'All sections'
     if (imgui.BeginCombo('##campssection', label)) then
         if (imgui.Selectable('All sections##campsall', C.section == 0)) then C.section = 0 end
@@ -4953,8 +4978,8 @@ local function Draw()
         imgui.EndCombo()
     end
 
-    imgui.Text('Zone:'); imgui.SameLine(LX)
-    imgui.SetNextItemWidth(300)
+    imgui.Text('Zone:'); imgui.SameLine(info.Px(LX))
+    imgui.SetNextItemWidth(info.Px(300))
     if (imgui.BeginCombo('##campszone', C.zone or 'All zones')) then
         if (imgui.Selectable('All zones##campszall', C.zone == nil)) then C.zone = nil end
         for _, p in ipairs(info.ABC(Zones())) do local i, z = p[1], p[2]
@@ -4963,13 +4988,13 @@ local function Draw()
         imgui.EndCombo()
     end
 
-    imgui.Text('Text search:'); imgui.SameLine(LX)
-    imgui.SetNextItemWidth(300)
+    imgui.Text('Text search:'); imgui.SameLine(info.Px(LX))
+    imgui.SetNextItemWidth(info.Px(300))
     imgui.InputText('##campssearch', C.search, 64)
     imgui.SameLine(); imgui.TextDisabled('zone, camp, mob or notes')
 
-    imgui.Text('Level range:'); imgui.SameLine(LX)
-    imgui.SetNextItemWidth(80)
+    imgui.Text('Level range:'); imgui.SameLine(info.Px(LX))
+    imgui.SetNextItemWidth(info.Px(80))
     imgui.InputText('##campsrange', C.range, 16)
     imgui.SameLine()
     if (C.range[1]:gsub('%s', '') ~= '' and TypedRange() == nil) then
@@ -4978,7 +5003,7 @@ local function Draw()
         imgui.TextDisabled('like 30-35 or 30')
     end
 
-    imgui.Text('My level:'); imgui.SameLine(LX)
+    imgui.Text('My level:'); imgui.SameLine(info.Px(LX))
     imgui.Checkbox(string.format('Only camps for %s %d##campsmine', JobNames[mainId] or '?', mainLvl or 0), C.myLevel)
 
     if (imgui.Button('Clear filters##camps')) then
@@ -4999,7 +5024,7 @@ local function Draw()
     local shown = 0
     if (imgui.BeginTable('##expcamps', 5, flags, { 0, -22 })) then
         imgui.TableSetupScrollFreeze(0, 1)
-        imgui.TableSetupColumn('Level', ImGuiTableColumnFlags_WidthFixed, 50)
+        imgui.TableSetupColumn('Level', ImGuiTableColumnFlags_WidthFixed, info.Px(50))
         imgui.TableSetupColumn('Zone')
         imgui.TableSetupColumn('Camp')
         imgui.TableSetupColumn('Mobs')
@@ -5350,29 +5375,29 @@ local function Draw()
     local LX = 110
     local p, list
 
-    imgui.Text('Direction:'); imgui.SameLine(LX)
+    imgui.Text('Direction:'); imgui.SameLine(info.Px(LX))
     list = {}
     for i, v in ipairs(DIRS) do list[i] = { v, i - 1 } end
     p = Combo('##ghdir', 'Direction', DIRS[H.fDir + 1], list)
     if (p) then H.fDir = p[2] end
 
-    imgui.Text('Source:'); imgui.SameLine(LX)
+    imgui.Text('Source:'); imgui.SameLine(info.Px(LX))
     list = { { 'All sources' } }
     for _, s in ipairs(SortedSet(srcs)) do list[#list + 1] = { s, s } end
     p = Combo('##ghsrc', 'Source', H.fSrc or 'All sources', list)
     if (p) then H.fSrc = p[2] end
 
-    imgui.Text('From / to:'); imgui.SameLine(LX)
+    imgui.Text('From / to:'); imgui.SameLine(info.Px(LX))
     list = { { 'Anyone' } }
     for _, s in ipairs(SortedSet(whos)) do list[#list + 1] = { s, s } end
     p = Combo('##ghwho', 'From / to', H.fWho or 'Anyone', list)
     if (p) then H.fWho = p[2] end
 
-    imgui.Text('Date:'); imgui.SameLine(LX)
+    imgui.Text('Date:'); imgui.SameLine(info.Px(LX))
     DateCombo('##ghdate', H, months)
 
-    imgui.Text('Text search:'); imgui.SameLine(LX)
-    imgui.SetNextItemWidth(220)
+    imgui.Text('Text search:'); imgui.SameLine(info.Px(LX))
+    imgui.SetNextItemWidth(info.Px(220))
     imgui.InputText('##ghsearch', H.search, 64)
     imgui.SameLine(); imgui.TextDisabled('name, source, item or amount')
 
@@ -5468,8 +5493,8 @@ function info.DrawHistory()
     for k in pairs(info.historyViews or {}) do kinds[#kinds + 1] = k end -- Parties, Combat (modules)
     table.sort(kinds)
     if (info.historyKind == nil or info.historyKind == '') then info.historyKind = (info.chathist ~= nil) and 'Chat' or 'Gil' end
-    imgui.Text('History:'); imgui.SameLine(110)
-    imgui.SetNextItemWidth(220)
+    imgui.Text('History:'); imgui.SameLine(info.Px(110))
+    imgui.SetNextItemWidth(info.Px(220))
     if (imgui.BeginCombo('##histkind', info.historyKind)) then
         for _, k in ipairs(kinds) do
             if (imgui.Selectable(k .. '##hk' .. k, k == info.historyKind)) then info.historyKind = k end
@@ -5607,29 +5632,29 @@ local function Draw()
     local LX = 110
     local p, list
 
-    imgui.Text('Type:'); imgui.SameLine(LX)
+    imgui.Text('Type:'); imgui.SameLine(info.Px(LX))
     list = { { 'All types' } }
     for _, k in ipairs(KINDS) do list[#list + 1] = { k, k } end
     p = G.Combo('##xhkind', 'Type', X.fKind or 'All types', list)
     if (p) then X.fKind = p[2] end
 
-    imgui.Text('From:'); imgui.SameLine(LX)
+    imgui.Text('From:'); imgui.SameLine(info.Px(LX))
     list = { { 'Anything' } }
     for _, s in ipairs(G.SortedSet(srcs)) do list[#list + 1] = { s, s } end
     p = G.Combo('##xhsrc', 'From', X.fSrc or 'Anything', list)
     if (p) then X.fSrc = p[2] end
 
-    imgui.Text('Job:'); imgui.SameLine(LX)
+    imgui.Text('Job:'); imgui.SameLine(info.Px(LX))
     list = { { 'All jobs' } }
     for _, s in ipairs(G.SortedSet(jobs)) do list[#list + 1] = { s, s } end
     p = G.Combo('##xhjob', 'Job', X.fJob or 'All jobs', list)
     if (p) then X.fJob = p[2] end
 
-    imgui.Text('Date:'); imgui.SameLine(LX)
+    imgui.Text('Date:'); imgui.SameLine(info.Px(LX))
     G.DateCombo('##xhdate', X, months)
 
-    imgui.Text('Text search:'); imgui.SameLine(LX)
-    imgui.SetNextItemWidth(220)
+    imgui.Text('Text search:'); imgui.SameLine(info.Px(LX))
+    imgui.SetNextItemWidth(info.Px(220))
     imgui.InputText('##xhsearch', X.search, 64)
     imgui.SameLine(); imgui.TextDisabled('monster, job or amount')
 
@@ -5730,7 +5755,7 @@ local TAB_WORK = {
 }
 local CHECKS = {
     { 'tally', 'Gil and Items windows', 'The small Gil window (Gil, Total gil, session) and Items window on screen. Each also has its own Show / Hide on the Show / Hide bar. Item rows are set on the Items window panel page.' },
-    { 'winbar', 'Show / Hide bar', 'A small bar with Show / Hide buttons for the Character Info (Main), Gil, Bags, Items and Timers windows. Drag it by its edge to move it.' },
+    { 'winbar', 'Show the Show / Hide bar', 'A small bar with Show / Hide buttons for the Character Info (Main), Gil, Bags, Items and Timers windows. Drag it by its edge to move it.' },
     { 'bar', 'Exp Bar', 'The job, level and EXP bar at the bottom of the screen' },
     { 'expboost', 'EXP boost tracking', 'Watches for Dedication / EXP boost effects' },
     { 'currency', 'Currencies capture', 'Saves currencies when you open the Currencies menus' },
@@ -5790,7 +5815,7 @@ local function Run(key)
     return t == nil or Any(unpack(t))
 end
 
--- Every tab name in the order chosen on Settings > Arrange tabs (new tabs go at the end).
+-- Every tab name in the order chosen on Settings > General > Arrange tabs (new tabs go at the end).
 local function Order()
     local all, known = {}, {}
     for _, n in ipairs(TABS) do all[#all + 1] = n end
@@ -5851,8 +5876,7 @@ local function CheckRow(key)
         end
     end
 end
--- Settings > General (its own content, above its tabs): the window options, Exp Bar, Show / Hide bar,
--- help tooltips and wiki data.
+-- Settings > General (its own content, above its tabs): the window options, help tooltips and wiki data.
 local function DrawGeneralTop(pages)
     local top = { WS().onTop == true }
     if (imgui.Checkbox('Always on top##setontop', top)) then
@@ -5875,17 +5899,7 @@ local function DrawGeneralTop(pages)
         end
         imgui.Unindent(20)
     end
-    CheckRow('bar')
     CheckRow('tips')
-    CheckRow('winbar')
-    if (pages['Show / Hide bar'] ~= nil) then
-        imgui.Indent(20)
-        if (imgui.CollapsingHeader('Show / Hide bar buttons##setbarbtns')) then
-            local ok, err = pcall(pages['Show / Hide bar'])
-            if (not ok) then imgui.TextColored({ 1, 0.4, 0.4, 1 }, 'Error: ' .. tostring(err)) end
-        end
-        imgui.Unindent(20)
-    end
     if (pages['Wiki data'] ~= nil) then
         local ok, err = pcall(pages['Wiki data'])
         if (not ok) then imgui.TextColored({ 1, 0.4, 0.4, 1 }, 'Error: ' .. tostring(err)) end
@@ -5894,7 +5908,7 @@ local function DrawGeneralTop(pages)
         info.C.ResetButton('generaltop', function()
             local ws = info.windowSettings or {}
             ws.onTop, ws.hideOverlays = nil, nil
-            if (type(ws.off) == 'table') then ws.off.bar, ws.off.tips, ws.off.winbar = nil, nil, nil end
+            if (type(ws.off) == 'table') then ws.off.tips = nil end
             info.windowSettings = ws
             info.SaveWindowSettings()
         end, 'these general settings')
@@ -5928,19 +5942,26 @@ local function DrawGeneral()
     end
 end
 
--- Gil panel: whether it shows, then which item rows it lists (the Item options controls).
-local function DrawGilPanel()
-    local v = { On('tally') }
-    if (imgui.Checkbox('Show the gil panel##setgilpanel', v)) then Set('off', 'tally', v[1]) end
-    if (imgui.IsItemHovered()) then imgui.SetTooltip('The small Gil / Total gil / items panel on screen') end
-    if (not v[1]) then imgui.SameLine(); imgui.TextDisabled('(hidden: the settings below apply when it is shown)') end
+-- Settings > Show / Hide bar: the bar itself, its buttons, and the text size of every window.
+local function DrawBarPage(buttons)
+    CheckRow('winbar')
     imgui.Separator()
-    info.tallycfg.DrawBody()
+    if (buttons ~= nil and imgui.CollapsingHeader('Buttons##setbarbtns', ImGuiTreeNodeFlags_DefaultOpen or 32)) then
+        local ok, err = pcall(buttons)
+        if (not ok) then imgui.TextColored({ 1, 0.4, 0.4, 1 }, 'Error: ' .. tostring(err)) end
+    end
+    if (info.C ~= nil and imgui.CollapsingHeader('Text size of each window##setbartext', ImGuiTreeNodeFlags_DefaultOpen or 32)) then
+        imgui.TextDisabled('1.00 is the normal size. Each window has its own. Metrics\' own windows are sized in the Metrics settings.')
+        for _, w in ipairs(info.C.LAYER_WINDOWS) do info.C.TextSlider(w[1], w[2]) end
+        info.C.ResetButton('textsize', function()
+            for _, w in ipairs(info.C.LAYER_WINDOWS) do info.C.SetTextScale(w[1], 1) end
+        end, 'every window\'s text size')
+    end
 end
 
--- Reminders tab (on the main row, user's ask). Two tabs: Food (the Items window panel settings, then the
+-- Reminders tab (on the main row, user's ask). Two tabs: Items (the Items window panel's rows, then the
 -- item reminders) and Effects (Effects Reminders). The modules' settings lists still supply both pages.
--- info.selectReminders = 'Food' or 'Effects' opens that one once.
+-- info.selectReminders = 'Items' or 'Effects' opens that one once.
 local function DrawReminders()
     local sub = info.selectReminders
     info.selectReminders = nil
@@ -5950,8 +5971,11 @@ local function DrawReminders()
             if (pg.name == 'Reminders') then remFn = pg.draw elseif (pg.name == 'Effects Reminders') then effFn = pg.draw end
         end
     end
-    local function Food()
-        if (imgui.CollapsingHeader('Items window panel##fdpanel', ImGuiTreeNodeFlags_DefaultOpen or 32)) then DrawGilPanel() end
+    local function ItemsPage()
+        if (imgui.CollapsingHeader('Items window panel##fdpanel', ImGuiTreeNodeFlags_DefaultOpen or 32)) then
+            if (not On('tally')) then imgui.TextDisabled('The panel is off. Turn it on with Show the gil panel on Settings > Gil.') end
+            info.tallycfg.DrawBody()
+        end
         if (remFn ~= nil and imgui.CollapsingHeader('Reminders##fdrem', ImGuiTreeNodeFlags_DefaultOpen or 32)) then remFn() end
     end
     local function Page(name, fn)
@@ -5966,32 +5990,41 @@ local function DrawReminders()
         end
     end
     if (imgui.BeginTabBar('##reminderstabs')) then
-        Page('Food', Food)
+        Page('Items', ItemsPage)
         Page('Effects', effFn)
         imgui.EndTabBar()
     end
 end
 
+local pendingSub = nil -- a tab inside General to open: it can take a frame until General itself is open
 local function Draw()
     local jump = info.selectSettings
     info.selectSettings = nil
     -- Pages shown as tabs inside General (in this order); every other page has its own tab.
-    -- (User's layout, Dec 23: General holds the window options, Exp Bar, Show / Hide bar, help tooltips
-    -- and wiki data itself, then these tabs. Gil is its own Settings tab; Reminders is a main tab.)
-    local GENERAL = { 'Checks', 'Aggro warning', 'Helpers', 'Windows', 'Outpost warps' }
-    local pages, inGeneral = { ['Checks'] = DrawGeneral, ['Aggro warning'] = function() info.aggro.DrawSettings() end }, {}
+    -- (User's layout, Dec 23: General holds the window options, help tooltips and wiki data itself,
+    -- then these tabs. Reminders is a main tab.)
+    local GENERAL = { 'Checks', 'Windows', 'Arrange tabs' }
+    -- The other tabs, in the user's order. A page not named here (from a module) goes before LAST.
+    local FIRST = { 'Show / Hide bar', 'Exp', 'Bags', 'Gil', 'Clock', 'TrueFont', 'Helpers', 'TrueFPS', 'Aggro warning', 'Outpost warps' }
+    local LAST = { 'Credits', 'Sync settings' }
+    local pages, inGeneral = { ['Checks'] = DrawGeneral, ['Aggro warning'] = function() info.aggro.DrawSettings() end,
+        ['Exp'] = function() info.DrawExpPage() end }, {}
     for _, n in ipairs(GENERAL) do inGeneral[n] = true end
     -- Pages drawn somewhere else: on the Reminders main tab or on General itself.
-    local elsewhere = { ['Reminders'] = true, ['Effects Reminders'] = true, ['Show / Hide bar'] = true, ['Wiki data'] = true, ['Window layers'] = true }
+    local elsewhere = { ['Reminders'] = true, ['Effects Reminders'] = true, ['Wiki data'] = true, ['Window layers'] = true }
     for _, m in ipairs(info.mods) do
         for _, pg in ipairs(m.settings or {}) do pages[pg.name] = pg.draw end
     end
     pages['Windows'] = pages['Window layers']
+    local buttons = pages['Show / Hide bar']
+    pages['Show / Hide bar'] = function() DrawBarPage(buttons) end
     if (jump == 'general' or jump == 'Window & checks') then jump = 'Checks' end
     if (jump == 'Window layers') then jump = 'Windows' end
-    if (jump == 'Wiki data' or jump == 'Show / Hide bar') then jump = 'General' end
+    if (jump == 'Exp Bar') then jump = 'Exp' end
+    if (jump == 'Wiki data') then jump = 'General' end
+    if (jump ~= nil) then pendingSub = inGeneral[jump] and jump or nil end
     local function Page(name, fn)
-        local pf = (jump == name) and (ImGuiTabItemFlags_SetSelected or 2) or 0
+        local pf = (jump == name or pendingSub == name) and (ImGuiTabItemFlags_SetSelected or 2) or 0
         local op
         if (pf ~= 0) then op = imgui.BeginTabItem(name, nil, pf) else op = imgui.BeginTabItem(name) end
         if (op) then
@@ -6008,23 +6041,25 @@ local function Draw()
             local okT, errT = pcall(DrawGeneralTop, pages)
             if (not okT) then imgui.TextColored({ 1, 0.4, 0.4, 1 }, 'Error: ' .. tostring(errT)) end
             if (imgui.BeginTabBar('##settingsgeneral')) then
+                local want = pendingSub
                 for _, n in ipairs(GENERAL) do
                     if (pages[n] ~= nil) then Page(n, pages[n]) end
                 end
+                if (pendingSub == want) then pendingSub = nil end
                 imgui.EndTabBar()
             end
             imgui.EndTabItem()
         end
-        -- Every other page is its own tab; Arrange tabs comes before Credits (user's ask).
-        local rest = {}
+        -- Every other page is its own tab.
+        local rest, placed = {}, {}
+        for _, n in ipairs(FIRST) do if (pages[n] ~= nil) then rest[#rest + 1] = n; placed[n] = true end end
+        for _, n in ipairs(LAST) do placed[n] = true end
         for _, m in ipairs(info.mods) do
             for _, pg in ipairs(m.settings or {}) do
-                if (not inGeneral[pg.name] and not elsewhere[pg.name]) then rest[#rest + 1] = pg.name end
+                if (not inGeneral[pg.name] and not elsewhere[pg.name] and not placed[pg.name]) then rest[#rest + 1] = pg.name; placed[pg.name] = true end
             end
         end
-        local ci, ai
-        for i, n in ipairs(rest) do if (n == 'Credits') then ci = i elseif (n == 'Arrange tabs') then ai = i end end
-        if (ci ~= nil and ai ~= nil and ci < ai) then rest[ci], rest[ai] = rest[ai], rest[ci] end
+        for _, n in ipairs(LAST) do if (pages[n] ~= nil) then rest[#rest + 1] = n end end
         for _, n in ipairs(rest) do Page(n, pages[n]) end
         imgui.EndTabBar()
     end
@@ -6113,8 +6148,8 @@ local function Draw()
     if (A.err) then imgui.Text(A.err); return end
     local LX = 110
 
-    imgui.Text('Job:'); imgui.SameLine(LX)
-    imgui.SetNextItemWidth(220)
+    imgui.Text('Job:'); imgui.SameLine(info.Px(LX))
+    imgui.SetNextItemWidth(info.Px(220))
     if (imgui.BeginCombo('##abjob', A.job and (A.job .. ' - ' .. JOB_FULL[A.job]) or 'All jobs')) then
         if (imgui.Selectable('All jobs##aball', A.job == nil)) then A.job = nil end
         for _, p in ipairs(info.ABC(JOB_ORDER)) do local j = p[2]
@@ -6126,8 +6161,8 @@ local function Draw()
     local mainId = AshitaCore:GetMemoryManager():GetPlayer():GetMainJob()
     if (JobNames[mainId] and JOB_FULL[JobNames[mainId]] and imgui.SmallButton('My job##abmine')) then A.job = JobNames[mainId] end
 
-    imgui.Text('Type:'); imgui.SameLine(LX)
-    imgui.SetNextItemWidth(220)
+    imgui.Text('Type:'); imgui.SameLine(info.Px(LX))
+    imgui.SetNextItemWidth(info.Px(220))
     if (imgui.BeginCombo('##abcat', A.cat or 'All types')) then
         if (imgui.Selectable('All types##aballc', A.cat == nil)) then A.cat = nil end
         for _, p in ipairs(info.ABC(A.cats)) do local i, c = p[1], p[2]
@@ -6136,12 +6171,12 @@ local function Draw()
         imgui.EndCombo()
     end
 
-    imgui.Text('Name:'); imgui.SameLine(LX)
-    imgui.SetNextItemWidth(220)
+    imgui.Text('Name:'); imgui.SameLine(info.Px(LX))
+    imgui.SetNextItemWidth(info.Px(220))
     imgui.InputText('##absearch', A.search, 64)
     imgui.SameLine(); imgui.TextDisabled('part of a name, like "cure" or "blade"')
 
-    imgui.Text('My level:'); imgui.SameLine(LX)
+    imgui.Text('My level:'); imgui.SameLine(info.Px(LX))
     imgui.Checkbox('Only what I have now##abmy', A.mine)
     if (imgui.IsItemHovered()) then imgui.SetTooltip('Hides anything above your current level in each job (weapon skills are not level based, so they stay)') end
 
@@ -6180,8 +6215,8 @@ local function Draw()
     if (imgui.BeginTable('##abilitiesf', #cols, flags, { 0, -190 })) then
         imgui.TableSetupScrollFreeze(0, 1)
         imgui.TableSetupColumn('Name')
-        imgui.TableSetupColumn('Job', ImGuiTableColumnFlags_WidthFixed, 45)
-        imgui.TableSetupColumn('Level', ImGuiTableColumnFlags_WidthFixed, 45)
+        imgui.TableSetupColumn('Job', ImGuiTableColumnFlags_WidthFixed, info.Px(45))
+        imgui.TableSetupColumn('Level', ImGuiTableColumnFlags_WidthFixed, info.Px(45))
         imgui.TableSetupColumn('Type')
         imgui.TableSetupColumn('Needs')
         local st = info.SortHeader('abilities', cols)
@@ -6217,7 +6252,7 @@ end)()
 info.lookupKind = 'Items'
 function info.DrawLookup()
     if (info.itemLookup == nil) then info.abilities.Draw(); return end
-    imgui.Text('Look up:'); imgui.SameLine(110)
+    imgui.Text('Look up:'); imgui.SameLine(info.Px(110))
     for _, k in ipairs({ 'Items', 'Abilities and spells' }) do
         if (imgui.RadioButton(k .. '##lk', info.lookupKind == k)) then info.lookupKind = k end
         imgui.SameLine()
@@ -6322,7 +6357,7 @@ local function Scan()
     end
     -- Monsters on another level (a floor above or below) don't count: height difference over this.
     local maxDz = tonumber(ws.aggroHeight) or 8
-    -- How close counts (Settings > General > Aggro warning): sound (blue) and sight (red), in yalms.
+    -- How close counts (Settings > Aggro warning): sound (blue) and sight (red), in yalms.
     local soundR, sightR = tonumber(ws.aggroSound) or SOUND_RANGE, tonumber(ws.aggroSight) or SIGHT_RANGE
     local farR = math.max(soundR, sightR)
     -- Resting (status 33) makes even Too Weak monsters aggro.
@@ -6396,9 +6431,9 @@ local function DrawOption()
         info.SaveWindowSettings()
     end
     if (imgui.IsItemHovered()) then
-        imgui.SetTooltip('Light blue tint: close to an aggressive monster that aggros you by sound.\nLight red tint: close to an aggressive one that aggros you by sight.\n(Distances: Settings > General > Aggro warning.)\nUses the HorizonXI wiki bestiary. Ignores facing and walls.')
+        imgui.SetTooltip('Light blue tint: close to an aggressive monster that aggros you by sound.\nLight red tint: close to an aggressive one that aggros you by sight.\n(Distances: Settings > Aggro warning.)\nUses the HorizonXI wiki bestiary. Ignores facing and walls.')
     end
-    -- Its options are on Settings > General > Aggro warning (DrawAggroSettings).
+    -- Its options are on Settings > Aggro warning (DrawAggroSettings).
 end
 local function DrawAggroSettings()
     local v = { Enabled() }
@@ -6413,13 +6448,13 @@ local function DrawAggroSettings()
         imgui.TextDisabled('Light blue tint: within ' .. snd .. ' yalms of an aggressive monster that aggros you by sound.')
         imgui.TextDisabled('Light red tint: within ' .. sgt .. ' yalms of one that aggros you by sight. Sleeping monsters don\'t count.')
         local sv = { snd }
-        imgui.SetNextItemWidth(140)
+        imgui.SetNextItemWidth(info.Px(140))
         if (imgui.SliderInt('Sound distance (blue), yalms##aggrosnd', sv, 1, 40)) then
             info.windowSettings = ws; ws.aggroSound = (sv[1] ~= SOUND_RANGE) and sv[1] or nil; info.SaveWindowSettings()
         end
         info.C.Tip('How close a monster that aggros by sound has to be before the screen turns blue (default ' .. SOUND_RANGE .. ').')
         local gv = { sgt }
-        imgui.SetNextItemWidth(140)
+        imgui.SetNextItemWidth(info.Px(140))
         if (imgui.SliderInt('Sight distance (red), yalms##aggrosgt', gv, 1, 40)) then
             info.windowSettings = ws; ws.aggroSight = (gv[1] ~= SIGHT_RANGE) and gv[1] or nil; info.SaveWindowSettings()
         end
@@ -6433,7 +6468,7 @@ local function DrawAggroSettings()
             info.windowSettings = ws; ws.aggroChoco = ch[1] and nil or false; info.SaveWindowSettings()
         end
         local hz = { tonumber(ws.aggroHeight) or 8 }
-        imgui.SetNextItemWidth(140)
+        imgui.SetNextItemWidth(info.Px(140))
         if (imgui.SliderInt('Ignore monsters this many yalms above / below##aggrohz', hz, 0, 30)) then
             info.windowSettings = ws; ws.aggroHeight = hz[1]; info.SaveWindowSettings()
         end
@@ -6614,7 +6649,7 @@ info.theme = (function()
 
     local function DrawOption()
         local cur = Current()
-        imgui.PushItemWidth(140)
+        imgui.PushItemWidth(info.Px(140))
         if (imgui.BeginCombo('Theme##infotheme', cur)) then
             for _, p in ipairs(info.ABC(NAMES)) do local n = p[2]
                 if (imgui.Selectable(n, n == cur)) then
@@ -6671,6 +6706,7 @@ end
 info.autoOpen = true -- open the window by default once a character is logged in
 
 local function DrawInfoWindow()
+    if (info.C ~= nil and info.C.TextFrame ~= nil) then info.C.TextFrame() end
     info.ourFocus, info.ourFocusNext = info.ourFocusNext, false -- which of our windows had focus last frame (Always on top)
     info.TopFrame()
     -- Close the window if we're back at character select so it doesn't stay on screen; it opens
@@ -6730,6 +6766,7 @@ local function DrawInfoWindow()
         if (okD and type(f) == 'number') then mainFlags = f end
     end
     info.snap.Before('infomanager:main')
+    if (info.C) then info.C.TextBegin('main') end
     if (imgui.Begin('Character Info', infoVisible, mainFlags)) then
         info.snap.After('infomanager:main')
         info.NoteFocus()
@@ -6792,7 +6829,7 @@ local function DrawInfoWindow()
             if (info.DrawPadHint ~= nil) then pcall(info.DrawPadHint) end
             imgui.Separator()
             info.curTab, info.curTabFrame = info.curTabFrame, nil -- the tab that was open last frame
-            -- ImGui keeps tabs in the order they were first shown, so a new order (Settings > Arrange tabs)
+            -- ImGui keeps tabs in the order they were first shown, so a new order (Settings > General > Arrange tabs)
             -- starts a fresh tab bar: info.tabBarGen goes up on every change there.
             -- Just opened (not drawn for a moment): go to the tab picked as "Open on this tab" (Arrange tabs).
             if (os.clock() - (info.mainDrawnAt or -99) > 1) then
@@ -6804,7 +6841,7 @@ local function DrawInfoWindow()
             info.mainDrawnAt = os.clock()
             if (imgui.BeginTabBar('infotabs' .. (info.tabBarGen or ''))) then
                 -- Each built-in tab draws itself (BeginTabItem ... EndTabItem); module tabs come from
-                -- info.ModTabs(). They are drawn in the order set on Settings > Arrange tabs.
+                -- info.ModTabs(). They are drawn in the order set on Settings > General > Arrange tabs.
                 if (info.tabEntries == nil) then
                     -- info.tabContent[name] = the tab's contents alone (for combined tabs shown as sections).
                     info.tabContent = {}
@@ -6921,7 +6958,7 @@ local function DrawInfoWindow()
                         if (not okT) then info.modErrors['tab:' .. name] = tostring(errT) end
                     end
                 end
-                -- A combined tab (Settings > Arrange tabs) holds its tabs in a tab bar of its own.
+                -- A combined tab (Settings > General > Arrange tabs) holds its tabs in a tab bar of its own.
                 for _, name in ipairs(info.settings.TopOrder()) do
                     local g = (name:sub(1, 6) == 'group:') and info.TabGroupByKey(name) or nil
                     if (g ~= nil) then
@@ -6953,6 +6990,7 @@ local function DrawInfoWindow()
         end
     end
     imgui.End()
+    if (info.C) then info.C.TextEnd() end
     if (info.MainDimEnd ~= nil) then pcall(info.MainDimEnd) end
     -- Walkthrough and key item windows (opened by double-clicking in the Quests, Missions and Key Items tabs).
     do
@@ -6974,8 +7012,27 @@ end
 -- A small always-on bar: job, EXP, EXP/hr, TNL and, only while the EXP boost buff is on, its
 -- details. Drag it to move it, drag its lower right corner to size it.
 local barFile = infoDir .. '\\bar_settings.lua'
-local bar = { visible = true, x = 0, y = 600, w = 870, h = 24 }
+local bar = { visible = true, x = 0, y = 600, w = 870, h = 24, v = 2 } -- v: the file's version (see LoadBar)
 local barApply = false -- true: force the saved position and size on the next frame
+-- What the bar shows and how it looks (Settings > Exp), saved in bar_settings.lua with its spot.
+-- hide[part] = true leaves a part out; colors are only used with own = true.
+info.BAR_PARTS = { { 'job', 'Job and level' }, { 'xp', 'XP (current / needed)' }, { 'pct', 'Percent' }, { 'rate', 'XP per hour' },
+    { 'tnl', 'TNL (XP to next level)' }, { 'fill', 'EXP progress bar' }, { 'boost', 'Exp Buff (while an EXP ring or similar is on)' } }
+info.BAR_COLORS = {
+    { 'text', 'Text', { 1, 1, 1, 1 } }, { 'pct', 'Percent', { 1.0, 0.4, 0.4, 1 } },
+    { 'fill', 'EXP bar', { 0.90, 0.70, 0.00, 1 } }, { 'boost', 'Exp Buff bar', { 0.90, 0.70, 0.00, 1 } },
+    { 'empty', 'Empty part of the bars', { 0.16, 0.29, 0.48, 0.54 } }, { 'name', 'Exp Buff name', { 0.65, 0.65, 0.65, 1 } },
+    { 'back', 'Background', { 0.06, 0.06, 0.06, 1 } },
+}
+function info.BarShows(part) return not (type(bar.hide) == 'table' and bar.hide[part]) end
+-- Your color for a part of the bar, or nil / the usual one when your own colors are off.
+function info.BarColor(key, usual)
+    if (not bar.own) then return usual end
+    local c = type(bar.colors) == 'table' and bar.colors[key] or nil
+    if (type(c) == 'table') then return c end
+    for _, d in ipairs(info.BAR_COLORS) do if (d[1] == key) then return d[3] end end
+    return usual
+end
 
 local function SaveBar()
     ashita.fs.create_dir(infoDir)
@@ -6997,7 +7054,8 @@ local function LoadBar()
     if (type(saved) == 'table') then
         for k, v in pairs(saved) do bar[k] = v end
         -- A bar saved at the old, taller size is shrunk, keeping its bottom edge where it was.
-        if (bar.h == 32) then bar.y, bar.h = bar.y + 8, 24 end
+        -- (Not since the height can be picked: a file with v in it is left alone.)
+        if (bar.h == 32 and saved.v == nil) then bar.y, bar.h = bar.y + 8, 24 end
     end
 end
 
@@ -7014,6 +7072,7 @@ function info.BarCommand(what, a, b)
         bar.x, bar.y = tonumber(a), tonumber(b)
     elseif (what == 'reset') then
         bar.visible, bar.w = true, 870
+        info.BarFit(true)
         DefaultBarPosition()
     else
         say('Usage: /info bar  |  /info bar width <n>  |  /info bar pos <x> <y>  |  /info bar reset')
@@ -7039,7 +7098,16 @@ end
 local function PushBarFont()
     if (barFont == nil) then return false end
     -- Newer Ashita takes a size here; older versions only take the font.
-    return pcall(imgui.PushFont, barFont, BAR_FONT_SIZE) or pcall(imgui.PushFont, barFont)
+    local size = BAR_FONT_SIZE * ((info.C ~= nil) and info.C.TextScale('lvlbar') or 1)
+    return pcall(imgui.PushFont, barFont, size) or pcall(imgui.PushFont, barFont)
+end
+-- The bar's height for its text size, keeping the bottom edge where it is. quiet = don't save yet.
+function info.BarFit(quiet)
+    local h = math.ceil(BAR_FONT_SIZE * ((info.C ~= nil) and info.C.TextScale('lvlbar') or 1)) + 8
+    bar.y, bar.h = bar.y + bar.h - h, h
+    if (quiet) then return end
+    barApply = true
+    SaveBar()
 end
 
 local function BarText(text, y, color)
@@ -7083,20 +7151,33 @@ local function DrawBarContents()
 
     local y = imgui.GetCursorPosY()
     local height = imgui.GetTextLineHeight()
-    local function Progress(value, width, overlay)
+    local function Progress(value, width, overlay, color)
         imgui.SetCursorPos({ imgui.GetCursorPosX(), y })
+        if (color ~= nil) then
+            imgui.PushStyleColor(ImGuiCol_PlotHistogram, color)
+            imgui.PushStyleColor(ImGuiCol_FrameBg, info.BarColor('empty'))
+        end
         imgui.ProgressBar(value, { width, height }, overlay or '')
+        if (color ~= nil) then imgui.PopStyleColor(2) end
         imgui.SameLine()
     end
 
-    BarText(string.format('%s   XP: %d/%d', job, cur, max), y)
-    BarText(string.format('%d%%', math.floor(frac * 100)), y, { 1.0, 0.4, 0.4, 1.0 })
-    BarText(string.format('(%s XP/hr)  TNL: %d', FormatNumber(ExpPerHour()), math.max(max - cur, 0)), y)
+    -- The parts ticked on Settings > Exp, in this order.
+    local Shows, textCol = info.BarShows, info.BarColor('text')
+    local head = {}
+    if (Shows('job')) then head[#head + 1] = job end
+    if (Shows('xp')) then head[#head + 1] = string.format('XP: %d/%d', cur, max) end
+    if (#head > 0) then BarText(table.concat(head, '   '), y, textCol) end
+    if (Shows('pct')) then BarText(string.format('%d%%', math.floor(frac * 100)), y, info.BarColor('pct', { 1.0, 0.4, 0.4, 1.0 })) end
+    local tail = {}
+    if (Shows('rate')) then tail[#tail + 1] = '(' .. FormatNumber(ExpPerHour()) .. ' XP/hr)' end
+    if (Shows('tnl')) then tail[#tail + 1] = string.format('TNL: %d', math.max(max - cur, 0)) end
+    if (#tail > 0) then BarText(table.concat(tail, '  '), y, textCol) end
 
     -- Whatever width is left goes to the EXP bar, shared with the buff's while it is on.
     local left = math.max(imgui.GetWindowWidth() - imgui.GetCursorPosX() - 8, 50)
-    if (not HasDedication()) then
-        Progress(frac, left)
+    if (not Shows('boost') or not HasDedication()) then
+        if (Shows('fill')) then Progress(frac, left, nil, info.BarColor('fill')) end
         return
     end
 
@@ -7105,8 +7186,8 @@ local function DrawBarContents()
     local label = 'Exp Buff: ' .. (boost and FormatNumber(boost.max - boost.got) or '?')
     local bars = math.max(left - TextWidth(label) - 20, 100)
     local xpWidth = math.floor(bars * 0.6)
-    Progress(frac, xpWidth)
-    BarText(label, y)
+    if (Shows('fill')) then Progress(frac, xpWidth, nil, info.BarColor('fill')) end
+    BarText(label, y, textCol)
     -- This bar shows what is left, so it drains as you gain EXP.
     local width = math.max(imgui.GetWindowWidth() - imgui.GetCursorPosX() - 8, 40)
     -- The item's name goes inside the bar, dimmer than the rest. The long name is shortened if
@@ -7116,9 +7197,74 @@ local function DrawBarContents()
     -- ImGui places a progress bar's own overlay text just past the fill, so it moves as the bar
     -- drains. Draw the bar empty of text and put the name over its middle instead.
     local barX = imgui.GetCursorPosX()
-    Progress(boost and (boost.max - boost.got) / boost.max or 0, width)
+    Progress(boost and (boost.max - boost.got) / boost.max or 0, width, nil, info.BarColor('boost'))
     imgui.SetCursorPos({ barX + math.max((width - TextWidth(title)) / 2, 0), y })
-    BarText(title, y, { 0.65, 0.65, 0.65, 1.0 })
+    BarText(title, y, info.BarColor('name', { 0.65, 0.65, 0.65, 1.0 }))
+end
+
+-- Settings > Exp: the Exp Bar's options, then the level-up Ding! button (im_misc.lua).
+function info.DrawExpPage()
+    local C = info.C
+    if (C == nil) then return end
+    imgui.Text('Exp Bar')
+    local on = { info.settings.On('bar') and bar.visible == true }
+    if (imgui.Checkbox('Show the Exp Bar##expon', on)) then
+        info.settings.Set('off', 'bar', on[1])
+        if (on[1]) then bar.visible = true; SaveBar() end
+    end
+    C.Tip('The job, level and EXP bar. Drag it to move it, drag its lower right corner to size it. Also: /info bar')
+    imgui.SameLine()
+    local lock = { bar.lock == true }
+    if (imgui.Checkbox('Lock it in place##explock', lock)) then bar.lock = lock[1] or nil; SaveBar() end
+    C.Tip('It can\'t be dragged or sized with the mouse while this is on.')
+    imgui.Text('What it shows:')
+    imgui.Indent(12)
+    for _, p in ipairs(info.BAR_PARTS) do
+        local v = { info.BarShows(p[1]) }
+        if (imgui.Checkbox(p[2] .. '##exppart' .. p[1], v)) then
+            bar.hide = type(bar.hide) == 'table' and bar.hide or {}
+            bar.hide[p[1]] = (not v[1]) or nil
+            SaveBar()
+        end
+    end
+    imgui.Unindent(12)
+    imgui.Text('Size:')
+    imgui.Indent(12)
+    C.TextSlider('lvlbar', 'Text size')
+    C.Tip('The same as Exp Bar on Settings > Show / Hide bar. The bar\'s height follows it.')
+    local w = C.NumSlider('Width##expw', math.floor(bar.w + 0.5), 200, 2000, 4000, 220)
+    if (w ~= nil) then bar.w = w; barApply = true; SaveBar() end
+    local h = C.NumSlider('Height##exph', math.floor(bar.h + 0.5), 16, 80, 200, 220)
+    if (h ~= nil) then bar.y, bar.h = bar.y + bar.h - h, h; barApply = true; SaveBar() end
+    if (imgui.SmallButton('Put it back in the bottom left corner##exppos')) then DefaultBarPosition(); barApply = true; SaveBar() end
+    imgui.Unindent(12)
+    imgui.Text('Look:')
+    imgui.Indent(12)
+    local bg = { tonumber(bar.bg) or 0.94 }
+    imgui.SetNextItemWidth(info.Px(220))
+    if (imgui.SliderFloat('Background (0 = see-through)##expbg', bg, 0, 1, '%.2f')) then bar.bg = bg[1]; SaveBar() end
+    local own = { bar.own == true }
+    if (imgui.Checkbox('Use my own colors##expown', own)) then bar.own = own[1] or nil; SaveBar() end
+    if (bar.own) then
+        bar.colors = type(bar.colors) == 'table' and bar.colors or {}
+        for i, d in ipairs(info.BAR_COLORS) do
+            if (type(bar.colors[d[1]]) ~= 'table') then bar.colors[d[1]] = { d[3][1], d[3][2], d[3][3], d[3][4] } end
+            if (i % 4 ~= 1) then imgui.SameLine() end
+            if (imgui.ColorEdit4(d[2] .. '##expcol' .. d[1], bar.colors[d[1]], ImGuiColorEditFlags_NoInputs or 32)) then SaveBar() end
+        end
+    end
+    imgui.Unindent(12)
+    if (info.DrawDingOption ~= nil) then
+        imgui.Separator()
+        imgui.Text('Level up')
+        info.DrawDingOption()
+    end
+    C.ResetButton('exp', function()
+        bar.visible, bar.hide, bar.lock, bar.bg, bar.own, bar.colors, bar.w = true, nil, nil, nil, nil, nil, 870
+        info.settings.Set('off', 'bar', true)
+        C.SetTextScale('lvlbar', 1) -- sets the height too and saves
+        if (info.ResetDing ~= nil) then info.ResetDing() end
+    end, 'the Exp Bar and Ding! options (the bar stays where it is)')
 end
 
 local function DrawBar()
@@ -7136,6 +7282,10 @@ local function DrawBar()
     imgui.PushStyleVar(ImGuiStyleVar_WindowMinSize, { 100, 16 }) -- allow a bar shorter than the default minimum
     imgui.PushStyleVar(ImGuiStyleVar_FramePadding, { 4, 0 })      -- keeps text after a progress bar level
     if (info.C and info.C.Layer) then flags = bit.bor(flags, info.C.Layer('lvlbar')) end
+    if (bar.lock) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove or 4, ImGuiWindowFlags_NoResize or 2) end
+    if (tonumber(bar.bg)) then imgui.SetNextWindowBgAlpha(bar.bg) end
+    local back = info.BarColor('back')
+    if (back ~= nil) then imgui.PushStyleColor(ImGuiCol_WindowBg, { back[1], back[2], back[3], tonumber(bar.bg) or 0.94 }) end
     if (not applied) then info.snap.Before('infomanager:lvlbar') end
     if (imgui.Begin('InfoManagerBar', { true }, flags)) then
         info.snap.After('infomanager:lvlbar')
@@ -7155,6 +7305,7 @@ local function DrawBar()
         end
     end
     imgui.End()
+    if (back ~= nil) then imgui.PopStyleColor(1) end
     imgui.PopStyleVar(3)
 end
 -- ===== end bottom bar =====
@@ -7349,7 +7500,7 @@ end
 
 -- ===== Item options =====
 -- Which item rows the gil panel shows, for which jobs, the counts where their text changes color,
--- the colors, and the text size. Saved to tally_items.lua. Shown on the Settings tab ("Items window panel"),
+-- the colors, and the text size. Saved to tally_items.lua. Shown on Reminders > Items ("Items window panel"),
 -- which /info item options opens. Gil and Total gil always show.
 info.tallycfg = (function()
     local RED, ORANGE, GREEN = { 1.0, 0.3, 0.3, 1 }, { 1.0, 0.65, 0.1, 1 }, { 0.4, 1.0, 0.4, 1 }
@@ -7508,12 +7659,34 @@ info.tallycfg = (function()
         o.was = d.label
         return o
     end
+    -- A built-in row's Food tick can be changed too (items[key].food; nil = as it comes).
+    local function WithFood(d)
+        local f = S.items[d.key] and S.items[d.key].food
+        if (f == nil or f == (d.food == true)) then return d end
+        local o = {}
+        for k, v in pairs(d) do o[k] = v end
+        o.food = f
+        return o
+    end
+    -- What a row's count is shown out of ("0/1"): your own number (items[key].outOf), else 1 for items
+    -- you can only carry one of (the instant scrolls and anything the game marks Rare). 0 = just the
+    -- count. Rows that count charges use the charges their items hold unless you set a number.
+    local ONE_ONLY = { ['wandering tale'] = true }
+    local function OutOf(def, c)
+        local n = tonumber(c.outOf)
+        if (n ~= nil) then return n end
+        if (def.kind == 'charged' or def.kind == 'ring') then return 0 end
+        if (def.suffix ~= nil or ONE_ONLY[def.name or '']) then return 1 end
+        local it = (def.name ~= nil and info.C ~= nil) and info.C.ItemByName(def.name) or nil
+        local ok, rare = pcall(function() return it ~= nil and bit.band(it.Flags, 0x8000) ~= 0 end)
+        return (ok and rare) and 1 or 0
+    end
     local function Defs()
         Load()
         local out, food = {}, {}
         for _, d in ipairs(BUILTIN) do
             if (not S.removed[d.key]) then
-                d = Named(d)
+                d = WithFood(Named(d))
                 if (d.food) then food[#food + 1] = d else out[#out + 1] = d end
             end
         end
@@ -7580,7 +7753,7 @@ info.tallycfg = (function()
 
     local function Scale(c)
         local s = tonumber(c and c.size) or 0
-        if (s <= 0) then s = S.size or 1 end
+        if (s <= 0) then s = (info.C ~= nil) and info.C.TextScale('itemswin') or 1 end
         return s
     end
 
@@ -7595,7 +7768,7 @@ info.tallycfg = (function()
         local ids = SortedKeys(JobNames)
         table.sort(ids, function(x, y) return JobNames[x] < JobNames[y] end)
         for i, id in ipairs(ids) do
-            if ((i - 1) % 8 ~= 0) then imgui.SameLine(((i - 1) % 8) * 62 + 8) end
+            if ((i - 1) % 8 ~= 0) then imgui.SameLine(info.Px(((i - 1) % 8) * 62 + 8)) end
             local v = { set[id] == true }
             if (imgui.Checkbox(JobNames[id] .. '##' .. tag .. id, v)) then
                 set[id] = v[1] or nil
@@ -7625,7 +7798,7 @@ info.tallycfg = (function()
     local function DrawName(def, tag)
         local c = Get(def)
         local nm = { c.label or '' }
-        imgui.SetNextItemWidth(200)
+        imgui.SetNextItemWidth(info.Px(200))
         if (imgui.InputText('Name to show##nm' .. tag .. def.key, nm, 48)) then
             local n = (nm[1] or ''):gsub('#', '') -- # has a meaning in ImGui labels
             c.label = (not n:match('^%s*$')) and n or nil
@@ -7651,9 +7824,27 @@ info.tallycfg = (function()
         imgui.SameLine()
         v = { c.hideNone == true }
         if (imgui.Checkbox('Hide when I have none##hn' .. def.key, v)) then c.hideNone = v[1]; Save() end
+        -- The same options for every row, built-in or added by you (user's ask).
+        v = { def.food == true }
+        if (imgui.Checkbox('Food (listed at the bottom with the other food)##fd' .. def.key, v)) then
+            if (def.custom) then
+                for _, x in ipairs(S.custom) do if (x.key == def.key) then x.food = v[1] end end
+            else
+                c.food = v[1]
+            end
+            Save()
+        end
         JobGrid(c, def.key)
 
-        imgui.PushItemWidth(90)
+        local charges = (def.kind == 'charged' or def.kind == 'ring')
+        local oo = { OutOf(def, c) }
+        imgui.SetNextItemWidth(info.Px(110))
+        if (imgui.InputInt((charges and 'Show out of (0 = the charges they hold)##oo' or 'Show out of (0 = just the count)##oo') .. def.key, oo)) then
+            c.outOf = math.max(0, oo[1])
+            Save()
+        end
+        if (imgui.IsItemHovered()) then imgui.SetTooltip('With 1 here the row reads "' .. def.label .. ': 0/1".') end
+        imgui.PushItemWidth(info.Px(110))
         local t1, t2 = { tonumber(c.t1) or 0 }, { tonumber(c.t2) or 0 }
         if (imgui.InputInt('Low color below##t1' .. def.key, t1)) then c.t1 = math.max(0, t1[1]); Save() end
         imgui.SameLine()
@@ -7666,16 +7857,10 @@ info.tallycfg = (function()
         if (imgui.ColorEdit4('Middle##c2' .. def.key, c.c2, flags)) then Save() end
         imgui.SameLine()
         if (imgui.ColorEdit4('High##c3' .. def.key, c.c3, flags)) then Save() end
-        imgui.PushItemWidth(160)
+        imgui.PushItemWidth(info.Px(160))
         local sz = { tonumber(c.size) or 0 }
-        if (imgui.SliderFloat('Text size (0 = panel size)##sz' .. def.key, sz, 0, 2.5, '%.2f')) then c.size = sz[1]; Save() end
+        if (imgui.SliderFloat('Text size (0 = the Items window\'s size)##sz' .. def.key, sz, 0, 2.5, '%.2f')) then c.size = sz[1]; Save() end
         imgui.PopItemWidth()
-        if (def.custom) then
-            local cu = nil
-            for _, x in ipairs(S.custom) do if (x.key == def.key) then cu = x end end
-            local fv = { cu ~= nil and cu.food == true }
-            if (cu ~= nil and imgui.Checkbox('Food (listed at the bottom with the other food)##fd' .. def.key, fv)) then cu.food = fv[1]; Save() end
-        end
         if (imgui.Button('Remove this item##rm' .. def.key)) then
             if (def.custom) then
                 for i, cu in ipairs(S.custom) do
@@ -7693,23 +7878,19 @@ info.tallycfg = (function()
         imgui.Spacing()
     end
 
-    -- The Item options controls, drawn inside the Settings tab (Items window panel).
+    -- The Item options controls, drawn on Reminders > Items (Items window panel).
     local function DrawBody()
         Load()
             local ok, err = pcall(function()
                 local v = { S.includeSub == true }
                 if (imgui.Checkbox('Also show rows my sub job can use', v)) then S.includeSub = v[1]; Save() end
                 if (imgui.IsItemHovered()) then imgui.SetTooltip('Most items only matter for your main job. Each row lists the sub jobs that make it usable (Shihei and Shinobi-Tabi: NIN).') end
-                imgui.PushItemWidth(160)
-                local sz = { S.size or 1 }
-                if (imgui.SliderFloat('Panel text size', sz, 0.6, 2.5, '%.2f')) then S.size = sz[1]; Save() end
-                imgui.PopItemWidth()
-                imgui.TextDisabled('Click a row to open its settings. Gil and Total gil always show.')
+                imgui.TextDisabled('Click a row to open its settings. The window\'s text size is on Settings > Show / Hide bar.')
                 imgui.Separator()
                 for _, d in ipairs(Defs()) do DrawItem(d) end
                 imgui.Separator()
                 imgui.Text('Add an item (its in-game name or its full name)')
-                imgui.PushItemWidth(220)
+                imgui.PushItemWidth(info.Px(220))
                 imgui.InputText('##newitem', W.newName, 64)
                 imgui.PopItemWidth()
                 imgui.SameLine()
@@ -7766,22 +7947,22 @@ info.tallycfg = (function()
                 end
                 imgui.Spacing()
                 if (imgui.Button('Reset everything to defaults')) then
-                    S.items, S.custom, S.size, S.includeSub, S.removed = {}, {}, 1.0, nil, {}
+                    S.items, S.custom, S.includeSub, S.removed = {}, {}, nil, {}
                     Save()
                 end
             end)
             if (not ok) then imgui.TextWrapped('Error: ' .. tostring(err)) end
     end
 
-    -- /info item options and the old button: open the Character Info window on Reminders > Food.
+    -- /info item options and the old button: open the Character Info window on Reminders > Items.
     local function Toggle()
         info.windowHidden = false
         -- Hidden on Arrange tabs (and in no combined tab): show it again, or there would be nothing to open.
         if (not info.settings.Tab('Reminders')) then info.settings.Set('hiddenTabs', 'Reminders', true) end
-        info.selectTab, info.selectReminders = 'Reminders', 'Food'
+        info.selectTab, info.selectReminders = 'Reminders', 'Items'
     end
 
-    return { Defs = Defs, Get = Get, ForJobs = ForJobs, Color = Color, Scale = Scale, Names = Names,
+    return { Defs = Defs, Get = Get, ForJobs = ForJobs, Color = Color, Scale = Scale, Names = Names, OutOf = OutOf,
         DrawBody = DrawBody, DrawName = DrawName, Settings = Load, Toggle = Toggle }
 end)()
 -- ===== end Item options =====
@@ -7857,7 +8038,9 @@ local function DrawTallyWindow()
     -- Gil: green at 20,000 or more, red below it (each row on its own).
     local function GilColor(v) return (v ~= nil and v < 20000) and RED or GREEN end
 
-    local panelScale = info.tallycfg.Settings().size or 1
+    -- Each of the three windows has its own text size (Settings > Show / Hide bar).
+    local panelScale = (info.C ~= nil) and info.C.TextScale('gilwin') or 1
+    local coolScale = (info.C ~= nil) and info.C.TextScale('coolwin') or 1
     local lines = {
         { 'Gil: ' .. (tally.gil and FormatNumber(tally.gil) or '?'), GilColor(tally.gil), nil, 0, nil, panelScale },
         { 'Total gil: ' .. FormatNumber(totalGil), GilColor(totalGil), nil, 0, nil, panelScale },
@@ -7894,19 +8077,20 @@ local function DrawTallyWindow()
         if (c.on and cfg.ForJobs(c, mainId, subId)) then
             local scale = cfg.Scale(c)
             local text, n, col, have = nil, 0, nil, true
+            local outOf = cfg.OutOf(def, c) -- 0 = just the count
             if (def.kind == 'id') then
                 n = tally[def.key] or 0
                 have = n > 0
-                text = def.label .. ': ' .. n .. (def.suffix or '')
+                text = def.label .. ': ' .. n .. (outOf > 0 and ('/' .. outOf) or '')
             elseif (def.kind == 'charged') then
                 local ci, ch = CHARGE_ITEMS[def.key], tally.charged[def.key]
                 if (ch == nil or ch.count == 0) then
-                    have, text = false, def.label .. ': 0/0'
+                    have, text = false, def.label .. ': 0/' .. outOf
                 elseif (ch.bad) then
                     text, col = def.label .. ': ? (try /info charges)', WHITE
                 else
                     n = ch.left
-                    text = def.label .. ': ' .. ch.left .. '/' .. (ch.count * ci.max)
+                    text = def.label .. ': ' .. ch.left .. '/' .. (outOf > 0 and outOf or (ch.count * ci.max))
                 end
             elseif (def.kind == 'ring') then
                 local r, rr = ringByKey[def.key], (tally.rings or {})[def.key]
@@ -7916,12 +8100,12 @@ local function DrawTallyWindow()
                     text, col = def.label .. ': ? (try /info chariot)', WHITE
                 else
                     n = rr.charges
-                    text = def.label .. ': ' .. rr.charges .. ' / ' .. r.max
+                    text = def.label .. ': ' .. rr.charges .. '/' .. (outOf > 0 and outOf or r.max)
                 end
             else
                 n = (tally.foodCount or {})[def.name] or 0
                 have = n > 0
-                text = def.label .. ': ' .. n
+                text = def.label .. ': ' .. n .. (outOf > 0 and ('/' .. outOf) or '')
             end
             if (not (c.hideNone and not have)) then
                 lines[#lines + 1] = { text, col or cfg.Color(c, n), nil, 0, def.food and 4 or nil, scale, def.key }
@@ -7930,11 +8114,11 @@ local function DrawTallyWindow()
     end
     for _, r in ipairs(RINGS) do
         local rr = (tally.rings or {})[r.key]
-        if (rr ~= nil) then AddRecast(r.label, rr.coolAt, rr.readyCount, panelScale) end
+        if (rr ~= nil) then AddRecast(r.label, rr.coolAt, rr.readyCount, coolScale) end
     end
     for key, ci in pairs(CHARGE_ITEMS) do
         local ch = tally.charged[key]
-        if (ch ~= nil) then AddRecast(ci.label, ch.coolAt, ch.readyCount, panelScale) end
+        if (ch ~= nil) then AddRecast(ci.label, ch.coolAt, ch.readyCount, coolScale) end
     end
 
     -- Extra rows from modules (gil session tracking); they set their own rank in [5].
@@ -7989,7 +8173,7 @@ local function DrawTallyWindow()
     local function Panel(which, rows, posX, posY, extraW)
         if (#rows == 0) then return nil end
         -- These panels are drawn straight on the screen, not as windows: "Always on top" draws them
-        -- over every window, otherwise they sit under the windows (Settings > Window layers).
+        -- over every window, otherwise they sit under the windows (Settings > General > Windows).
         local lk = (which == 'gil') and 'gilwin' or ((which == 'cool') and 'coolwin' or 'itemswin')
         dl = (info.C and info.C.LayerOf and info.C.LayerOf(lk) == 'top' and imgui.GetForegroundDrawList ~= nil)
             and imgui.GetForegroundDrawList() or imgui.GetBackgroundDrawList()
@@ -8191,6 +8375,7 @@ local function DrawWindowBar()
         ImGuiWindowFlags_NoFocusOnAppearing)
     if (info.C and info.C.Layer) then flags = bit.bor(flags, info.C.Layer('bar')) end
     info.snap.Before('infomanager:winbar')
+    if (info.C) then info.C.TextBegin('bar') end
     if (imgui.Begin('Windows##imwinbar', { true }, flags)) then
         info.snap.After('infomanager:winbar')
         local hideBtn = (info.windowSettings and info.windowSettings.barHide) or {}
@@ -8240,6 +8425,7 @@ local function DrawWindowBar()
         end
     end
     imgui.End()
+    if (info.C) then info.C.TextEnd() end
     imgui.PopStyleVar(1)
     info.theme.Pop(th)
 end
@@ -8567,10 +8753,10 @@ function info.ModCommand(cmd, args, e)
     end
     return false
 end
--- ----- Arrange tabs (Settings > Arrange tabs, im_arrange.lua) -----
+-- ----- Arrange tabs (Settings > General > Arrange tabs, im_arrange.lua) -----
 -- Names shown for tabs whose saved name differs (the old Items tab is Owned inside Items).
 info.TAB_LABELS = { ['Items'] = 'Owned' }
--- Your own names for tabs (Settings > Arrange tabs > Rename): window_settings tabLabels[name].
+-- Your own names for tabs (Settings > General > Arrange tabs > Rename): window_settings tabLabels[name].
 function info.TabLabel(n)
     local own = (info.windowSettings or {}).tabLabels
     if (type(own) == 'table' and type(own[n]) == 'string' and own[n] ~= '') then return own[n] end
@@ -8613,7 +8799,7 @@ function info.DefaultGroups()
     if (ws.hiddenTabs and ws.hiddenTabs['Lists']) then ws.hiddenTabs['Lists'] = nil; ws.hiddenTabs['group:Lists'] = true end
 end
 
--- A new tab order needs a fresh tab bar (see infotabs); stay on Settings > Arrange tabs meanwhile.
+-- A new tab order needs a fresh tab bar (see infotabs); stay on Settings > General > Arrange tabs meanwhile.
 function info.TabsChanged()
     info.tabBarGen = (info.tabBarGen or 0) + 1
     info.selectSettings = 'Arrange tabs'

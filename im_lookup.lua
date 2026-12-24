@@ -131,8 +131,8 @@ end
 function M.Draw()
     local done = BuildStep()
     local LX = 110
-    imgui.Text('Item name:'); imgui.SameLine(LX)
-    imgui.SetNextItemWidth(240)
+    imgui.Text('Item name:'); imgui.SameLine(info.Px(LX))
+    imgui.SetNextItemWidth(info.Px(240))
     imgui.InputText('##lksearch', L.search, 64)
     imgui.SameLine(); imgui.TextDisabled('part of a name, like "sushi" or "haubergeon"')
     imgui.Checkbox('Only items I own##lkown', L.ownedOnly)

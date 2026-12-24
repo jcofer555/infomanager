@@ -179,12 +179,13 @@ local function DrawWindow()
     if (not wMoving) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove or 4) end
     flags = bit.bor(flags, C.Layer('trial'))
     pcall(info.snap.Before, 'infomanager:trial')
+    C.TextBegin('trial')
     if (imgui.Begin('Trial##imtrialwin', { true }, flags)) then
         pcall(info.snap.After, 'infomanager:trial')
         imgui.Text(t.weapon)
         imgui.SameLine()
         imgui.TextDisabled('(' .. t.goal .. ')')
-        pcall(imgui.ProgressBar, math.min(t.n / t.need, 1), { 200, 0 }, string.format('%d / %d %s', t.n, t.need, t.unit))
+        pcall(imgui.ProgressBar, math.min(t.n / t.need, 1), { info.Px(200), 0 }, string.format('%d / %d %s', t.n, t.need, t.unit))
         if (t.n >= t.need) then C.Green('Complete: return to ' .. t.npc) end
         if (wMoving) then
             local okP, wx, wy = pcall(imgui.GetWindowPos)
@@ -199,6 +200,7 @@ local function DrawWindow()
         if (wDirty and not imgui.IsMouseDown(0)) then wDirty = false; SaveW() end
     end
     imgui.End()
+    C.TextEnd()
     info.theme.Pop(th)
 end
 M.present = DrawWindow
@@ -207,7 +209,7 @@ local function Draw(d)
     local c = Char()
     if (c == nil) then imgui.TextDisabled('Log in to track trials.'); return end
     local active = ActiveQuest()
-    imgui.TextWrapped('Weapon skill quests: points count while the "of Trials" weapon is equipped. 1 per weapon skill landed, +1 / +2 / +4 for closing a level 1 / 2 / 3 skillchain. Only monsters that check Easy Prey or higher count in game, which the addon cannot see, so fix the count with - / + if needed.')
+    imgui.TextWrapped('Weapon skill quests: points count while the "of Trials" weapon is equipped. 1 per weapon skill landed, +1 / +2 / +4 for closing a level 1 / 2 / 3 skillchain. Only monsters that check Easy Prey or higher count in game, which the addon cannot see, so fix the count under Adjust if needed.')
     if (active) then C.Green('Equipped now: ' .. active.weapon .. ' (' .. active.ws .. ')') else imgui.TextDisabled('No trial weapon equipped.') end
     local won = { W.on == true }
     if (imgui.Checkbox('Show the counter on screen while a trial weapon is equipped##trwin', won)) then W.on = won[1]; SaveW() end
@@ -242,9 +244,9 @@ local function Draw(d)
             if (imgui.Checkbox('##trdone' .. i, dv)) then c.done[q.weapon] = dv[1] and os.time() or nil; Save() end
             if (done) then C.Tip('Complete since ' .. os.date('%m/%d/%Y', done) .. '. Untick to clear.') else C.Tip('Tick when you have finished this trial. It also ticks itself at ' .. NEED .. ' points or when the quest shows as completed.') end
             imgui.TableNextColumn()
-            if (imgui.SmallButton('-##tr' .. i)) then c.pts[q.weapon] = math.max(0, v - 1); Save() end
-            imgui.SameLine()
-            if (imgui.SmallButton('+##tr' .. i)) then c.pts[q.weapon] = v + 1; Save() end
+            local pv = { v }
+            imgui.SetNextItemWidth(info.Px(110))
+            if (imgui.InputInt('##trn' .. i, pv)) then c.pts[q.weapon] = math.max(0, pv[1]); Save() end
             imgui.SameLine()
             if (imgui.SmallButton('Reset##tr' .. i)) then c.pts[q.weapon] = nil; Save() end
         end
@@ -258,9 +260,9 @@ local function Draw(d)
     if (c.done.bod) then C.Green('[Done] Blade of Darkness kills complete'); imgui.SameLine() end
     Bar(bod, BOD.need)
     imgui.SameLine()
-    if (imgui.SmallButton('-##bod')) then c.bod = math.max(0, bod - 1); Save() end
-    imgui.SameLine()
-    if (imgui.SmallButton('+##bod')) then c.bod = bod + 1; Save() end
+    local bv = { bod }
+    imgui.SetNextItemWidth(info.Px(110))
+    if (imgui.InputInt('##bodn', bv)) then c.bod = math.max(0, bv[1]); Save() end
     imgui.SameLine()
     if (imgui.SmallButton('Reset##bod')) then c.bod = 0; Save() end
     imgui.SameLine()

@@ -390,15 +390,211 @@ function C.TextW(t)
     if (type(w) == 'table') then w = w.x or w[1] end
     return tonumber(w) or 50
 end
--- Every number slider in the addon (user's ask): - and + buttons step it, drag the slider to slide
--- it, click the number to type one (Enter or clicking elsewhere sets it). It stays inside the slider's
--- range; tmax (optional) lets - / + and typing go higher than the slider does.
+-- ----- text size of each window (user's ask) -----
+-- Every window has its own text size, set on Settings > Show / Hide bar and saved in
+-- window_settings.lua as textSize[key] (the keys of C.LAYER_WINDOWS). C.TextBegin(key) goes before a
+-- window's Begin and C.TextEnd() after its End. info.textScale is the size being drawn with right now;
+-- info.Px(n) sizes a fixed width or column spot (n pixels at normal size) to it.
+-- C.textFallback[key]() gives the size from an older setting when none was picked here yet.
+C.textFallback = {}
+for _, k in ipairs({ 'gilwin', 'itemswin', 'coolwin' }) do -- these three used to share the Items panel's "Panel text size"
+    C.textFallback[k] = function() return info.tallycfg.Settings().size end
+end
+function C.TextScale(key)
+    local ws = info.windowSettings or {}
+    local v = type(ws.textSize) == 'table' and tonumber(ws.textSize[key]) or nil
+    if (v == nil and C.textFallback[key] ~= nil) then
+        local ok, f = pcall(C.textFallback[key])
+        v = ok and tonumber(f) or nil
+    end
+    return math.max(0.5, math.min(3, v or 1))
+end
+function C.SetTextScale(key, v)
+    local ws = info.windowSettings or {}
+    info.windowSettings = ws
+    if (type(ws.textSize) ~= 'table') then ws.textSize = {} end
+    ws.textSize[key] = math.max(0.5, math.min(3, tonumber(v) or 1))
+    info.SaveWindowSettings()
+    if (key == 'lvlbar' and info.BarFit ~= nil) then info.BarFit() end -- the Exp Bar grows with its text
+end
+local textStack = {}
+function C.TextBegin(key)
+    local s = C.TextScale(key)
+    local e = { old = info.textScale or 1 }
+    textStack[#textStack + 1] = e
+    if (math.abs(s - 1) < 0.005) then info.textScale = 1; return end
+    local okF, font = pcall(imgui.GetFont)
+    if (not okF or font == nil) then return end
+    -- Newer Ashita: PushFont takes the size to draw at. Older: the font itself is scaled for the time being.
+    local okB, base = pcall(function() return imgui.GetStyle().FontSizeBase end)
+    if (okB and type(base) == 'number' and base > 0) then
+        e.pushed = pcall(imgui.PushFont, font, base * s)
+    else
+        local okS, was = pcall(function() return font.Scale end)
+        if (okS and type(was) == 'number' and pcall(function() font.Scale = was * s end)) then
+            e.font, e.was = font, was
+            e.pushed = pcall(imgui.PushFont, font)
+        end
+    end
+    info.textScale = e.pushed and s or 1
+end
+function C.TextEnd()
+    local e = table.remove(textStack)
+    if (e == nil) then return end
+    if (e.font ~= nil) then pcall(function() e.font.Scale = e.was end) end
+    if (e.pushed) then imgui.PopFont() end
+    info.textScale = e.old
+end
+-- Start of every frame: forget anything a window that stopped on an error left behind.
+function C.TextFrame() textStack = {}; info.textScale = 1 end
+-- The slider for one window's text size.
+function C.TextSlider(key, label)
+    local v = { C.TextScale(key) }
+    imgui.SetNextItemWidth(info.Px(220))
+    if (imgui.SliderFloat(label .. '##txsz' .. key, v, 0.6, 2.5, '%.2f')) then C.SetTextScale(key, v[1]) end
+end
+
+-- ----- the row under the mouse lights up (user's ask) -----
+-- Tables listed here light up the whole row under the mouse. It goes by mouse position, not by a
+-- full-width Selectable, so tooltips, buttons and checkboxes in the row keep working, and every table
+-- lights up on its own. A row's height is known once it is drawn, so it is colored right before the
+-- next row starts. The table's own spot comes from the frame before.
+C.HOVER_TABLES = {
+    ['combat'] = true, ['magic'] = true, ['crafts'] = true,                                        -- Skills
+    ['status'] = true, ['checkparam'] = true, ['resist'] = true, ['##combatlast'] = true, ['##combatsess'] = true, -- Status
+    ['jobs'] = true, ['##trials'] = true, ['##expcamps'] = true, ['##scrows'] = true, ['##scmake'] = true,
+    ['##vtdays'] = true, ['##vtguild'] = true, ['##vtair'] = true, ['##wxtbl'] = true, ['##hwtbl'] = true, -- Vana Time, Weather
+    ['##gilhist'] = true, ['##exphist'] = true, ['##itemhist'] = true, ['##chathist'] = true,       -- History
+    ['##cblog'] = true, ['##ptpeople'] = true, ['##ptevents'] = true,
+    -- Currencies, Quests, Missions and Battlefields add theirs with C.HoverTable(id).
+}
+function C.HoverTable(id) C.HOVER_TABLES[id] = true; return id end
+local HOVER_COLOR = { 0.5, 0.65, 0.9, 0.30 }
+local function XY(fn)
+    local ok, x, y = pcall(fn)
+    if (not ok) then return nil end
+    if (type(x) == 'table') then x, y = x.x or x[1], x.y or x[2] end
+    return tonumber(x), tonumber(y)
+end
+if (C.rawBeginTable == nil) then
+    C.rawBeginTable = imgui.BeginTable
+    local rawEnd, rawRow, rawCol, rawNext, rawHead = imgui.EndTable, imgui.TableNextRow, imgui.TableSetColumnIndex, imgui.TableNextColumn, imgui.TableHeadersRow
+    local rects = {} -- [table id] = { x0, y0, x1, y1 } where it was last frame
+    local stack = {} -- tables being drawn, innermost last (false = one that doesn't light up)
+    -- The lowest point drawn so far in the row the mouse may be in.
+    local function Track(t)
+        if (t.top == nil or t.my < t.top) then return end
+        local _, b = XY(imgui.GetItemRectMax)
+        if (b ~= nil and b > t.bot) then t.bot = b end
+    end
+    local function RowDone(t)
+        if (t.top == nil) then return end
+        Track(t)
+        if (t.my >= t.top and t.my < t.bot + t.pad) then
+            local okH, over = pcall(imgui.IsWindowHovered)
+            if (okH and over) then pcall(function() imgui.TableSetBgColor(ImGuiTableBgTarget_RowBg1 or 2, imgui.GetColorU32(HOVER_COLOR)) end) end
+        end
+        t.top = nil
+    end
+    -- Just moved into a cell: the first one of a row tells where the row starts.
+    local function CellStart(t)
+        if (not t.row or t.top ~= nil) then return end
+        local _, y = XY(imgui.GetCursorScreenPos)
+        if (y ~= nil) then t.top, t.bot = y - t.pad, y + t.line end
+        t.row = false
+    end
+    imgui.BeginTable = function(id, cols, ...)
+        local r = C.rawBeginTable(id, cols, ...)
+        if (not r) then return r end
+        local t = false
+        if (C.HOVER_TABLES[id]) then
+            t = { id = id, cols = tonumber(cols) or 1 }
+            local rc = rects[id]
+            local mx, my = XY(imgui.GetMousePos)
+            if (rc ~= nil and mx ~= nil and mx >= rc[1] and mx < rc[3] and my >= rc[2] and my < rc[4]) then
+                t.hot, t.my, t.pad, t.line = true, my, 2, 14
+                pcall(function() t.pad = tonumber(imgui.GetStyle().CellPadding.y) or 2 end)
+                pcall(function() t.line = tonumber(imgui.GetTextLineHeight()) or 14 end)
+            end
+        end
+        if (#stack > 40) then stack = {} end -- left over from tables cut short by an error
+        stack[#stack + 1] = t
+        return r
+    end
+    imgui.TableNextRow = function(flags, ...)
+        local t = stack[#stack]
+        if (t and t.hot) then
+            RowDone(t)
+            t.row = not (type(flags) == 'number' and flags % 2 == 1) -- 1 = a header row
+        end
+        if (flags == nil) then return rawRow() end
+        return rawRow(flags, ...)
+    end
+    imgui.TableHeadersRow = function()
+        local t = stack[#stack]
+        if (t and t.hot) then RowDone(t); t.row = false end
+        return rawHead()
+    end
+    imgui.TableSetColumnIndex = function(i)
+        local t = stack[#stack]
+        if (not t or not t.hot) then return rawCol(i) end
+        Track(t)
+        local r = rawCol(i)
+        CellStart(t)
+        return r
+    end
+    imgui.TableNextColumn = function()
+        local t = stack[#stack]
+        if (not t or not t.hot) then return rawNext() end
+        -- After the last column it starts a new row by itself.
+        local okC, c = pcall(imgui.TableGetColumnIndex)
+        if (okC and type(c) == 'number' and c >= t.cols - 1) then RowDone(t); t.row = true else Track(t) end
+        local r = rawNext()
+        CellStart(t)
+        return r
+    end
+    imgui.EndTable = function()
+        local t = table.remove(stack)
+        if (t and t.hot) then RowDone(t) end
+        rawEnd()
+        if (t) then
+            local x0, y0 = XY(imgui.GetItemRectMin)
+            local x1, y1 = XY(imgui.GetItemRectMax)
+            rects[t.id] = (x0 ~= nil and x1 ~= nil) and { x0, y0, x1, y1 } or nil
+        end
+    end
+end
+-- The same for a line that isn't in a table: call right before drawing it. h = its height (a line of text by default).
+-- Returns true when the mouse is on it.
+function C.HoverLine(h)
+    local on = false
+    pcall(function()
+        if (not imgui.IsWindowHovered()) then return end
+        local mx, my = XY(imgui.GetMousePos)
+        local x, y = XY(imgui.GetCursorScreenPos)
+        local w = XY(imgui.GetContentRegionAvail)
+        h = h or imgui.GetTextLineHeight()
+        if (mx >= x - 4 and mx < x + w and my >= y - 2 and my < y + h + 2) then
+            on = true
+            imgui.GetWindowDrawList():AddRectFilled({ x - 4, y - 2 }, { x + w, y + h + 2 }, imgui.GetColorU32(HOVER_COLOR), 0)
+        end
+    end)
+    return on
+end
+
+-- Every number in the addon (user's ask): - and + buttons on the sides step it, drag the middle to
+-- change it, click it to type one (Enter or clicking elsewhere sets it). A slider stays inside its
+-- range; tmax (optional) lets - / + and typing go higher than the slider does. Number boxes without a
+-- range (InputInt / InputFloat) and Metrics' drag boxes (DragInt / DragFloat) work the same way.
 if (C.rawSliderInt == nil) then
     C.rawSliderInt, C.rawSliderFloat = imgui.SliderInt, imgui.SliderFloat
+    C.rawInputInt, C.rawInputFloat = imgui.InputInt, imgui.InputFloat
+    C.rawDragInt, C.rawDragFloat = imgui.DragInt, imgui.DragFloat
     local press, typing = {}, {} -- by label: a mouse press on the slider / the number being typed
     local function Active() local ok, a = pcall(imgui.IsItemActive); return ok and a == true end
     -- The slider itself. A press that doesn't move is a click: the value stays and typing starts.
-    local function Slide(raw, isFloat, label, v, vmin, vmax, fmt, flags)
+    -- grid (numbers without a range): every 8 pixels dragged is one step of this size.
+    local function Slide(raw, isFloat, label, v, vmin, vmax, fmt, flags, grid)
         local e = typing[label]
         if (e ~= nil and os.clock() - e.at > 1) then typing[label], e = nil, nil end -- its window was closed
         if (e ~= nil) then
@@ -406,8 +602,8 @@ if (C.rawSliderInt == nil) then
             e.frames, e.at = e.frames + 1, os.clock()
             local sel = ImGuiInputTextFlags_AutoSelectAll or 4096
             local ch
-            if (isFloat) then ch = imgui.InputFloat('##t', e.v, 0, 0, fmt or '%.2f', sel)
-            else ch = imgui.InputInt('##t', e.v, 0, 0, sel) end
+            if (isFloat) then ch = C.rawInputFloat('##t', e.v, 0, 0, fmt or '%.2f', sel)
+            else ch = C.rawInputInt('##t', e.v, 0, 0, sel) end
             if (ch) then e.edited = true end
             if (Active()) then e.was = true; return false end
             if (not e.was and e.frames < 10) then return false end -- not focused yet
@@ -419,7 +615,8 @@ if (C.rawSliderInt == nil) then
         end
         local before = v[1]
         local moved
-        if (fmt == nil) then moved = raw('##s', v, vmin, vmax)
+        if (grid ~= nil) then moved = raw('##s', v, 1, 0, 0, fmt or (isFloat and '%.2f' or '%d'))
+        elseif (fmt == nil) then moved = raw('##s', v, vmin, vmax)
         elseif (flags == nil) then moved = raw('##s', v, vmin, vmax, fmt)
         else moved = raw('##s', v, vmin, vmax, fmt, flags) end
         local p = press[label]
@@ -428,7 +625,8 @@ if (C.rawSliderInt == nil) then
             if (p == nil) then
                 -- Ctrl+click is ImGui's own typing; leave that alone.
                 local okC, ctrl = pcall(function() return imgui.GetIO().KeyCtrl end)
-                p = { drag = okC and ctrl == true }
+                p = { drag = okC and ctrl == true, x0 = XY(imgui.GetMousePos), v0 = before }
+                p.own = p.drag
                 press[label] = p
             end
             p.at = os.clock()
@@ -436,8 +634,15 @@ if (C.rawSliderInt == nil) then
                 local okD, d = pcall(imgui.IsMouseDragging, 0, 3)
                 if (not okD or d) then p.drag = true else v[1] = before; return false end
             end
+            if (grid ~= nil and not p.own) then
+                local mx = XY(imgui.GetMousePos)
+                v[1] = before
+                if (mx ~= nil and p.x0 ~= nil) then v[1] = p.v0 + math.floor((mx - p.x0) / 8 + 0.5) * grid end
+                return v[1] ~= before
+            end
         elseif (p ~= nil) then
             press[label] = nil
+            if (grid ~= nil and not p.own) then v[1] = before; moved = false end
             if (not p.drag) then
                 v[1] = before
                 typing[label] = { v = { before }, frames = 0, at = os.clock() }
@@ -447,11 +652,12 @@ if (C.rawSliderInt == nil) then
         return moved
     end
     local function Wrap(raw, isFloat)
-        return function(label, v, vmin, vmax, fmt, flags, tmax)
+        return function(label, v, vmin, vmax, fmt, flags, tmax, grid)
             label = tostring(label or '')
             local shown = label:gsub('##.*$', '')
             local step
-            if (isFloat) then
+            if (grid ~= nil) then step = grid
+            elseif (isFloat) then
                 local dec = tonumber((type(fmt) == 'string' and fmt or '%.2f'):match('%.(%d)f')) or 2
                 step = (dec <= 1) and 0.1 or 0.05
             else
@@ -466,12 +672,12 @@ if (C.rawSliderInt == nil) then
             if (imgui.Button('-', { bh, bh })) then v[1] = math.floor(((tonumber(v[1]) or 0) - step) * 1000 + 0.5) / 1000; changed = true end
             imgui.SameLine(0, 2)
             imgui.SetNextItemWidth(math.max(40, w - 2 * (bh + 2)))
-            if (Slide(raw, isFloat, label, v, vmin, vmax, fmt, flags)) then changed = true end
-            if (imgui.IsItemHovered() and typing[label] == nil) then C.DataTip('Drag to slide, click to type a number') end
+            if (Slide(raw, isFloat, label, v, vmin, vmax, fmt, flags, grid)) then changed = true end
+            if (imgui.IsItemHovered() and typing[label] == nil) then C.DataTip('Drag to change it, click to type a number') end
             imgui.SameLine(0, 2)
             if (imgui.Button('+', { bh, bh })) then v[1] = math.floor(((tonumber(v[1]) or 0) + step) * 1000 + 0.5) / 1000; changed = true end
             imgui.PopID()
-            if (shown ~= '') then imgui.SameLine(); imgui.Text(shown) end
+            if (shown ~= '') then imgui.SameLine(); imgui.TextUnformatted(shown) end -- (a % in Text is read as a format code)
             local n = tonumber(v[1]) or vmin or 0
             if (vmin ~= nil and n < vmin) then n = vmin end
             local top = tmax or vmax
@@ -482,6 +688,19 @@ if (C.rawSliderInt == nil) then
     end
     imgui.SliderInt = Wrap(C.rawSliderInt, false)
     imgui.SliderFloat = Wrap(C.rawSliderFloat, true)
+    local boxInt, boxFloat = Wrap(C.rawDragInt, false), Wrap(C.rawDragFloat, true)
+    local function Step(s, def) s = tonumber(s) or 0; return (s > 0) and s or def end
+    imgui.InputInt = function(label, v, step) return boxInt(label, v, nil, nil, '%d', nil, nil, Step(step, 1)) end
+    imgui.InputFloat = function(label, v, step, _, fmt) return boxFloat(label, v, nil, nil, fmt or '%.2f', nil, nil, Step(step, 0.1)) end
+    -- A drag box with a range becomes a slider over that range.
+    imgui.DragInt = function(label, v, _, vmin, vmax, fmt)
+        if (vmin ~= nil and vmax ~= nil and vmax > vmin) then return imgui.SliderInt(label, v, vmin, vmax, fmt or '%d') end
+        return boxInt(label, v, vmin, vmax, fmt or '%d', nil, nil, 1)
+    end
+    imgui.DragFloat = function(label, v, speed, vmin, vmax, fmt)
+        if (vmin ~= nil and vmax ~= nil and vmax > vmin) then return imgui.SliderFloat(label, v, vmin, vmax, fmt or '%.2f') end
+        return boxFloat(label, v, vmin, vmax, fmt or '%.2f', nil, nil, Step(speed, 0.1))
+    end
 end
 function C.Tip(text) if (imgui.IsItemHovered()) then imgui.SetTooltip(text) end end
 -- A button that pops up where to send a chat line: Party, Linkshell, Linkshell 2, Say, Shout,
@@ -545,7 +764,7 @@ function C.ShareButton(label, id, send)
             if (imgui.Selectable(c[1] .. '##' .. id .. 'c' .. ci)) then pcall(send, c[2]); imgui.CloseCurrentPopup() end
         end
         imgui.Separator()
-        imgui.SetNextItemWidth(120)
+        imgui.SetNextItemWidth(info.Px(120))
         imgui.InputText('##' .. id .. 'to', shareTo, 20)
         imgui.SameLine()
         if (imgui.SmallButton('Tell##' .. id .. 'tell')) then
@@ -616,7 +835,7 @@ function C.LayerSettings()
         local cur = C.LayerOf(w[1])
         local idx = 1
         for i, m in ipairs(modes) do if (m == cur) then idx = i end end
-        imgui.SetNextItemWidth(140)
+        imgui.SetNextItemWidth(info.Px(140))
         if (imgui.BeginCombo(w[2] .. '##layer' .. w[1], names[idx])) then
             for i, n in ipairs(names) do
                 if (imgui.Selectable(n .. '##layer' .. w[1] .. i, i == idx)) then C.SetLayer(w[1], modes[i]) end
@@ -632,12 +851,12 @@ function C.Orange(text) imgui.TextColored({ 1.0, 0.75, 0.3, 1.0 }, text) end
 -- A whole number on one slider: drag up to mx, type or - / + up to hi. Returns the new value or nil.
 function C.NumSlider(label, cur, lo, mx, hi, width)
     local v = { cur }
-    imgui.SetNextItemWidth(width or 160)
+    imgui.SetNextItemWidth(info.Px(width or 160))
     if (imgui.SliderInt(label, v, lo, mx, nil, nil, hi) and v[1] ~= cur) then return v[1] end
     return nil
 end
 function C.Combo(id, cur, list, width)
-    if (width) then imgui.SetNextItemWidth(width) end
+    if (width) then imgui.SetNextItemWidth(info.Px(width)) end
     local nc = cur
     if (imgui.BeginCombo(id, list[cur] or '')) then
         for _, p in ipairs(info.ABC(list, nil, true)) do local i, v = p[1], p[2]
@@ -865,10 +1084,10 @@ function C.AlertSettings(cfg, id, withChat)
     v = { cfg.flash == true }
     if (imgui.Checkbox('Flash the screen##af' .. id, v)) then cfg.flash = v[1]; changed = true end
     if (cfg.flash) then
-        imgui.SameLine(); imgui.SetNextItemWidth(110)
+        imgui.SameLine(); imgui.SetNextItemWidth(info.Px(110))
         local n = { math.floor(tonumber(cfg.flashCount) or 3) }
         if (imgui.SliderInt('times##afc' .. id, n, 1, 10)) then cfg.flashCount = n[1]; changed = true end
-        imgui.SameLine(); imgui.SetNextItemWidth(130)
+        imgui.SameLine(); imgui.SetNextItemWidth(info.Px(130))
         local l = { tonumber(cfg.flashLen) or 0.4 }
         if (imgui.SliderFloat('seconds each##afl' .. id, l, 0.1, 3.0, '%.1f')) then cfg.flashLen = l[1]; changed = true end
         imgui.SameLine()
@@ -877,10 +1096,10 @@ function C.AlertSettings(cfg, id, withChat)
     v = { cfg.sound == true }
     if (imgui.Checkbox('Play a sound##as' .. id, v)) then cfg.sound = v[1]; changed = true end
     if (cfg.sound) then
-        imgui.SameLine(); imgui.SetNextItemWidth(130)
+        imgui.SameLine(); imgui.SetNextItemWidth(info.Px(130))
         local vol = { math.floor(tonumber(cfg.volume) or 60) }
         if (imgui.SliderInt('volume##asv' .. id, vol, 0, 100, '%d%%')) then cfg.volume = vol[1]; changed = true end
-        imgui.SameLine(); imgui.SetNextItemWidth(100)
+        imgui.SameLine(); imgui.SetNextItemWidth(info.Px(100))
         local b = { math.floor(tonumber(cfg.beeps) or 2) }
         if (imgui.SliderInt('beeps##asb' .. id, b, 1, 5)) then cfg.beeps = b[1]; changed = true end
     end

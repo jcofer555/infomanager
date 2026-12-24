@@ -119,7 +119,7 @@ end
 local function Draw(d)
     local L = S.lists[S.cur]
     -- Which list
-    imgui.SetNextItemWidth(180)
+    imgui.SetNextItemWidth(info.Px(180))
     if (imgui.BeginCombo('List##lscur', L.name)) then
         for _, p in ipairs(info.ABC(S.lists)) do local i, l = p[1], p[2]
             local open = 0
@@ -129,7 +129,7 @@ local function Draw(d)
         imgui.EndCombo()
     end
     imgui.SameLine()
-    imgui.SetNextItemWidth(130)
+    imgui.SetNextItemWidth(info.Px(130))
     imgui.InputText('##lsnew', F.newName, 40)
     imgui.SameLine()
     if (imgui.Button('New list##lsnewb')) then
@@ -140,7 +140,7 @@ local function Draw(d)
         L = S.lists[S.cur]
     end
     if (imgui.CollapsingHeader('Rename or delete this list##lsopts')) then
-        imgui.SetNextItemWidth(180)
+        imgui.SetNextItemWidth(info.Px(180))
         if (F.rename.for_ ~= S.cur) then F.rename[1] = L.name; F.rename.for_ = S.cur end
         imgui.InputText('##lsren', F.rename, 40)
         imgui.SameLine()
@@ -168,7 +168,7 @@ local function Draw(d)
     end
 
     -- Add a line
-    imgui.SetNextItemWidth(300)
+    imgui.SetNextItemWidth(info.Px(300))
     local entered = imgui.InputText('##lsadd', F.add, 120, ImGuiInputTextFlags_EnterReturnsTrue or 32)
     imgui.SameLine()
     if ((imgui.Button('Add##lsaddb') or entered) and F.add[1]:gsub('%s', '') ~= '') then
@@ -186,7 +186,7 @@ local function Draw(d)
         if (imgui.Checkbox('##done', v)) then e.done = v[1]; Save() end
         imgui.SameLine()
         if (F.edit == i) then
-            imgui.SetNextItemWidth(260)
+            imgui.SetNextItemWidth(info.Px(260))
             local ok = imgui.InputText('##edit', F.editText, 120, ImGuiInputTextFlags_EnterReturnsTrue or 32)
             imgui.SameLine()
             if ((imgui.SmallButton('Save') or ok) and F.editText[1]:gsub('%s', '') ~= '') then e.text = F.editText[1]; F.edit = nil; Save() end
@@ -222,6 +222,6 @@ local function Draw(d)
     if (del ~= nil) then table.remove(L.items, del); F.edit = nil; Save() end
 end
 
-M.tabs = { { name = 'To-Do', draw = Draw } } -- shown inside the Lists combined tab (Settings > Arrange tabs)
+M.tabs = { { name = 'To-Do', draw = Draw } } -- shown inside the Lists combined tab (Settings > General > Arrange tabs)
 return M
 end

@@ -28,6 +28,8 @@ local function OwnedLine(name)
     if (it == nil) then return nil end
     return C.OwnedText(it.Id)
 end
+-- The "Item tooltips" option on this tab (on by default), saved with the window settings.
+local function TipsOn() return not (info.windowSettings and info.windowSettings.battleTips == false) end
 local function DrawDetails(b)
     imgui.Text(b.n)
     imgui.TextDisabled(string.format('%s  |  %s  |  Level %s  |  %s members  |  %s  |  Entry: %s', b.type, b.zone,
@@ -40,9 +42,14 @@ local function DrawDetails(b)
         imgui.Indent(12)
         for _, it in ipairs(g.i) do
             local own = OwnedLine(it[1])
+            local over = C.HoverLine()
             if (own) then C.Green(it[1]) else imgui.Text(it[1]) end
             if (it[2] ~= '') then imgui.SameLine(); imgui.TextDisabled(it[2]) end
             if (own) then imgui.SameLine(); C.Green('(have: ' .. own .. ')') end
+            if (over and TipsOn() and info.ItemTooltip ~= nil) then
+                local item = C.ItemByName(it[1])
+                if (item ~= nil) then pcall(info.ItemTooltip, item.Id, it[1]) end
+            end
         end
         imgui.Unindent(12)
     end
@@ -53,13 +60,20 @@ local function DrawBattles()
     if (data == nil) then imgui.TextColored({ 1, 0.4, 0.4, 1 }, B.err); return end
     B.kind = C.Combo('Type##bfkind', B.kind, { 'All', 'BCNM', 'KSNM' }, 90)
     imgui.SameLine()
-    imgui.SetNextItemWidth(160)
+    imgui.SetNextItemWidth(info.Px(160))
     imgui.InputText('Name / zone##bfsearch', B.search, 64)
-    imgui.SetNextItemWidth(200)
+    imgui.SetNextItemWidth(info.Px(200))
     imgui.InputText('Drops item##bfitem', B.item, 64)
     C.Tip('Type part of an item name to list the battles that can drop it.')
     imgui.SameLine()
     imgui.Checkbox('Only ones with rewards I have##bfown', B.owned)
+    local tv = { TipsOn() }
+    if (imgui.Checkbox('Item tooltips##bftips', tv)) then
+        info.windowSettings = info.windowSettings or {}
+        info.windowSettings.battleTips = (not tv[1]) and false or nil
+        info.SaveWindowSettings()
+    end
+    C.Tip('Hover a reward to see the item: its description, stats, level and jobs.')
     local q = B.search[1]:lower()
     local iq = B.item[1]:lower()
     local kinds = { nil, 'BCNM', 'KSNM' }
@@ -269,7 +283,7 @@ local function DrawHaap(d)
     imgui.TextWrapped('HAAP points are earned by helping someone who has NOT done the fight yet, after you have done it yourself. Spend them with HAAP.I in Selbina (H-8).')
     imgui.Text('HAAP points: ')
     imgui.SameLine()
-    imgui.SetNextItemWidth(80)
+    imgui.SetNextItemWidth(info.Px(80))
     local pv = { h.points or 0 }
     if (imgui.InputInt('##haappts', pv)) then h.points = math.max(0, pv[1]); h.seen = os.time(); SaveH() end
     imgui.SameLine()

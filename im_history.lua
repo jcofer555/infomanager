@@ -157,21 +157,21 @@ function M.Draw()
 
     local LX = 110
     local p, list
-    imgui.Text('Direction:'); imgui.SameLine(LX)
+    imgui.Text('Direction:'); imgui.SameLine(info.Px(LX))
     local DIRS = { 'All', 'Came in', 'Went out' }
     list = {}
     for i, v in ipairs(DIRS) do list[i] = { v, i - 1 } end
     p = gh.Combo('##ihdir', 'Direction', DIRS[H.fDir + 1], list)
     if (p) then H.fDir = p[2] end
-    imgui.Text('Source:'); imgui.SameLine(LX)
+    imgui.Text('Source:'); imgui.SameLine(info.Px(LX))
     list = { { 'All sources' } }
     for _, s in ipairs(gh.SortedSet(srcs)) do list[#list + 1] = { s, s } end
     p = gh.Combo('##ihsrc', 'Source', H.fSrc or 'All sources', list)
     if (p) then H.fSrc = p[2] end
-    imgui.Text('Date:'); imgui.SameLine(LX)
+    imgui.Text('Date:'); imgui.SameLine(info.Px(LX))
     gh.DateCombo('##ihdate', H, months)
-    imgui.Text('Item search:'); imgui.SameLine(LX)
-    imgui.SetNextItemWidth(220)
+    imgui.Text('Item search:'); imgui.SameLine(info.Px(LX))
+    imgui.SetNextItemWidth(info.Px(220))
     imgui.InputText('##ihsearch', H.search, 64)
     imgui.SameLine(); imgui.TextDisabled('item, name or source')
     if (imgui.Button('Clear filters##ih')) then H.fChar, H.fDir, H.fSrc, H.fDate, H.fMonth, H.search[1] = nil, 0, nil, 0, nil, '' end

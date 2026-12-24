@@ -62,6 +62,7 @@ local function DrawQuit()
     local open = { true }
     local title = (quit.ask == 'logout') and 'Log out?##imquit' or 'Shut down?##imquit'
     flags = bit.bor(flags, C.Layer('quit'))
+    C.TextBegin('quit')
     if (C.Begin(title, open, flags)) then
         imgui.Text(quit.ask == 'logout' and 'Log out of this character?' or 'Shut down the game?')
         if (imgui.Button('Yes (Start)', { 120, 0 })) then Answer(true) end
@@ -69,6 +70,7 @@ local function DrawQuit()
         if (imgui.Button('No (B)', { 120, 0 })) then Answer(false) end
     end
     C.End()
+    C.TextEnd()
     if (not open[1]) then quit.ask = nil end
 end
 -- Outpost menu cursor from the keyboard (key down and held-key repeats, like the menu itself).
@@ -288,6 +290,7 @@ local function DrawDing()
     imgui.SetNextWindowPos({ pos[1], pos[2] }, dingPlaced and (ImGuiCond_FirstUseEver or 4) or (ImGuiCond_Always or 1))
     dingPlaced = true
     flags = bit.bor(flags, C.Layer('ding'))
+    C.TextBegin('ding')
     if (C.Begin('Ding##imding', { true }, flags)) then
         if (imgui.Button(ding.text .. '##dingbtn')) then
             local msg = ding.send or ding.text
@@ -317,6 +320,7 @@ local function DrawDing()
         end
     end
     C.End()
+    C.TextEnd()
 end
 info.dingTest = function() ding = { text = 'Ding! WAR75', send = 'Ding! WAR75/NIN37', at = os.clock(), test = true } end
 
@@ -382,6 +386,37 @@ local function IdsFor(name)
     for _, b in ipairs(BuffNames()) do if (BaseName(b[2]):lower() == want) then ids[#ids + 1] = b[1] end end
     return ids
 end
+-- The effects matching what was typed: effect names with it in them, and for a spell's own name the
+-- effect that spell gives ("Protect III" and "Protectra" give Protect, "Utsusemi: Ni" gives Copy Image,
+-- "Mage's Ballad II" gives Ballad). Returns up to `most` names.
+local SPELL_EFFECT = { utsusemi = 'copy image', tonko = 'invisible', monomi = 'sneak', protectra = 'protect', shellra = 'shell',
+    barfira = 'barfire', barblizzara = 'barblizzard', baraera = 'baraero', barstonra = 'barstone', barthundra = 'barthunder',
+    barwatera = 'barwater', barsleepra = 'barsleep', barpoisonra = 'barpoison', barparalyzra = 'barparalyze', barblindra = 'barblind',
+    barsilencera = 'barsilence', barpetra = 'barpetrify', barvira = 'barvirus' }
+local function EffectsLike(typed, most)
+    local q = (typed or ''):lower():gsub('^%s+', ''):gsub('%s+$', '')
+    local out, seen = {}, {}
+    local function Look(test)
+        for _, b in ipairs(BuffNames()) do
+            local bn = BaseName(b[2])
+            if (#out < most and not seen[bn:lower()] and test(bn:lower())) then seen[bn:lower()] = true; out[#out + 1] = bn end
+        end
+    end
+    if (#q < 2) then return out end
+    local spell = q:gsub(':.*$', ''):gsub('%s+[ivx]+$', '') -- "utsusemi: ni" / "protect iii" without the end
+    local gives = SPELL_EFFECT[spell]
+    if (gives == nil) then
+        for s, e in pairs(SPELL_EFFECT) do if (#spell >= 4 and s:sub(1, #spell) == spell) then gives = e end end
+    end
+    if (gives ~= nil) then Look(function(n) return n == gives end) end
+    Look(function(n) return n == spell end)
+    Look(function(n) return n:find(q, 1, true) ~= nil end)
+    if (#out == 0) then
+        local last = spell:match('(%S+)$') or spell -- songs: the effect is named after the last word
+        Look(function(n) return n == last end)
+    end
+    return out
+end
 -- Entries added before variants were merged: pick up the other variants too.
 local efMerged = false
 local function MergeVariants()
@@ -424,6 +459,7 @@ local function DrawEffectPending()
     imgui.SetNextWindowPos({ pos[1], pos[2] }, efPlaced and (ImGuiCond_FirstUseEver or 4) or (ImGuiCond_Always or 1))
     efPlaced = true
     flags = bit.bor(flags, C.Layer('efpend'))
+    C.TextBegin('efpend')
     if (C.Begin('Effect wore off##imefpend', { true }, flags)) then
         if (imgui.IsMouseDown(0) and imgui.IsWindowHovered()) then efDrag = true end
         if (efDrag and not imgui.IsMouseDown(0)) then
@@ -452,6 +488,7 @@ local function DrawEffectPending()
         if (drop) then table.remove(efPending, drop) end
     end
     C.End()
+    C.TextEnd()
 end
 -- "Also use as a timer" (ef.timer): on top of its effect reminder, the entry goes off every ef.tmEvery
 -- minutes / seconds, or once per Vana'diel day at game hour ef.tmHour (ef.tmDay), whether the effect is
@@ -539,7 +576,66 @@ local function EffectsTick()
         pcall(EffectTick, ef, efState[i])
     end
 end
-local EF = { add = { '' } }
+local EF = { add = { '' }, find = {} }
+
+-- Which spells / effects count as a reminder being on (user's ask): the ones it has now, each with a
+-- Remove button, and a box to add more. ef.pinned = picked by hand, so nothing changes them on its own.
+local function DrawCounts(ef, i)
+    imgui.Text('Spells and effects that count as ' .. ef.name .. ' being on:')
+    C.Tip('The reminder is quiet while you have any one of these. For example, add Shell to a Protect reminder\nso that either one is enough. To be reminded about an effect on its own, add it as its own entry below.')
+    imgui.Indent(12)
+    local nameOf, drop = {}, nil
+    for _, b in ipairs(BuffNames()) do nameOf[b[1]] = b[2] end
+    -- Effects with the same name (the game has some twice) are one line.
+    local lines, at = {}, {}
+    for _, id in ipairs(ef.ids or {}) do
+        local n = (id == C.BUFF_FOOD) and 'Food' or nameOf[id] or ('Effect ' .. id)
+        if (at[n] == nil) then lines[#lines + 1] = { n = n, ids = {} }; at[n] = lines[#lines] end
+        at[n].ids[id] = true
+    end
+    if (#lines == 0) then imgui.TextDisabled(ef.timer and 'None: it is only a timer.' or 'None, so this one never reminds you. Add one here.') end
+    for k, l in ipairs(lines) do
+        if (imgui.SmallButton('Remove##efrm' .. i .. '_' .. k)) then drop = l.ids end
+        imgui.SameLine()
+        imgui.TextUnformatted(l.n)
+    end
+    if (drop ~= nil) then
+        local keep = {}
+        for _, id in ipairs(ef.ids) do if (not drop[id]) then keep[#keep + 1] = id end end
+        ef.ids, ef.pinned = keep, true
+        Save()
+    end
+    local box = EF.find[ef] or { '' }
+    EF.find[ef] = box
+    imgui.SetNextItemWidth(info.Px(200))
+    imgui.InputText('Add a spell or effect##effind' .. i, box, 48)
+    C.Tip('Type part of a name (Haste, Protect III, Utsusemi, Ballad...) and click the one to add.')
+    local function AddTo(name)
+        local has = {}
+        ef.ids = ef.ids or {}
+        for _, id in ipairs(ef.ids) do has[id] = true end
+        for _, id in ipairs(IdsFor(name)) do if (not has[id]) then ef.ids[#ef.ids + 1] = id end end
+        ef.pinned = true
+        box[1] = ''
+        Save()
+    end
+    if (#(box[1] or '') >= 2) then
+        local list = EffectsLike(box[1], 12)
+        for k, n in ipairs(list) do
+            if (k % 4 ~= 1) then imgui.SameLine() end
+            if (imgui.SmallButton(n .. '##efpick' .. i .. '_' .. k)) then AddTo(n) end
+        end
+        if (#list == 0) then imgui.TextDisabled('No spell or effect by that name.') end
+    end
+    if (ef.pinned) then
+        local usual = (ef.name == 'Food') and { C.BUFF_FOOD } or IdsFor(ef.name)
+        if (#usual > 0) then
+            if (imgui.SmallButton('Back to just ' .. ef.name .. '##efusual' .. i)) then ef.ids, ef.pinned = usual, nil; Save() end
+        end
+    end
+    imgui.Unindent(12)
+    imgui.Separator()
+end
 
 local function DrawEffects()
     imgui.TextWrapped('Reminds you when an effect isn\'t on: food, or anything an ability or spell puts on you (Protect, Haste, Berserk, Reraise...). Add one by name below.')
@@ -556,10 +652,12 @@ local function DrawEffects()
         if (imgui.Checkbox('##efon' .. i, v)) then ef.on = v[1]; Save() end
         imgui.SameLine()
         local noIds = #(ef.ids or {}) == 0
-        local open = imgui.TreeNode(ef.name .. (ef.timer and (noIds and ' (timer)' or ' (+ timer)') or (noIds and ' (unknown effect)' or '')) .. '###eftree' .. i)
+        local open = imgui.TreeNode(ef.name .. (ef.timer and (noIds and ' (timer)' or ' (+ timer)') or (noIds and ' (no effects picked)' or '')) .. '###eftree' .. i)
         imgui.SameLine()
         if (imgui.SmallButton('Remove##efdel' .. i)) then del = i end
         if (open) then
+            DrawCounts(ef, i)
+            noIds = #(ef.ids or {}) == 0
             imgui.Text('Times in:')
             imgui.SameLine()
             if (imgui.RadioButton('minutes##efum' .. i, not ef.secs) and ef.secs) then
@@ -602,29 +700,6 @@ local function DrawEffects()
             local pt = { ef.party == true }
             if (imgui.Checkbox('When it wears off, offer a "Tell party" button##efp' .. i, pt)) then ef.party = pt[1] or nil; Save() end
             C.Tip('A small window pops up with a Tell party button ("' .. ef.name .. ' wore off.").\nNothing is said unless you click it (or press a Bindings shortcut set to "Send the wore-off party message").')
-            if (ef.name ~= 'Food') then
-                -- Which game effects count as this one being on. Each entry is its own effect
-                -- (Copy Image and Third Eye are separate effects in the game, ids 66 and 67).
-                imgui.TextDisabled('Counts as on when you have:')
-                local cand, seen = {}, {}
-                for _, id in ipairs(ef.ids or {}) do if (not seen[id]) then seen[id] = true; cand[#cand + 1] = id end end
-                for _, id in ipairs(IdsFor(ef.name)) do if (not seen[id]) then seen[id] = true; cand[#cand + 1] = id end end
-                local nameOf = {}
-                for _, b in ipairs(BuffNames()) do nameOf[b[1]] = b[2] end
-                local has = {}
-                for _, id in ipairs(ef.ids or {}) do has[id] = true end
-                for k, id in ipairs(cand) do
-                    local cv = { has[id] == true }
-                    if (imgui.Checkbox((nameOf[id] or ('Effect ' .. id)) .. '##efid' .. i .. '_' .. id, cv)) then
-                        local nids = {}
-                        for _, x in ipairs(cand) do if ((x == id and cv[1]) or (x ~= id and has[x])) then nids[#nids + 1] = x end end
-                        ef.ids, ef.pinned = nids, true
-                        Save()
-                    end
-                    if (k % 4 ~= 0 and k < #cand) then imgui.SameLine() end
-                end
-                C.Tip('Untick an effect so it no longer counts for this reminder.\nTo be reminded about another effect on its own (e.g. Third Eye), add it below as its own entry.')
-            end
             imgui.TextDisabled('How it tells you:')
             if (C.AlertSettings(ef.alert, 'ef' .. i, true)) then Save() end
             imgui.Separator()
@@ -659,11 +734,15 @@ local function DrawEffects()
     end
     if (del and S.effects[del].tid and info.timers ~= nil) then info.timers.ForgetOptions('ef:' .. S.effects[del].tid) end
     if (del) then table.remove(S.effects, del); table.remove(efState, del); Save() end
-    imgui.SetNextItemWidth(200)
+    imgui.SetNextItemWidth(info.Px(200))
     imgui.InputText('##efadd', EF.add, 48)
     imgui.SameLine()
     local function Add(name, asTimer)
         local ids = IdsFor(name)
+        if (#ids == 0 and not asTimer) then -- a spell's name: use the effect it gives
+            local like = EffectsLike(name, 1)[1]
+            if (like ~= nil) then ids = IdsFor(like) end
+        end
         local nm = name
         for _, b in ipairs(BuffNames()) do if (b[1] == ids[1]) then nm = BaseName(b[2]) end end
         if (asTimer) then ids = {} end -- only a timer; an effect can still be ticked for it later
@@ -685,25 +764,20 @@ local function DrawEffects()
     -- Suggestions from the game's effect names while typing.
     local q = (EF.add[1] or ''):lower()
     if (#q >= 2) then
-        local shown, seen = 0, {}
-        for _, b in ipairs(BuffNames()) do
-            local bn = BaseName(b[2])
-            if (bn:lower():find(q, 1, true) and not seen[bn:lower()]) then
-                seen[bn:lower()] = true
-                if (imgui.SmallButton(bn .. '##efsug' .. b[1])) then Add(bn) end
-                shown = shown + 1
-                if (shown % 4 ~= 0) then imgui.SameLine() end
-                if (shown >= 12) then break end
-            end
+        local shown = 0
+        for k, bn in ipairs(EffectsLike(q, 12)) do
+            if (imgui.SmallButton(bn .. '##efsug' .. k)) then Add(bn) end
+            shown = shown + 1
+            if (shown % 4 ~= 0) then imgui.SameLine() end
         end
         if (shown % 4 ~= 0) then imgui.NewLine() end
         if (shown == 0) then imgui.TextDisabled('No effect by that name.') end
     end
 end
 
-local function DrawFood()
-    DrawEffects()
-    imgui.Separator()
+-- The level-up Ding! button's option, drawn on Settings > Exp.
+info.ResetDing = function() S.dingOff, S.dingPos = nil, nil; dingPlaced = false; Save() end
+info.DrawDingOption = function()
     local dv = { not S.dingOff }
     if (imgui.Checkbox('When I level up, show a "Ding!" button for 10 seconds##dingon', dv)) then S.dingOff = (not dv[1]) or nil; Save() end
     C.Tip('Clicking it says "Ding!" with your job and level in linkshell and linkshell 2.\nIt is always your true level, even while level synced.\nNothing is said unless you click it. Drag the button to move it.')
@@ -836,6 +910,7 @@ local function DrawOutpost()
     local flags = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_AlwaysAutoResize, ImGuiWindowFlags_NoCollapse,
         ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoFocusOnAppearing)
     flags = bit.bor(flags, C.Layer('outpost'))
+    C.TextBegin('outpost')
     if (imgui.Begin('Outpost warps##imoutpost', { true }, flags)) then
         imgui.PushStyleColor(ImGuiCol_Text, GOLD)
         imgui.Text(op.jeuno and 'Outpost Teleport (Jeuno)' or 'Outpost Teleport')
@@ -911,6 +986,7 @@ local function DrawOutpost()
         end
     end
     imgui.End()
+    C.TextEnd()
     imgui.PopStyleVar(3)
     imgui.PopStyleColor(9)
 end
@@ -1249,7 +1325,7 @@ local function DrawCredits()
         { 'pyogenes.com', 'Vana\'diel time, moon phase and timer formulas.' },
     }
     if (imgui.BeginTable('##credits', 2, ImGuiTableFlags_RowBg)) then
-        imgui.TableSetupColumn('Name', ImGuiTableColumnFlags_WidthFixed, 120)
+        imgui.TableSetupColumn('Name', ImGuiTableColumnFlags_WidthFixed, info.Px(120))
         imgui.TableSetupColumn('Credit')
         for _, r in ipairs(rows) do
             imgui.TableNextRow()
@@ -1339,11 +1415,11 @@ local barEdit = nil
 local function Trim(s) return ((s or ''):gsub('^%s+', ''):gsub('%s+$', '')) end
 local function DrawBarEdit(b, ws, SaveWs)
     imgui.Indent(20)
-    imgui.PushItemWidth(120); imgui.InputText('Label##bared_l', barEdit.label, 24); imgui.PopItemWidth()
+    imgui.PushItemWidth(info.Px(120)); imgui.InputText('Label##bared_l', barEdit.label, 24); imgui.PopItemWidth()
     if (barEdit.custom) then
         imgui.SameLine()
-        imgui.PushItemWidth(200); imgui.InputText('Command##bared_c', barEdit.cmd, 120); imgui.PopItemWidth()
-        imgui.PushItemWidth(120); imgui.InputText('Addon name (optional)##bared_w', barEdit.watch, 40); imgui.PopItemWidth()
+        imgui.PushItemWidth(info.Px(200)); imgui.InputText('Command##bared_c', barEdit.cmd, 120); imgui.PopItemWidth()
+        imgui.PushItemWidth(info.Px(120)); imgui.InputText('Addon name (optional)##bared_w', barEdit.watch, 40); imgui.PopItemWidth()
         C.Tip('Whose window Show / Hide should follow. Leave it empty to use the command\'s own addon.')
     else
         C.Tip('Leave it empty to go back to "' .. tostring(b.name) .. '".')
@@ -1375,7 +1451,7 @@ local function DrawBarEdit(b, ws, SaveWs)
     if (done) then barEdit = nil end
 end
 local function DrawBarSettings()
-    imgui.TextDisabled('Add, edit, remove and reorder the Show / Hide bar\'s buttons. (Settings > General turns the whole bar off.)')
+    imgui.TextDisabled('Add, edit, remove and reorder the Show / Hide bar\'s buttons.')
     local ws = info.windowSettings or {}
     info.windowSettings = ws
     local function SaveWs()
@@ -1397,7 +1473,7 @@ local function DrawBarSettings()
         if (not info.BarHidden(b)) then
             shownN = shownN + 1
             imgui.Bullet(); imgui.SameLine(); imgui.Text(b.label)
-            imgui.SameLine(170)
+            imgui.SameLine(info.Px(170))
             if (imgui.SmallButton('Top##bartop' .. b.key)) then move = { i, 'top' } end
             imgui.SameLine()
             if (imgui.SmallButton('Up##barup' .. b.key)) then move = { i, -1 } end
@@ -1440,7 +1516,7 @@ local function DrawBarSettings()
         if (info.BarHidden(b)) then
             hiddenN = hiddenN + 1
             imgui.Bullet(); imgui.SameLine(); imgui.TextDisabled(b.label)
-            imgui.SameLine(170)
+            imgui.SameLine(info.Px(170))
             if (imgui.SmallButton('Add##baradd' .. b.key)) then SetOn(b, true) end
         end
     end
@@ -1472,10 +1548,10 @@ local function DrawBarSettings()
     imgui.Separator()
     imgui.Text('Make your own button')
     imgui.TextDisabled('It sends a command when clicked, e.g. another addon\'s show/hide: /xmacro, /eventtracker, /mapnotes.')
-    imgui.PushItemWidth(120); imgui.InputText('Label##barnewl', barNew.label, 24); imgui.PopItemWidth()
+    imgui.PushItemWidth(info.Px(120)); imgui.InputText('Label##barnewl', barNew.label, 24); imgui.PopItemWidth()
     imgui.SameLine()
-    imgui.PushItemWidth(200); imgui.InputText('Command##barnewc', barNew.cmd, 120); imgui.PopItemWidth()
-    imgui.PushItemWidth(120); imgui.InputText('Addon name (optional)##barneww', barNew.watch, 40); imgui.PopItemWidth()
+    imgui.PushItemWidth(info.Px(200)); imgui.InputText('Command##barnewc', barNew.cmd, 120); imgui.PopItemWidth()
+    imgui.PushItemWidth(info.Px(120)); imgui.InputText('Addon name (optional)##barneww', barNew.watch, 40); imgui.PopItemWidth()
     C.Tip('Whose window Show / Hide should follow, if it isn\'t the command\'s name (e.g. eventtracker for /et).\n/xmacro, /eventtracker (/et), /mapnotes (/mn) and /info are known already.\nWorks for addons that report their windows the way those do;\nfor others the button follows your clicks.')
     imgui.SameLine()
     if (imgui.Button('Add button##barnew')) then
@@ -1510,7 +1586,7 @@ M.settings = {
         C.ResetButton('tfps', function() S.tfps = {}; Save() end, 'InfoManager\'s TrueFPS option (TrueFPS\'s own settings are untouched)')
     end },
     { name = 'Effects Reminders', draw = function()
-        DrawFood()
+        DrawEffects()
         C.ResetButton('effects', function()
             for _, ef in ipairs(S.effects) do
                 ef.on, ef.wait, ef.again, ef.before, ef.zoneReset, ef.town = true, (ef.name == 'Food') and 3 or 1, 0, 0, true, false
@@ -1531,7 +1607,7 @@ M.settings = {
             for _, b in ipairs(info.WindowBarStates()) do
                 if (not b.missing and b.key:sub(1, 2) ~= 'c:') then
                     local v = { b.shown == true }
-                    if (n % 4 ~= 0) then imgui.SameLine(n % 4 * 150) end
+                    if (n % 4 ~= 0) then imgui.SameLine(info.Px(n % 4 * 150)) end
                     if (imgui.Checkbox((b.name or b.label) .. '##winshow' .. b.key, v)) then pcall(info.ToggleWindow, b.key) end
                     n = n + 1
                 end

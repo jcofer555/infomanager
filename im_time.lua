@@ -227,7 +227,7 @@ end
 local function DrawRing(c, deg)
     local dl = imgui.GetWindowDrawList()
     local px, py = Cursor()
-    local r = (c.csize or 22) * (c.scale or 1)
+    local r = c.csize or 22
     local cx, cy = px + r + 6, py + r + 6
     dl:AddCircleFilled({ cx, cy }, r + 2, U32({ 0, 0, 0, 0.35 }), 32)
     dl:AddCircle({ cx, cy }, r, U32(c.cring), 32, 1.5)
@@ -242,7 +242,7 @@ local function DrawRing(c, deg)
     for i, l in ipairs({ 'N', 'E', 'S', 'W' }) do
         local a = ((i - 1) * 90 + rot - 90) * math.pi / 180
         local tw, th = TextSize(l)
-        local lr = r + 9 * (c.scale or 1)
+        local lr = r + 9 * (info.textScale or 1)
         dl:AddText({ cx + math.cos(a) * lr - tw / 2, cy + math.sin(a) * lr - th / 2 }, U32(l == 'N' and c.cnorth or c.cring), l)
     end
     -- Arrow for where you face.
@@ -255,12 +255,12 @@ local function DrawRing(c, deg)
     dl:AddTriangleFilled(tip, l, back, U32(c.cneedle))
     dl:AddTriangleFilled(tip, back, rr, U32(c.cneedle))
     dl:AddCircleFilled({ cx, cy }, 2.5, U32(c.cneedle), 12)
-    imgui.Dummy({ r * 2 + 12 + 10 * (c.scale or 1), r * 2 + 12 + 10 * (c.scale or 1) })
+    imgui.Dummy({ r * 2 + 12 + 10 * (info.textScale or 1), r * 2 + 12 + 10 * (info.textScale or 1) })
 end
 local function DrawNeedle(c, deg)
     local dl = imgui.GetWindowDrawList()
     local px, py = Cursor()
-    local r = (c.csize or 22) * (c.scale or 1)
+    local r = c.csize or 22
     local cx, cy = px + r + 4, py + r + 2
     dl:AddCircle({ cx, cy }, r, U32(c.cring), 24, 1.5)
     local a = ((c.cfollow and 0 or deg) - 90) * math.pi / 180
@@ -274,8 +274,8 @@ end
 local function DrawTape(c, deg)
     local dl = imgui.GetWindowDrawList()
     local px, py = Cursor()
-    local sc = c.scale or 1
-    local w, h = (c.csize or 22) * 8 * sc, 22 * sc
+    local sc = info.textScale or 1
+    local w, h = (c.csize or 22) * 8, 22 * sc
     dl:AddRectFilled({ px, py }, { px + w, py + h }, U32({ 0, 0, 0, 0.35 }), 3)
     local perDeg = w / 180 -- show 180 degrees across
     local mid = px + w / 2
@@ -319,9 +319,19 @@ if (info.RegisterPos ~= nil) then
         Save()
     end)
 end
+-- The text size used to be c.scale, which also made the compass bigger (and on newer Ashita versions
+-- changed nothing but the compass). Now the compass has its own size and the text size is one of the
+-- windows' text sizes, so the clock keeps looking the way it did.
+C.textFallback['clock'] = function() return S.clock.oldText end
 local function DrawClock()
     local c = S.clock
     if (not otherChecked) then pcall(RestoreOtherClock) end
+    if (tonumber(c.scale) and c.scale ~= 1) then
+        if (imgui.SetWindowFontScale ~= nil) then c.oldText = c.scale end
+        c.csize = math.max(12, math.min(150, math.floor((c.csize or 22) * c.scale + 0.5)))
+        c.scale = 1
+        Save()
+    end
     if (not c.on) then return end
     local inGame = C.InGame()
     if (inGame and c.hideMenus and GameUiUp()) then return end
@@ -332,12 +342,12 @@ local function DrawClock()
     local flags = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_NoResize, ImGuiWindowFlags_AlwaysAutoResize,
         ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoFocusOnAppearing,
         ImGuiWindowFlags_NoNav or 0)
-    flags = bit.bor(flags, C.Layer('clock')) -- behind other windows by default (Settings > Window layers)
+    flags = bit.bor(flags, C.Layer('clock')) -- behind other windows by default (Settings > General > Windows)
     if (c.lock) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove or 4, ImGuiWindowFlags_NoInputs or 0) end
     pcall(info.snap.Before, 'infomanager:clock')
+    C.TextBegin('clock')
     if (imgui.Begin('Vana Clock##imclock', { true }, flags)) then
         pcall(info.snap.After, 'infomanager:clock')
-        pcall(imgui.SetWindowFontScale, c.scale or 1.0)
         imgui.PushStyleColor(ImGuiCol_Text, c.text)
         local v = C.Vana()
         local compact = (c.layout == 'compact')
@@ -411,6 +421,7 @@ local function DrawClock()
         end
     end
     imgui.End()
+    C.TextEnd()
     info.theme.Pop(th)
 end
 -- (There used to be an alert here for when Highwind can spawn; removed at the user's ask.)
@@ -519,14 +530,22 @@ local function DrawTimers()
         end
     end
     if (imgui.CollapsingHeader('Airships and ferry', ImGuiTreeNodeFlags_DefaultOpen)) then
-        for _, r in ipairs(ROUTES) do
-            imgui.Text(r.name)
-            imgui.Indent(12)
-            for _, e in ipairs(r.ev) do
-                local s = NextEvent(e[2], r.cycle, now)
-                imgui.Text(string.format('%-28s %02d:%02d  in %s (%s)', e[1], math.floor((e[2] % (r.cycle * 60)) / 60), e[2] % 60, C.FmtDuration(s), os.date('%H:%M', now + s)))
+        if (imgui.BeginTable('##vtair', 5, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders))) then
+            imgui.TableSetupColumn('Route'); imgui.TableSetupColumn('Event'); imgui.TableSetupColumn('Vana\'diel time')
+            imgui.TableSetupColumn('In'); imgui.TableSetupColumn('Local time')
+            imgui.TableHeadersRow()
+            for _, r in ipairs(ROUTES) do
+                for _, e in ipairs(r.ev) do
+                    local s = NextEvent(e[2], r.cycle, now)
+                    imgui.TableNextRow()
+                    imgui.TableNextColumn(); imgui.Text(r.name)
+                    imgui.TableNextColumn(); imgui.Text(e[1])
+                    imgui.TableNextColumn(); imgui.Text(string.format('%02d:%02d', math.floor((e[2] % (r.cycle * 60)) / 60), e[2] % 60))
+                    imgui.TableNextColumn(); imgui.Text(C.FmtDuration(s))
+                    imgui.TableNextColumn(); imgui.Text(os.date('%H:%M', now + s))
+                end
             end
-            imgui.Unindent(12)
+            imgui.EndTable()
         end
         imgui.TextDisabled('Vana\'diel times from the HorizonXI wiki schedules; they repeat every 6 hours (ferry every 8).')
     end
@@ -556,7 +575,7 @@ local function DrawWeather()
     local zones = ZoneList()
     if (W.zone == nil) then W.zone = C.ZoneId() end
     local cur = C.ZoneName(W.zone)
-    imgui.SetNextItemWidth(220)
+    imgui.SetNextItemWidth(info.Px(220))
     if (imgui.BeginCombo('Zone##wxzone', W.all and 'All zones' or cur)) then
         if (imgui.Selectable('All zones (search by weather)##wxall', W.all)) then W.all = true end
         if (imgui.Selectable('My zone##wxmine', false)) then W.all = false; W.zone = C.ZoneId() end
@@ -566,7 +585,7 @@ local function DrawWeather()
         imgui.EndCombo()
     end
     imgui.SameLine()
-    imgui.SetNextItemWidth(80)
+    imgui.SetNextItemWidth(info.Px(80))
     imgui.SliderInt('Days##wxdays', W.days, 1, 60)
     local kinds = { 'Any weather', 'Fire', 'Ice', 'Wind', 'Earth', 'Thunder', 'Water', 'Light', 'Dark' }
     W.kind = C.Combo('Element##wxkind', (W.kind or 0) + 1, kinds, 140) - 1
@@ -752,7 +771,7 @@ function M.ShareButton(a, id, onErr)
             end
         end
         imgui.Separator()
-        imgui.SetNextItemWidth(120)
+        imgui.SetNextItemWidth(info.Px(120))
         imgui.InputText('##' .. id .. 'to', sharePop.to, 20)
         imgui.SameLine()
         if (imgui.SmallButton('Tell##' .. id .. 'tell')) then
@@ -816,7 +835,7 @@ function info.DrawResetsExtra(d)
     end
     C.Tip('Sends one line with every airship, like\n"HW {Bastok} available in 1h 20m, {Kazham} timer unknown". Also: /hwshare [p|l|l2|s|sh|yell|t name]')
     imgui.SameLine()
-    imgui.SetNextItemWidth(110)
+    imgui.SetNextItemWidth(info.Px(110))
     local cur = HW_CHANNELS[S.hwShare.ch] or HW_CHANNELS[1]
     if (imgui.BeginCombo('##hwshch', cur[1])) then
         for _, p in ipairs(info.ABC(HW_CHANNELS)) do local ci, c = p[1], p[2]
@@ -827,7 +846,7 @@ function info.DrawResetsExtra(d)
     if (cur[2] == '/t') then
         imgui.SameLine()
         local to = { S.hwShare.to or '' }
-        imgui.SetNextItemWidth(130)
+        imgui.SetNextItemWidth(info.Px(130))
         if (imgui.InputText('Name##hwshto', to, 20)) then S.hwShare.to = to[1]; Save() end
     end
     -- Import from the Highwind TOD Bot in the HorizonXI Highwind Discord (#highwind-todos).
@@ -915,19 +934,18 @@ local function DrawSettings()
     if (imgui.IsItemHovered()) then imgui.SetTooltip('For the Ring and Needle styles. The Heading strip always turns with you.') end
     chk('Also show "Facing NE 45" text##clkctext', 'ctext')
     local cs = { c.csize or 22 }
-    imgui.SetNextItemWidth(160)
-    if (imgui.SliderInt('Compass size##clkcsize', cs, 12, 60)) then c.csize = cs[1]; Save() end
+    imgui.SetNextItemWidth(info.Px(160))
+    if (imgui.SliderInt('Compass size##clkcsize', cs, 12, 150)) then c.csize = cs[1]; Save() end
     local cf = ImGuiColorEditFlags_NoInputs or 32
     if (imgui.ColorEdit4('Arrow##clkcn', c.cneedle, cf)) then Save() end
     imgui.SameLine(); if (imgui.ColorEdit4('Ring##clkcr', c.cring, cf)) then Save() end
     imgui.SameLine(); if (imgui.ColorEdit4('North##clkcno', c.cnorth, cf)) then Save() end
     imgui.SameLine(); if (imgui.ColorEdit4('Text##clktxt', c.text, cf)) then Save() end
     imgui.Separator()
-    local sc = { c.scale or 1.0 }
-    imgui.SetNextItemWidth(160)
-    if (imgui.SliderFloat('Text size##clkscale', sc, 0.8, 2.5, '%.1f')) then c.scale = sc[1]; Save() end
+    C.TextSlider('clock', 'Text size')
+    C.Tip('The same as Clock on Settings > Show / Hide bar.')
     local bg = { c.bg or 0.55 }
-    imgui.SetNextItemWidth(160)
+    imgui.SetNextItemWidth(info.Px(160))
     if (imgui.SliderFloat('Background##clkbg', bg, 0.0, 1.0, '%.2f')) then c.bg = bg[1]; Save() end
     chk('Hide while a game menu, the map or a cutscene is up##clkhm', 'hideMenus', 'Addon windows are always drawn on top of the game\'s own windows, so the clock steps aside\ninstead. It also never pulls itself in front of other addon windows.')
     imgui.SameLine()
@@ -936,7 +954,7 @@ local function DrawSettings()
     imgui.TextDisabled('If the compass points the wrong way in game, fix it here:')
     chk('Mirror the compass##clkflip', 'flip')
     local off = { c.offset or 0 }
-    imgui.SetNextItemWidth(160)
+    imgui.SetNextItemWidth(info.Px(160))
     if (imgui.SliderInt('Rotate (degrees)##clkoff', off, -180, 180)) then c.offset = off[1]; Save() end
 end
 
@@ -961,6 +979,8 @@ local function DrawClockR()
         for k, v in pairs(CDEF) do
             if (type(v) == 'table') then local t = {}; for i, x in ipairs(v) do t[i] = x end; S.clock[k] = t else S.clock[k] = v end
         end
+        S.clock.oldText = nil
+        C.SetTextScale('clock', 1)
         Save()
     end, 'the clock\'s look and options')
 end
