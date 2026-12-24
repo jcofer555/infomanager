@@ -37,6 +37,10 @@ local WINDOWS = { { 'main', 'Character Info window (/info)' }, { 'metrics', 'Met
     { 'efparty', 'Send the wore-off party message (Effects Reminders)' } }
 local function WinName(k) for _, w in ipairs(WINDOWS) do if (w[1] == k) then return w[2] end end return k end
 
+-- Buttons and keys that also move around menus (see Navigating).
+local NAV_PAD = { [0] = true, [1] = true, [2] = true, [3] = true, [12] = true, [13] = true }
+local NAV_KEY = { [0x0D] = true, [0x1B] = true, [0x25] = true, [0x26] = true, [0x27] = true, [0x28] = true }
+
 -- Built-in shortcuts, to warn about clashes.
 local function BuiltIn(b)
     if (b.hold ~= nil) then return nil end
@@ -46,6 +50,7 @@ local function BuiltIn(b)
     if (b.dev == 'key' and b.btn == 0x1B and b.count == 3) then return 'Esc x3 already hides the Character Info window' end
     if (b.dev == 'key' and (b.btn == 0x11 or b.btn == 0x12) and b.count == 3) then return 'Ctrl / Alt x3 is the quick logout / shutdown prompt (if it\'s on)' end
     if (b.dev == 'pad' and (b.btn == 8 or b.btn == 9) and b.count == 1) then return 'xmacro opens its bar with LB / RB' end
+    if ((b.dev == 'pad' and NAV_PAD[b.btn]) or (b.dev == 'key' and NAV_KEY[b.btn])) then return 'this one also moves around menus, so on its own it is ignored while a game menu (or, on a controller, xmacro\'s editor) is open. Hold another button with it to avoid that' end
     return nil
 end
 local function Describe(b)
@@ -106,7 +111,29 @@ local function OtherHeld(dev, btn)
     return nil
 end
 
-local function Press(dev, btn)
+-- Buttons that also move around menus. Pressed on their own while something is being navigated with
+-- them, they are not a shortcut: scrolling a menu with D-pad Down kept setting off a "D-pad Down x3"
+-- binding, which opened and closed its window over and over. Holding another button still counts.
+local function Navigating(dev, btn, blocked)
+    if (not ((dev == 'pad') and NAV_PAD or NAV_KEY)[btn]) then return false end
+    if (blocked) then return true end -- another addon took this press (e.g. xmacro's bar)
+    local m = info.MenuShort and info.MenuShort() or ''
+    if (m ~= '' and m ~= 'inline') then return true end
+    if (dev ~= 'pad') then return false end
+    -- xmacro's editor is worked with the controller.
+    if (info.BarCustomShown ~= nil) then
+        local ok, up = pcall(info.BarCustomShown, { cmd = '/xmacro' })
+        if (ok and up == true) then return true end
+    end
+    -- D-pad Left / Right picks a tab while the Character Info window is showing.
+    if ((btn == 2 or btn == 3) and info.settings.On('padtabs') and info.WindowBarStates ~= nil) then
+        local ok, st = pcall(info.WindowBarStates)
+        if (ok and st[1] ~= nil and st[1].key == 'main' and st[1].shown) then return true end
+    end
+    return false
+end
+
+local function Press(dev, btn, blocked)
     if (rec ~= nil) then
         -- Keep listening a moment: holding LB and then pressing A records "Hold LB + A".
         F.pending = { dev = dev, btn = btn, hold = OtherHeld(dev, btn) }
@@ -114,11 +141,13 @@ local function Press(dev, btn)
         return
     end
     if (#S.list == 0) then return end
+    local other = OtherHeld(dev, btn)
+    if (other == nil and Navigating(dev, btn, blocked)) then seq = nil; return end
     local now = os.clock()
     if (seq ~= nil and seq.dev == dev and seq.btn == btn and now - seq.last <= S.gap) then
         seq.n, seq.last = seq.n + 1, now
     else
-        seq = { dev = dev, btn = btn, n = 1, last = now, hold = OtherHeld(dev, btn) }
+        seq = { dev = dev, btn = btn, n = 1, last = now, hold = other }
     end
 end
 
@@ -153,7 +182,7 @@ M.key = function(e)
     if (up) then held.key[vk] = nil; return end
     if (wasDown) then return end -- held-key repeat
     if (rec == nil and Typing()) then held.key[vk] = true; return end
-    Press('key', vk)
+    Press('key', vk, e.blocked)
     held.key[vk] = true
 end
 M.xinput_button = function(e)
@@ -161,7 +190,7 @@ M.xinput_button = function(e)
     local b, down = e.button, (e.state == 1)
     if (not down) then held.pad[b] = nil; return end
     if (held.pad[b]) then return end
-    Press('pad', b)
+    Press('pad', b, e.blocked)
     held.pad[b] = true
 end
 -- DirectInput controllers: buttons from 48 (128 = pressed), D-pad as an angle on 32.
@@ -173,11 +202,11 @@ M.dinput_button = function(e)
     if (e.button == 32) then
         local dir = DPAD[e.state]
         if (dpad ~= nil and dpad ~= dir) then M.xinput_button({ button = dpad, state = 0 }) end
-        if (dir ~= nil and dir ~= dpad) then M.xinput_button({ button = dir, state = 1 }) end
+        if (dir ~= nil and dir ~= dpad) then M.xinput_button({ button = dir, state = 1, blocked = e.blocked }) end
         dpad = dir
         return
     end
-    if (DBTN[e.button] ~= nil) then M.xinput_button({ button = DBTN[e.button], state = (e.state == 128) and 1 or 0 }) end
+    if (DBTN[e.button] ~= nil) then M.xinput_button({ button = DBTN[e.button], state = (e.state == 128) and 1 or 0, blocked = e.blocked }) end
 end
 M.present = function() if (info.settings.Tab('Bindings')) then pcall(Tick) end end
 
