@@ -4864,18 +4864,25 @@ local function AltList()
 end
 
 local function BuildMessage(levels, mainId)
-    local parts = {}
+    local picked = {} -- { job name, level }
     for _, id in ipairs(SortedKeys(JobNames)) do
-        if (S.jobs[id] and (levels[id] or 0) > 0) then parts[#parts + 1] = JobNames[id] .. tostring(levels[id]) end
+        if (S.jobs[id] and (levels[id] or 0) > 0) then picked[#picked + 1] = { JobNames[id], levels[id] } end
     end
     -- Then each included character's ticked jobs.
     for _, n in ipairs(AltList()) do
         local picks, jl = S.alts[n] or {}, infoData[n].jobs
         for _, id in ipairs(SortedKeys(JobNames)) do
             local lv = tonumber(jl[id]) or 0
-            if (picks[id] and lv > 0) then parts[#parts + 1] = JobNames[id] .. tostring(lv) end
+            if (picks[id] and lv > 0) then picked[#picked + 1] = { JobNames[id], lv } end
         end
     end
+    -- Highest level first; same level = alphabetical.
+    table.sort(picked, function(a, b)
+        if (a[2] ~= b[2]) then return a[2] > b[2] end
+        return a[1] < b[1]
+    end)
+    local parts = {}
+    for i, p in ipairs(picked) do parts[i] = p[1] .. tostring(p[2]) end
     local sep = SEPARATORS[tonumber(S.all.__separator) or 1] or SEPARATORS[1]
     local jobs
     if (sep[3] and #parts == 2) then
