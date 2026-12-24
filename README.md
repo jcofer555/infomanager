@@ -14,7 +14,7 @@ An Ashita v4 addon for HorizonXI. It keeps a record of every character you log i
 
 The window starts hidden. Type `/info`, or click **Main** on the Show / Hide bar, to open it.
 
-Use the **Character** box at the top to pick which saved character to look at. Total gil across all your characters is shown next to it. In the Jobs, Skills and Warps tabs you can click a column header to sort by it (click again to reverse). Under that, on every tab, are the Theme dropdown, the Aggro warning tint and Always on top checkboxes, and your job, level, EXP, TNL and EXP boost.
+Use the **Character** box at the top to pick which saved character to look at. Total gil across all your characters is shown under the job line. In the Jobs, Skills and Warps tabs you can click a column header to sort by it (click again to reverse). Under that, on every tab, are the Aggro warning tint and Always on top checkboxes, and your job, level, EXP, TNL and EXP boost.
 
 | Tab | What it shows |
 |---|---|
@@ -197,7 +197,7 @@ Make lists of things to do. Lines that name an item show how many you have (and 
 
 ## Color themes
 
-The **Theme** dropdown above the tabs recolors the Character Info window, the Show / Hide bar
+The **Theme** dropdown on Settings > General recolors the Character Info window, the Show / Hide bar
 and the Gil, Items and Bags windows. Choices: Default, Midnight, Crimson, Forest, Amethyst, Ocean, Gold, Slate and
 Light. Your pick is saved in `window_settings.lua`.
 
@@ -278,7 +278,7 @@ Each EXP or limit point gain in chat ("You gain 120 experience points", includin
 
 ## Settings tab
 
-The Settings tab has these pages: **General** (at the top: Always on top and Hide overlays, **Help tooltips** and **Update wiki data** (the **?** button explains it); then its own tabs: **Checks**, **Windows** and **Arrange tabs**), **Show / Hide bar**, **Exp**, Bags, **Gil**, Clock, TrueFont, TrueFPS, Helpers, **Aggro warning**, **Outpost warps**, Credits and Sync settings. Reminders (Items and Effects) has its own tab on the main row. The keyboard Esc x3 and controller shortcuts are on the **Bindings** tab (Built-in shortcuts), and the ENM chat message options are on the **Resets** tab under the ENM key items.
+The Settings tab has these pages: **General** (at the top: the color **Theme**, Always on top and Hide overlays, **Help tooltips** and **Update wiki data** (the **?** button explains it); then its own tabs: **Checks**, **Windows** and **Arrange tabs**), **Show / Hide bar**, **Exp**, Bags, **Gil**, Clock, TrueFont, TrueFPS, Helpers, **Aggro warning**, **Outpost warps**, Credits and Sync settings. Reminders (Items and Effects) has its own tab on the main row. The keyboard Esc x3 and controller shortcuts are on the **Bindings** tab (Built-in shortcuts), and the ENM chat message options are on the **Resets** tab under the ENM key items.
 
 **Show / Hide bar** (Settings > Show / Hide bar): turn the bar on or off, **Keep it in the middle at the top of the screen** (on by default; it stays centered as buttons come and go, and turning it off lets you drag the bar anywhere), pick and order its buttons, and set the **text size of each window** on its own (Character Info, Bags, Timers, Clock, Exp Bar, Gil, Items, Cooldowns, the popups and so on). Metrics' own windows are sized in the Metrics settings.
 

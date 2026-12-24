@@ -6161,6 +6161,7 @@ local function CheckRow(key)
 end
 -- Settings > General (its own content, above its tabs): the window options, help tooltips and wiki data.
 local function DrawGeneralTop(pages)
+    info.theme.DrawOption()
     local top = { WS().onTop == true }
     if (imgui.Checkbox('Always on top##setontop', top)) then
         info.windowSettings = info.windowSettings or {}
@@ -7095,7 +7096,6 @@ local function DrawInfoWindow()
         local d = infoSelected and infoData[infoSelected]
         if (d) then
             imgui.TextDisabled('Last updated: ' .. os.date('%Y-%m-%d %H:%M', d.updated))
-            info.theme.DrawOption()
             info.aggro.DrawOption()
             info.DrawJobHeader(d)
             if (info.DrawLastFood ~= nil) then pcall(info.DrawLastFood, infoSelected) end
@@ -7257,7 +7257,6 @@ local function DrawInfoWindow()
                 imgui.EndTabBar()
             end
         else
-            info.theme.DrawOption()
             info.aggro.DrawOption()
             imgui.Text('No data saved yet.')
         end
