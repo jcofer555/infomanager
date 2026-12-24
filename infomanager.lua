@@ -6087,6 +6087,7 @@ local TAB_WORK = {
     ['Status'] = 'the auto /checkparam and last-mob tracking',
     ['Resets'] = 'recording resets (ENM, Eco, Highwind), ENM chat lines, Highwind timers, and the Highwind clipboard helper',
     ['Timers'] = 'the timers overlay, timer alerts and timer chat lines',
+    ['Synthesis'] = 'the Synthesis window',
     ['Friends'] = 'friend location sharing (the helper stops) and the Zone column scan',
     ['Blacklist'] = 'blocking tells and invites from blacklisted players and the auto-reply',
     ['Bindings'] = 'your button and key bindings',
@@ -6099,7 +6100,7 @@ local TAB_WORK = {
 }
 local CHECKS = {
     { 'tally', 'Gil and Items windows', 'The small Gil window (Gil, Total gil, session) and Items window on screen. Each also has its own Show / Hide on the Show / Hide bar. Item rows are set on the Items window panel page.' },
-    { 'winbar', 'Show the Show / Hide bar', 'A small bar with Show / Hide buttons for the Character Info (Main), Gil, Bags, Items and Timers windows.' },
+    { 'winbar', 'Show the Show / Hide bar', 'A small bar with Show / Hide buttons for the Character Info (Main), Gil, Bags, Items, Timers, Synthesis and other windows.' },
     { 'bar', 'Exp Bar', 'The job, level and EXP bar at the bottom of the screen' },
     { 'expboost', 'EXP boost tracking', 'Watches for Dedication / EXP boost effects' },
     { 'currency', 'Currencies capture', 'Saves currencies when you open the Currencies menus' },
@@ -8596,6 +8597,7 @@ function info.WindowBarStates()
         { key = 'items', label = 'Items', shown = info.settings.On('tally') and not tallyPos.itemsHidden },
         { key = 'cooldowns', label = 'Cooldowns', shown = info.settings.On('tally') and not tallyPos.coolHidden },
         { key = 'timers', label = 'Timers', shown = info.timersWin ~= nil and info.timersWin.IsShown() or false, missing = info.timersWin == nil },
+        { key = 'synth', label = 'Synthesis', shown = info.synthWin ~= nil and info.synthWin.IsShown() or false, missing = info.synthWin == nil },
         { key = 'clock', label = 'Clock', shown = info.clockWin ~= nil and info.clockWin.IsShown() or false, missing = info.clockWin == nil, extra = true },
     }
     -- Buttons the user added (Settings > Show / Hide bar): a label and a command, e.g. another addon's toggle.
@@ -8650,6 +8652,10 @@ function info.ToggleWindow(key)
     end
     if (key == 'timers') then
         if (info.timersWin ~= nil) then info.timersWin.Toggle() end
+        return
+    end
+    if (key == 'synth') then
+        if (info.synthWin ~= nil) then info.synthWin.Toggle() end
         return
     end
     local f = (key == 'gil') and 'gilHidden' or ((key == 'cooldowns') and 'coolHidden' or 'itemsHidden')
@@ -9268,7 +9274,7 @@ function info.DrawModTab(t, d)
 end
 function info.LoadMods()
     local files = { 'im_common.lua', 'im_items.lua', 'im_fame.lua', 'im_combat.lua', 'im_history.lua', 'im_social.lua', 'im_events.lua', 'im_chathist.lua', 'im_parties.lua', 'im_combatlog.lua',
-        'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_timers.lua', 'im_lists.lua', 'im_dbox.lua', 'im_enm.lua', 'im_warps.lua', 'im_binds.lua', 'im_misc.lua', 'im_arrange.lua', 'im_sync.lua', 'im_seek.lua', 'im_winpos.lua' }
+        'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_timers.lua', 'im_lists.lua', 'im_synth.lua', 'im_dbox.lua', 'im_enm.lua', 'im_warps.lua', 'im_binds.lua', 'im_misc.lua', 'im_arrange.lua', 'im_sync.lua', 'im_seek.lua', 'im_winpos.lua' }
     local base = (addon ~= nil and type(addon.path) == 'string') and addon.path or (AshitaCore:GetInstallPath() .. 'addons\\infomanager\\')
     for _, f in ipairs(files) do
         local chunk, err = loadfile(base .. f)
@@ -9420,6 +9426,8 @@ ashita.events.register('command', 'infomanager_command_cb', function(e)
         end
     elseif (arg == 'cooldowns' or arg == 'cooldown' or arg == 'cd') then
         info.ToggleWindow('cooldowns') -- /info cooldowns: the Cooldowns window
+    elseif (arg == 'synth' or arg == 'synthesis') then
+        info.ToggleWindow('synth') -- /info synth: the Synthesis window (only shows or hides it)
     elseif (arg == 'ki') then
         if (args[3] and args[3]:lower() == 'dump') then
             info.KeyItemDump()

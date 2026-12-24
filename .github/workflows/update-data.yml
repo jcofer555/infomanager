@@ -29,10 +29,13 @@ jobs:
       - name: Aggressive monsters (aggro_mobs.lua)
         continue-on-error: true
         run: php tools/update_aggro.php aggro_mobs.lua
+      - name: Synthesis recipes (synth_data.lua)
+        continue-on-error: true
+        run: python3 tools/update_synth.py synth_data.lua
       - name: Commit if changed
         run: |
           rm -f guides_data.lua.new
-          FILES="guides_data.lua log_guides.lua battles_data.lua sc_data.lua aggro_mobs.lua"
+          FILES="guides_data.lua log_guides.lua battles_data.lua sc_data.lua aggro_mobs.lua synth_data.lua"
           if git diff --quiet -- $FILES; then echo "No changes"; exit 0; fi
           git config user.name "infomanager-data-bot"
           git config user.email "actions@users.noreply.github.com"

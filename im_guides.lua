@@ -194,7 +194,7 @@ local function DrawWikiSettings()
     imgui.SameLine()
     if (imgui.SmallButton('?##wkhelp')) then G.wikiHelp = not G.wikiHelp end
     if (G.wikiHelp) then
-        imgui.TextDisabled('Guides, quest and mission walkthroughs, battles, weapon skills and aggressive monsters are')
+        imgui.TextDisabled('Guides, quest and mission walkthroughs, battles, weapon skills, aggressive monsters and synthesis recipes are')
         imgui.TextDisabled('rebuilt from the HorizonXI wiki every week; the Guides tab button downloads them.')
         imgui.TextDisabled('Off: the button is hidden, and the addon keeps using copies of the files you have now')
         imgui.TextDisabled('(saved in config\\addons\\infomanager\\data_frozen), even when the addon itself is updated.')

@@ -48,6 +48,8 @@ local PARTS = {
     { id = 'timers', label = 'Timers you made (added to theirs; not Highwind ones)', file = 'timers.lua', add = { 'list' },
         keep = function(e) return e.auto == nil end,
         clean = function(e) e.ends, e.left, e.told, e.alerted = nil, nil, nil, nil end },
+    { id = 'synth', label = 'Synthesis recipes (added to theirs) and Synthesis window options', file = 'synth.lua',
+        keys = { 'win.have', 'win.ing', 'win.info' }, add = { 'list' } },
     { id = 'lists', label = 'To-Do lists (added to theirs)', file = 'lists.lua', add = { 'lists' } },
     { id = 'black', label = 'Blacklist names and notes (added to theirs) and its reply options', file = 'social.lua',
         keys = { 'blackReply', 'blackReplyText' }, add = { 'black' } },

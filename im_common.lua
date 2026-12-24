@@ -295,7 +295,7 @@ end
 -- Wiki data files (rebuilt weekly from the HorizonXI wiki). With "Keep my wiki data as it is"
 -- (Settings > General) they load from frozen copies in the config folder, so neither
 -- the download button nor an addon update changes what you see.
-C.WIKI_FILES = { 'guides_data.lua', 'log_guides.lua', 'battles_data.lua', 'sc_data.lua', 'aggro_mobs.lua' }
+C.WIKI_FILES = { 'guides_data.lua', 'log_guides.lua', 'battles_data.lua', 'sc_data.lua', 'aggro_mobs.lua', 'synth_data.lua' }
 function C.AddonDir()
     if (addon ~= nil and type(addon.path) == 'string' and ashita.fs.exists(addon.path .. 'infomanager.lua')) then return addon.path end
     return AshitaCore:GetInstallPath() .. 'addons\\infomanager\\'
@@ -812,6 +812,7 @@ end
 C.LAYER_WINDOWS = {
     { 'main', 'Character Info (/info)', 'normal' }, { 'bar', 'Show / Hide bar', 'normal' },
     { 'bags', 'Bags window', 'normal' }, { 'timers', 'Timers window', 'normal' },
+    { 'synth', 'Synthesis window', 'normal' },
     { 'clock', 'Clock', 'back' }, { 'lvlbar', 'Exp Bar', 'normal' },
     -- Gil / Items / Cooldowns are drawn on the screen itself: Normal and Behind both keep them under
     -- the windows, Always on top draws them over everything.
