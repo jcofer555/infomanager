@@ -118,7 +118,7 @@ local function Search(cmd, tries)
     tries = tries or 0
     if (MenuOpen() and escKey ~= nil and tries < 2) then -- never 3 (Esc x3 hides the Character Info window)
         escKey()
-        ;(function() Search(cmd, tries + 1) end):once(0.35)
+        info.After(0.35, function() Search(cmd, tries + 1) end)
         return
     end
     C.Queue(cmd)

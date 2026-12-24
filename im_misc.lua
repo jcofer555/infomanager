@@ -298,7 +298,7 @@ local function DrawDing()
             else
                 C.Queue('/l ' .. msg)
                 -- 2 seconds apart, like the other multi-line sends, so the game doesn't drop the second one.
-                ;(function() C.Queue('/l2 ' .. msg) end):once(2)
+                info.After(2, function() C.Queue('/l2 ' .. msg) end)
             end
             ding = nil
         elseif (imgui.IsItemHovered()) then

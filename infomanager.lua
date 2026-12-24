@@ -9,6 +9,20 @@ local imgui = require('imgui')
 local struct = require('struct')
 
 local info = {}
+-- Runs fn once, sec seconds from now. Used instead of Ashita's own fn:once(sec): when an addon is
+-- unloaded with one of those still waiting (a 10 second /checkparam retry), Ashita waits for it and
+-- then reports the unload as timed out. These are simply dropped with the addon.
+info.later = {}
+function info.After(sec, fn) info.later[#info.later + 1] = { at = os.clock() + sec, fn = fn } end
+function info.RunLater()
+    if (#info.later == 0) then return end
+    local now, due, keep = os.clock(), {}, {}
+    for _, t in ipairs(info.later) do if (now >= t.at) then due[#due + 1] = t else keep[#keep + 1] = t end end
+    if (#due == 0) then return end
+    info.later = keep
+    table.sort(due, function(a, b) return a.at < b.at end)
+    for _, t in ipairs(due) do pcall(t.fn) end
+end
 
 -- Windows snap to each other while dragged, and to the windows of mapnotes, xmacro and
 -- eventtracker (winsnap.lua, the same file in each addon).
@@ -517,7 +531,7 @@ local function BeginCapture(sendCommand, hideLines)
         local okM, m = pcall(info.MenuShort)
         if (okM and m ~= nil and m ~= '' and m ~= 'inline') then
             info.cpMenuWaits = (info.cpMenuWaits or 0) + 1
-            if (info.cpMenuWaits <= 30) then (function() pcall(BeginCapture, true, hideLines) end):once(10) else info.cpMenuWaits = 0 end
+            if (info.cpMenuWaits <= 30) then info.After(10, function() pcall(BeginCapture, true, hideLines) end) else info.cpMenuWaits = 0 end
             return
         end
         info.cpMenuWaits = 0
@@ -529,7 +543,7 @@ local function BeginCapture(sendCommand, hideLines)
     info.cpHideUntil = captureHide and (os.clock() + 7) or 0
     info.captureSent = (sendCommand == true) -- true when this addon sent the /checkparam itself
     info.cpRefuseUntil = sendCommand and (os.clock() + 6) or 0
-    info.FinishCheckparam:once(2.2)
+    info.After(2.2, info.FinishCheckparam)
     if (sendCommand) then
         AshitaCore:GetChatManager():QueueCommand(-1, '/checkparam <me>')
     end
@@ -545,7 +559,7 @@ local function OnCheckparamText(e)
             e.blocked = true
             info.cpRefuseUntil = 0
             info.checkparamRetries = (info.checkparamRetries or 0) + 1
-            if (info.checkparamRetries <= 6) then (function() pcall(BeginCapture, true, true) end):once(10) else info.checkparamRetries = 0 end
+            if (info.checkparamRetries <= 6) then info.After(10, function() pcall(BeginCapture, true, true) end) else info.checkparamRetries = 0 end
             return
         end
     end
@@ -573,7 +587,7 @@ local function OnCheckparamText(e)
         captureUntil = 0
         info.checkparamRetries = (info.checkparamRetries or 0) + 1
         if (info.checkparamRetries <= 6) then
-            (function() pcall(BeginCapture, true, true) end):once(10)
+            info.After(10, function() pcall(BeginCapture, true, true) end)
         else
             info.checkparamRetries = 0
         end
@@ -2140,7 +2154,7 @@ function M.Send(d)
         if (i == 1) then
             AshitaCore:GetChatManager():QueueCommand(1, cmd)
         else
-            (function() AshitaCore:GetChatManager():QueueCommand(1, cmd) end):once((i - 1) * GAP)
+            info.After((i - 1) * GAP, function() AshitaCore:GetChatManager():QueueCommand(1, cmd) end)
         end
     end
     M.lastSend = os.clock() + (#lines - 1) * GAP + 3
@@ -3235,7 +3249,7 @@ local function OnLogPacket(e)
     logCache[t] = ToHex(e.data:sub(5, 0x24))
     if (not logSavePending) then
         logSavePending = true
-        info.SaveLogs:once(2) -- one save after the burst of log packets
+        info.After(2, info.SaveLogs) -- one save after the burst of log packets
     end
 end
 
@@ -4897,7 +4911,7 @@ local function Send(msg)
             if (i == 1) then
                 AshitaCore:GetChatManager():QueueCommand(1, cmd)
             else
-                (function() AshitaCore:GetChatManager():QueueCommand(1, cmd) end):once((i - 1) * SEND_GAP)
+                info.After((i - 1) * SEND_GAP, function() AshitaCore:GetChatManager():QueueCommand(1, cmd) end)
             end
         end
         -- Block another send until these have gone out, plus 3 seconds.
@@ -7168,7 +7182,7 @@ local function DrawInfoWindow()
                                     if (#lines == 0) then lines[1] = head .. ' none unlocked yet' end
                                     for i, l in ipairs(lines) do
                                         if (i == 1) then info.C.Queue(prefix .. ' ' .. l)
-                                        else (function() info.C.Queue(prefix .. ' ' .. l) end):once((i - 1) * 2) end
+                                        else info.After((i - 1) * 2, function() info.C.Queue(prefix .. ' ' .. l) end) end
                                     end
                                 end)
                                 if (imgui.IsItemHovered()) then imgui.SetTooltip('Say your jobs and levels (highest first) in a chat channel you pick.') end
@@ -9466,6 +9480,8 @@ ashita.events.register('packet_in', 'infomanager_items_cb', function(e) if (info
 ashita.events.register('packet_in', 'infomanager_metricspkt_cb', function(e) if (info.settings.Tab('Metrics')) then info.metrics.OnPacket(e) end end)
 ashita.events.register('d3d_present', 'infomanager_itemsave_cb', function() if (info.settings.Tab('Items')) then Items.Tick() end end)
 ashita.events.register('unload', 'infomanager_unload_cb', Items.OnUnload)
+ashita.events.register('unload', 'infomanager_logsave_unload_cb', function() if (logSavePending) then pcall(info.SaveLogs) end end)
+ashita.events.register('d3d_present', 'infomanager_later_cb', info.RunLater)
 ashita.events.register('text_in', 'infomanager_checkparam_cb', OnCheckparamText)
 ashita.events.register('packet_in', 'infomanager_cpzone_cb', function(e)
     if (e.id == 0x00B) then info.cpZoning = true
