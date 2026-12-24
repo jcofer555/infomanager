@@ -300,6 +300,14 @@ local function Ago(t)
     if (d < 172800) then return math.floor(d / 3600) .. 'h ago' end
     return math.floor(d / 86400) .. 'd ago'
 end
+-- The zone shown for someone, for sorting by it.
+local function WhereText(name)
+    local n = Norm(name)
+    local sh, w, s = share.list[n], where.now[n], S.seen[n]
+    if (sh and sh.zone and sh.zone > 0 and os.time() - (sh.t or 0) <= 600) then return C.ZoneName(sh.zone) end
+    if (w and w.zone and w.zone > 0) then return C.ZoneName(w.zone) end
+    return s and s.zone and C.ZoneName(s.zone) or nil
+end
 local function DrawWhere(name)
     local n = Norm(name)
     local sh = share.list[n]
@@ -336,9 +344,21 @@ local function DrawList(list, isFriends)
         imgui.TableSetupColumn('Name')
         if (isFriends) then imgui.TableSetupColumn('Zone') end
         imgui.TableSetupColumn('Note'); imgui.TableSetupColumn('')
-        imgui.TableHeadersRow()
+        local rows = {}
+        for i, e in ipairs(list) do rows[i] = { i = i, e = e } end
+        local function ByNote(r) return (r.e.note or '') ~= '' and r.e.note or nil end
+        if (isFriends) then
+            info.SortRows(rows, info.SortHeader('frtbl', { 'Name', 'Zone', 'Note', '' }), { function(r) return r.e.name end,
+                function(r)
+                    local ok, s = pcall(WhereText, r.e.name)
+                    return ok and s or nil
+                end, ByNote })
+        else
+            info.SortRows(rows, info.SortHeader('bltbl', { 'Name', 'Note', '' }), { function(r) return r.e.name end, ByNote })
+        end
         local remove, blockFriend, makeFriend = nil, nil, nil
-        for i, e in ipairs(list) do
+        for _, r in ipairs(rows) do
+            local i, e = r.i, r.e
             imgui.TableNextRow()
             imgui.TableNextColumn(); imgui.Text(e.name)
             if (isFriends) then imgui.TableNextColumn(); DrawWhere(e.name) end
@@ -580,12 +600,16 @@ local function DrawBlacklist()
             if (imgui.SmallButton('Clear##frblclear')) then S.blockLog = {}; Save() end
             if (imgui.BeginTable('##frbltbl', 4, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders))) then
                 imgui.TableSetupColumn('When'); imgui.TableSetupColumn('From'); imgui.TableSetupColumn('What'); imgui.TableSetupColumn('Message')
-                imgui.TableHeadersRow()
-                for _, b in ipairs(S.blockLog) do
+                local function Inv(b) return (b.kind == 'invite') or (b.msg or ''):find('invite', 1, true) ~= nil and (b.msg or ''):sub(1, 1) == '(' end
+                local rows = {}
+                for i, b in ipairs(S.blockLog) do rows[i] = b end
+                info.SortRows(rows, info.SortHeader('frbltbl', { 'When', 'From', 'What', 'Message' }), { function(b) return b.t or 0 end,
+                    function(b) return b.from end, function(b) return Inv(b) and 'Invite' or 'Tell' end, function(b) return b.msg end })
+                for _, b in ipairs(rows) do
                     imgui.TableNextRow()
                     imgui.TableNextColumn(); imgui.Text(os.date('%m/%d %H:%M', b.t or 0))
                     imgui.TableNextColumn(); imgui.Text(b.from or '?')
-                    local inv = (b.kind == 'invite') or (b.msg or ''):find('invite', 1, true) ~= nil and (b.msg or ''):sub(1, 1) == '('
+                    local inv = Inv(b)
                     imgui.TableNextColumn(); imgui.Text(inv and 'Invite' or 'Tell')
                     imgui.TableNextColumn(); imgui.TextWrapped(inv and (b.kind == 'invite' and b.msg or 'Declined party invite') or (b.msg or ''))
                 end

@@ -224,8 +224,13 @@ local function Draw(d)
     if (imgui.BeginTable('##trials', 6, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders))) then
         imgui.TableSetupColumn('Weapon skill'); imgui.TableSetupColumn('Weapon'); imgui.TableSetupColumn('Points')
         imgui.TableSetupColumn('Quest'); imgui.TableSetupColumn('Done'); imgui.TableSetupColumn('Adjust')
-        imgui.TableHeadersRow()
-        for i, q in ipairs(QUESTS) do
+        local rows = {}
+        for i, q in ipairs(QUESTS) do rows[i] = { i = i, q = q } end
+        local function Points(r) return c.pts[r.q.weapon] or 0 end
+        info.SortRows(rows, info.SortHeader('trials', { 'Weapon skill', 'Weapon', 'Points', 'Quest', 'Done', 'Adjust' }), { function(r) return r.q.ws end,
+            function(r) return r.q.weapon end, Points, function(r) return r.q.quest end, function(r) return c.done[r.q.weapon] and 1 or 0 end, Points })
+        for _, r in ipairs(rows) do
+            local i, q = r.i, r.q
             local v = c.pts[q.weapon] or 0
             local done = c.done[q.weapon]
             imgui.TableNextRow()

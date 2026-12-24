@@ -928,18 +928,21 @@ local function DrawOutpost()
             imgui.TextColored(GREY, where)
         end
         if (imgui.BeginTable('##optbl', 5, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_BordersInnerH))) then
-            imgui.TableSetupColumn('Region'); imgui.TableSetupColumn('Zone'); imgui.TableSetupColumn('Lv')
+            local rows = info.OutpostRows(op.jeuno)
+            local rw = 0 -- room for the longest region with the "> " mark
+            for _, r in ipairs(rows) do rw = math.max(rw, C.TextW('> ' .. r.region)) end
+            imgui.TableSetupColumn('Region', ImGuiTableColumnFlags_WidthFixed or 16, rw); imgui.TableSetupColumn('Zone'); imgui.TableSetupColumn('Lv')
             imgui.TableSetupColumn('Gil'); imgui.TableSetupColumn('CP')
             imgui.PushStyleColor(ImGuiCol_Text, GOLD)
-            imgui.TableNextRow()
-            for _, h in ipairs({ 'Region', 'Zone', 'Lv', 'Gil', 'CP' }) do imgui.TableNextColumn(); imgui.Text(h) end
+            local st = info.SortHeader('optbl', { 'Region', 'Zone', 'Lv', 'Gil', 'CP' })
             imgui.PopStyleColor(1)
-            local rows = info.OutpostRows(op.jeuno)
             table.sort(rows, function(x, y)
                 if (x.have ~= y.have) then return x.have end
                 return (MENU_POS[x.key] or 99) < (MENU_POS[y.key] or 99)
             end)
             if (op.pages == nil) then op.pages = MenuPages(rows) end
+            info.SortRows(rows, st, { function(r) return r.region end, function(r) return r.zone end, function(r) return tonumber(r.level) or r.level end,
+                function(r) return tonumber(r.known and r.gil or r.own) end, function(r) return r.known and tonumber(r.cp) or nil end })
             local follow = (S.outpostFollow ~= false and not op.manual)
             local cur = follow and (op.chosen or MenuCur()) or nil
             for _, r in ipairs(rows) do

@@ -504,10 +504,16 @@ local function DrawTimers()
     if (imgui.CollapsingHeader('Upcoming days', ImGuiTreeNodeFlags_DefaultOpen)) then
         if (imgui.BeginTable('##vtdays', 4, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders))) then
             imgui.TableSetupColumn('Day'); imgui.TableSetupColumn('Moon'); imgui.TableSetupColumn('Starts (local)'); imgui.TableSetupColumn('In')
-            imgui.TableHeadersRow()
+            local rows = {}
             for i = 0, 15 do
                 local t = dayStart + i * 3456
-                local vv = C.Vana(t + 1)
+                rows[#rows + 1] = { i = i, t = t, vv = C.Vana(t + 1) }
+            end
+            local function ByTime(r) return r.t end
+            info.SortRows(rows, info.SortHeader('vtdays', { 'Day', 'Moon', 'Starts (local)', 'In' }),
+                { function(r) return r.vv.weekday end, function(r) return r.vv.moonPct end, ByTime, ByTime })
+            for _, r in ipairs(rows) do
+                local i, t, vv = r.i, r.t, r.vv
                 imgui.TableNextRow()
                 imgui.TableNextColumn(); imgui.TextColored(C.DAY_COLORS[vv.weekday], C.DAYS[vv.weekday])
                 imgui.TableNextColumn(); imgui.Text(string.format('%s %d%%', vv.moonName, vv.moonPct))
@@ -520,8 +526,16 @@ local function DrawTimers()
     if (imgui.CollapsingHeader('Guild hours', ImGuiTreeNodeFlags_DefaultOpen)) then
         if (imgui.BeginTable('##vtguild', 4, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders))) then
             imgui.TableSetupColumn('Guild'); imgui.TableSetupColumn('Hours'); imgui.TableSetupColumn('Holiday'); imgui.TableSetupColumn('Now')
-            imgui.TableHeadersRow()
-            for _, g in ipairs(GUILDS) do
+            local rows = {}
+            for i, g in ipairs(GUILDS) do rows[i] = g end
+            info.SortRows(rows, info.SortHeader('vtguild', { 'Guild', 'Hours', 'Holiday', 'Now' }), { function(g) return g[1] end,
+                function(g) return g[2] * 100 + g[3] end, function(g) return g[4] end,
+                function(g) -- open ones first (closing soonest), then by when they open, then the ones on holiday
+                    if (v.weekday == g[4]) then return 2e6 end
+                    if (v.hour >= g[2] and v.hour < g[3]) then return C.SecondsUntilVana(g[3], 0, now) end
+                    return 1e6 + C.SecondsUntilVana(g[2], 0, now)
+                end })
+            for _, g in ipairs(rows) do
                 imgui.TableNextRow()
                 imgui.TableNextColumn(); imgui.Text(g[1])
                 imgui.TableNextColumn(); imgui.Text(string.format('%02d:00-%02d:00', g[2], g[3]))
@@ -546,17 +560,21 @@ local function DrawTimers()
         if (imgui.BeginTable('##vtair', 5, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders))) then
             imgui.TableSetupColumn('Route'); imgui.TableSetupColumn('Event'); imgui.TableSetupColumn('Vana\'diel time')
             imgui.TableSetupColumn('In'); imgui.TableSetupColumn('Local time')
-            imgui.TableHeadersRow()
+            local rows = {}
             for _, r in ipairs(ROUTES) do
-                for _, e in ipairs(r.ev) do
-                    local s = NextEvent(e[2], r.cycle, now)
-                    imgui.TableNextRow()
-                    imgui.TableNextColumn(); imgui.Text(r.name)
-                    imgui.TableNextColumn(); imgui.Text(e[1])
-                    imgui.TableNextColumn(); imgui.Text(string.format('%02d:%02d', math.floor((e[2] % (r.cycle * 60)) / 60), e[2] % 60))
-                    imgui.TableNextColumn(); imgui.Text(C.FmtDuration(s))
-                    imgui.TableNextColumn(); imgui.Text(os.date('%H:%M', now + s))
-                end
+                for _, e in ipairs(r.ev) do rows[#rows + 1] = { r = r, e = e, s = NextEvent(e[2], r.cycle, now) } end
+            end
+            local function BySoon(x) return x.s end
+            info.SortRows(rows, info.SortHeader('vtair', { 'Route', 'Event', 'Vana\'diel time', 'In', 'Local time' }), { function(x) return x.r.name end,
+                function(x) return x.e[1] end, function(x) return x.e[2] % (x.r.cycle * 60) end, BySoon, BySoon })
+            for _, x in ipairs(rows) do
+                local r, e, s = x.r, x.e, x.s
+                imgui.TableNextRow()
+                imgui.TableNextColumn(); imgui.Text(r.name)
+                imgui.TableNextColumn(); imgui.Text(e[1])
+                imgui.TableNextColumn(); imgui.Text(string.format('%02d:%02d', math.floor((e[2] % (r.cycle * 60)) / 60), e[2] % 60))
+                imgui.TableNextColumn(); imgui.Text(C.FmtDuration(s))
+                imgui.TableNextColumn(); imgui.Text(os.date('%H:%M', now + s))
             end
             imgui.EndTable()
         end
@@ -615,25 +633,31 @@ local function DrawWeather()
     if (imgui.BeginTable('##wxtbl', W.all and 5 or 4, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_ScrollY), { 0, 0 })) then
         if (W.all) then imgui.TableSetupColumn('Zone') end
         imgui.TableSetupColumn('Day'); imgui.TableSetupColumn('Starts (local)'); imgui.TableSetupColumn('Moon'); imgui.TableSetupColumn('Weather')
-        imgui.TableHeadersRow()
+        local cols = { 'Day', 'Starts (local)', 'Moon', 'Weather' }
+        local keys = { function(r) return r.vv.weekday end, function(r) return r.t end, function(r) return r.vv.moonPct end, function(r) return WeatherText(r.wx) end }
+        if (W.all) then table.insert(cols, 1, 'Zone'); table.insert(keys, 1, function(r) return r.z.name end) end
+        local st = info.SortHeader(W.all and 'wxall' or 'wxone', cols)
         local list = W.all and zones or { { id = W.zone, name = cur } }
-        local rows = 0
+        local rows = {}
         for i = 0, W.days[1] - 1 do
             local vday = v.vday + i
             local t = dayStart + i * 3456
             local vv = C.Vana(t + 1)
             for _, z in ipairs(list) do
                 local wx = WeatherOn(z.id, vday)
-                if (wx ~= nil and (wantEl == nil or hasEl(wx)) and (not W.all or wantEl ~= nil) and rows < 600) then
-                    rows = rows + 1
-                    imgui.TableNextRow()
-                    if (W.all) then imgui.TableNextColumn(); imgui.Text(z.name) end
-                    imgui.TableNextColumn(); imgui.TextColored(C.DAY_COLORS[vv.weekday], C.DAYS[vv.weekday])
-                    imgui.TableNextColumn(); imgui.Text(i == 0 and 'now' or LocalTime(t))
-                    imgui.TableNextColumn(); imgui.Text(string.format('%d%%', vv.moonPct))
-                    imgui.TableNextColumn(); imgui.Text(WeatherText(wx))
+                if (wx ~= nil and (wantEl == nil or hasEl(wx)) and (not W.all or wantEl ~= nil) and #rows < 600) then
+                    rows[#rows + 1] = { i = i, t = t, vv = vv, z = z, wx = wx }
                 end
             end
+        end
+        info.SortRows(rows, st, keys)
+        for _, r in ipairs(rows) do
+            imgui.TableNextRow()
+            if (W.all) then imgui.TableNextColumn(); imgui.Text(r.z.name) end
+            imgui.TableNextColumn(); imgui.TextColored(C.DAY_COLORS[r.vv.weekday], C.DAYS[r.vv.weekday])
+            imgui.TableNextColumn(); imgui.Text(r.i == 0 and 'now' or LocalTime(r.t))
+            imgui.TableNextColumn(); imgui.TextUnformatted(string.format('%d%%', r.vv.moonPct))
+            imgui.TableNextColumn(); imgui.Text(WeatherText(r.wx))
         end
         imgui.EndTable()
         if (W.all and wantEl == nil) then imgui.TextDisabled('Pick an element to search every zone for it.') end
@@ -812,8 +836,13 @@ function info.DrawResetsExtra(d)
     local now = os.time()
     if (imgui.BeginTable('##hwtbl', 4, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders))) then
         imgui.TableSetupColumn('Airship'); imgui.TableSetupColumn('Can spawn'); imgui.TableSetupColumn('Next departure from Jeuno'); imgui.TableSetupColumn('')
-        imgui.TableHeadersRow()
-        for i, a in ipairs(AIRSHIPS) do
+        local rows = {}
+        for i, a in ipairs(AIRSHIPS) do rows[i] = { i = i, a = a } end
+        info.SortRows(rows, info.SortHeader('hwtbl', { 'Airship', 'Can spawn', 'Next departure from Jeuno', '' }), { function(x) return x.a end,
+            function(x) return S.highwind[x.a] end,
+            function(x) return NextEvent(ROUTES[x.i].ev[4][2], ROUTES[x.i].cycle, now) end })
+        for _, x in ipairs(rows) do
+            local i, a = x.i, x.a
             imgui.TableNextRow()
             imgui.TableNextColumn(); imgui.Text(a)
             imgui.TableNextColumn()

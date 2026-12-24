@@ -233,15 +233,22 @@ local function DrawTab()
     if (#S.list == 0) then imgui.TextDisabled('No bindings yet.')
     elseif (imgui.BeginTable('##bindtbl', 3, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders))) then
         imgui.TableSetupColumn('Press'); imgui.TableSetupColumn('Does'); imgui.TableSetupColumn('')
-        imgui.TableHeadersRow()
+        local function Does(b)
+            return (b.label ~= nil and b.label ~= '') and b.label or ((b.action == 'win') and ((b.win == 'efparty') and WinName(b.win) or ('Show / hide ' .. WinName(b.win))) or b.cmd)
+        end
+        local rows = {}
+        for i, b in ipairs(S.list) do rows[i] = { i = i, b = b } end
+        info.SortRows(rows, info.SortHeader('bindtbl', { 'Press', 'Does', '' }),
+            { function(r) return Describe(r.b) end, function(r) return Does(r.b) end })
         local del = nil
-        for i, b in ipairs(S.list) do
+        for _, r in ipairs(rows) do
+            local i, b = r.i, r.b
             imgui.TableNextRow()
             imgui.TableNextColumn(); imgui.Text(Describe(b))
             local warn = BuiltIn(b)
             if (warn) then imgui.SameLine(); C.Orange('!'); C.Tip(warn) end
             imgui.TableNextColumn()
-            imgui.Text((b.label ~= nil and b.label ~= '') and b.label or ((b.action == 'win') and ((b.win == 'efparty') and WinName(b.win) or ('Show / hide ' .. WinName(b.win))) or b.cmd))
+            imgui.TextUnformatted(tostring(Does(b) or ''))
             imgui.TableNextColumn()
             if (imgui.SmallButton('Test##bindt' .. i)) then Run(b) end
             imgui.SameLine()

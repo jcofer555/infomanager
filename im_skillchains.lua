@@ -148,8 +148,29 @@ local function DrawAfter()
             if (imgui.BeginTable('##scrows', 4, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_ScrollY), { 0, -4 })) then
                 imgui.TableSetupScrollFreeze(0, 1)
                 imgui.TableSetupColumn('Closer'); imgui.TableSetupColumn('Weapon'); imgui.TableSetupColumn('Skillchain'); imgui.TableSetupColumn('Continue with')
-                imgui.TableHeadersRow()
                 local cont = {}
+                -- Third step: what chains off the skillchain just made.
+                local function Next(res)
+                    local cc = cont[res]
+                    if (cc == nil) then
+                        cc = { n = 0 }
+                        for _, w3 in ipairs(WS) do
+                            if (Pass(w3, UI.tClose)) then
+                                local r3 = Chain({ res }, w3.p)
+                                if (r3) then
+                                    cc.n = cc.n + 1
+                                    if (cc.best == nil or (LEVEL[r3] or 1) > (LEVEL[cc.best.r] or 1)) then cc.best = { w = w3, r = r3 } end
+                                end
+                            end
+                        end
+                        cont[res] = cc
+                    end
+                    return cc
+                end
+                info.SortRows(rows, info.SortHeader('scrows', { 'Closer', 'Weapon', 'Skillchain', 'Continue with' }), {
+                    function(x) return x.w.n end, function(x) return x.w.t end,
+                    function(x) return LevelText(x.r) .. x.r end,
+                    function(x) local b = Next(x.r).best; return b and b.w.n or nil end })
                 for i, x in ipairs(rows) do
                     imgui.TableNextRow()
                     imgui.TableNextColumn()
@@ -158,21 +179,7 @@ local function DrawAfter()
                     imgui.TableNextColumn(); imgui.TextColored(ResultColor(x.r), x.r .. ' ' .. LevelText(x.r))
                     C.Tip('Magic burst elements: ' .. (ELEM[x.r] or '?'))
                     imgui.TableNextColumn()
-                    -- Third step: what chains off the skillchain just made.
-                    local cc = cont[x.r]
-                    if (cc == nil) then
-                        cc = { n = 0 }
-                        for _, w3 in ipairs(WS) do
-                            if (Pass(w3, UI.tClose)) then
-                                local r3 = Chain({ x.r }, w3.p)
-                                if (r3) then
-                                    cc.n = cc.n + 1
-                                    if (cc.best == nil or (LEVEL[r3] or 1) > (LEVEL[cc.best.r] or 1)) then cc.best = { w = w3, r = r3 } end
-                                end
-                            end
-                        end
-                        cont[x.r] = cc
-                    end
+                    local cc = Next(x.r)
                     local n, best = cc.n, cc.best
                     if (best) then
                         imgui.Text(best.w.n .. ' > ' .. best.r)
@@ -220,7 +227,12 @@ local function DrawMake()
     if (imgui.BeginTable('##scmake', 4, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_ScrollY), { 0, -4 })) then
         imgui.TableSetupScrollFreeze(0, 1)
         imgui.TableSetupColumn('Opener'); imgui.TableSetupColumn('Weapon'); imgui.TableSetupColumn('Closer'); imgui.TableSetupColumn('Weapon')
-        imgui.TableHeadersRow()
+        local st = info.SortHeader('scmake', { 'Opener', 'Weapon', 'Closer', 'Weapon' })
+        local how = tostring(st.col) .. tostring(st.asc)
+        if (st.col ~= nil and (UI.sortedRows ~= rows or UI.sortedHow ~= how)) then -- a long list: sorted only when something changed
+            UI.sortedRows, UI.sortedHow = rows, how
+            info.SortRows(rows, st, { function(x) return x.a.n end, function(x) return x.a.t end, function(x) return x.b.n end, function(x) return x.b.t end })
+        end
         for _, x in ipairs(rows) do
             imgui.TableNextRow()
             imgui.TableNextColumn(); if (Known(x.a) == true) then C.Green(x.a.n) else imgui.Text(x.a.n) end

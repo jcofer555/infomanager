@@ -303,8 +303,16 @@ local function DrawHaap(d)
                 imgui.TableSetupColumn('Fight', ImGuiTableColumnFlags_WidthFixed, w1)
                 imgui.TableSetupColumn('HAAP', ImGuiTableColumnFlags_WidthFixed, w2)
                 imgui.TableSetupColumn('Can you earn it?', ImGuiTableColumnFlags_WidthStretch or 0)
-                imgui.TableHeadersRow()
-                for _, row in ipairs(grp[2]) do
+                local rows = {}
+                for ri, row in ipairs(grp[2]) do rows[ri] = row end
+                info.SortRows(rows, info.SortHeader('haapt' .. gi, { 'Fight', 'HAAP', 'Can you earn it?' }), {
+                    function(r) return r[1] end, function(r) return tonumber(r[2]) or r[2] end,
+                    function(r)
+                        local ok = Eligible(d, r[3], quests, missions, cop)
+                        if (ok == true) then return 1 elseif (ok == false) then return 2 end
+                        return 3
+                    end })
+                for _, row in ipairs(rows) do
                     imgui.TableNextRow()
                     imgui.TableNextColumn(); imgui.Text(row[1])
                     imgui.TableNextColumn(); imgui.Text(tostring(row[2]))

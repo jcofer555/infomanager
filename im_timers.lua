@@ -452,7 +452,7 @@ local function Draw()
         imgui.TextDisabled('Sort:')
         for i, n in ipairs(SORTS) do
             imgui.SameLine()
-            if (imgui.RadioButton(n .. '##tmsort' .. i, F.sort == i)) then F.sort = i end
+            if (imgui.RadioButton(n .. '##tmsort' .. i, F.sort == i)) then F.sort = i; info.sorts['timers'] = nil end
         end
         local rows = {}
         for i, t in ipairs(S.list) do rows[#rows + 1] = { i = i, t = t } end
@@ -469,7 +469,8 @@ local function Draw()
         if (imgui.BeginTable('##timers', 4, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_BordersInnerH or ImGuiTableFlags_Borders))) then
             imgui.TableSetupColumn('Timer'); imgui.TableSetupColumn('Time left'); imgui.TableSetupColumn('Ends')
             imgui.TableSetupColumn('')
-            imgui.TableHeadersRow()
+            info.SortRows(rows, info.SortHeader('timers', { 'Timer', 'Time left', 'Ends', '' }),
+                { function(r) return r.t.name end, function(r) return Left(r.t, now) end, function(r) return r.t.ends end })
             for _, r in ipairs(rows) do
                 local t, i = r.t, r.i
                 local st = State(t, now)

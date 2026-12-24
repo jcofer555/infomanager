@@ -1240,10 +1240,12 @@ function info.SortHeader(id, labels)
     for i, label in ipairs(labels) do
         imgui.TableSetColumnIndex(i - 1)
         local mark = (st.col == i) and (st.asc and ' ^' or ' v') or ''
-        if (imgui.Selectable(label .. mark .. '##' .. id .. '_h' .. i)) then
-            if (st.col == i) then st.asc = not st.asc else st.col, st.asc = i, true end
+        if (label ~= '') then -- a column without a name holds buttons: nothing to sort
+            if (imgui.Selectable(label .. mark .. '##' .. id .. '_h' .. i)) then
+                if (st.col == i) then st.asc = not st.asc else st.col, st.asc = i, true end
+            end
+            if (imgui.IsItemHovered()) then imgui.SetTooltip('Click to sort by ' .. label .. ' (again to reverse).\nDrag the line between two columns to change their width.') end
         end
-        if (imgui.IsItemHovered()) then imgui.SetTooltip('Click to sort by ' .. label .. ' (again to reverse)') end
     end
     return st
 end
@@ -2087,29 +2089,63 @@ return M
 end)()
 -- ===== end Share Status tab =====
 
--- Draws one currency table, listing only values that are not 0. Returns how many rows were shown.
-local function DrawCurrencyTable(id, layout, values, extra, gil)
-    local shown = 0
-    if (info.C) then info.C.HoverTable(id) end -- the row under the mouse lights up
-    if (imgui.BeginTable(id, 2, ImGuiTableFlags_RowBg)) then
-        for _, f in ipairs(layout) do
-            local stored = values and values[f[3]] or 0
-            local inBags = extra and extra[f[3]] or 0
-            local v = stored + inBags
-            if (v ~= 0) then
-                imgui.TableNextRow()
-                imgui.TableSetColumnIndex(0); imgui.Text(f[3])
-                imgui.TableSetColumnIndex(1)
-                if (inBags ~= 0) then
-                    imgui.Text(tostring(v) .. '  (' .. tostring(stored) .. ' stored + ' .. tostring(inBags) .. ' in bags)')
-                else
-                    imgui.Text(tostring(v))
-                end
-                shown = shown + 1
-            end
+-- What kind of currency a name is, and the kind's color (Currencies tab).
+function info.CurrencyKind(label)
+    if (label == 'Gil') then return 'Gil', { 1.0, 0.85, 0.4, 1 } end
+    if (label:find('Conquest', 1, true)) then
+        if (label:find('Bastok', 1, true)) then return 'Conquest', { 0.5, 0.7, 1.0, 1 } end
+        if (label:find('Windurst', 1, true)) then return 'Conquest', { 0.5, 0.95, 0.5, 1 } end
+        return 'Conquest', { 1.0, 0.5, 0.5, 1 }
+    end
+    if (label:find('Guild Points', 1, true)) then return 'Guild', { 0.95, 0.7, 0.45, 1 } end
+    if (label:find('Seal', 1, true) or label:find('Crest', 1, true)) then return 'Seals', { 0.8, 0.65, 1.0, 1 } end
+    if (label == 'Imperial Standing') then return 'Aht Urhgan', { 0.45, 0.9, 0.85, 1 } end
+    return 'Other', nil
+end
+
+-- Draws the currency table: gil first, then every currency (the ones at 0 only when asked for).
+-- Returns how many currencies aren't 0.
+local function DrawCurrencyTable(id, layout, values, extra, gil, zeros)
+    local shown, rows = 0, {}
+    local function Add(name, stored, inBags)
+        local kind, col = info.CurrencyKind(name)
+        rows[#rows + 1] = { name = name, stored = stored, bags = inBags, total = stored + inBags, kind = kind, col = col }
+    end
+    if (gil ~= nil) then Add('Gil', gil, 0) end
+    for _, f in ipairs(layout) do
+        local stored, inBags = values and values[f[3]] or 0, extra and extra[f[3]] or 0
+        if (stored + inBags ~= 0) then shown = shown + 1 end
+        if (zeros or stored + inBags ~= 0) then Add(f[3], stored, inBags) end
+    end
+    if (#rows == 0) then return shown end
+    -- The name column is as wide as the longest name, so the amounts are right next to it.
+    local cols = { 'Currency', 'Amount', 'Stored', 'In bags', 'Kind' }
+    local w = { info.Px(180), info.Px(80), info.Px(70), info.Px(70) }
+    if (info.C) then
+        info.C.HoverTable(id) -- the row under the mouse lights up
+        for _, f in ipairs(layout) do w[1] = math.max(w[1], info.C.TextW(f[3]) + info.Px(12)) end
+        for _, r in ipairs(rows) do w[2] = math.max(w[2], info.C.TextW(FormatNumber(r.total)) + info.Px(16)) end
+    end
+    if (imgui.BeginTable(id, #cols, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders))) then
+        for i, c in ipairs(cols) do
+            if (w[i] ~= nil) then imgui.TableSetupColumn(c, ImGuiTableColumnFlags_WidthFixed or 16, w[i])
+            else imgui.TableSetupColumn(c, ImGuiTableColumnFlags_WidthStretch or 8) end
         end
-        if (gil ~= nil) then
-            StatRow('Gil', FormatNumber(gil))
+        info.SortRows(rows, info.SortHeader(id, cols), { function(r) return r.name end, function(r) return r.total end,
+            function(r) return r.stored end, function(r) return r.bags end, function(r) return r.kind end })
+        for _, r in ipairs(rows) do
+            imgui.TableNextRow()
+            imgui.TableSetColumnIndex(0)
+            if (r.col ~= nil) then imgui.TextColored(r.col, r.name) else imgui.Text(r.name) end
+            imgui.TableSetColumnIndex(1)
+            if (r.total == 0) then imgui.TextDisabled('0') else imgui.Text(FormatNumber(r.total)) end
+            if (r.kind ~= 'Gil') then
+                imgui.TableSetColumnIndex(2)
+                if (r.stored == 0) then imgui.TextDisabled('-') else imgui.Text(FormatNumber(r.stored)) end
+                imgui.TableSetColumnIndex(3)
+                if (r.bags == 0) then imgui.TextDisabled('-') else imgui.Text(FormatNumber(r.bags)) end
+            end
+            imgui.TableSetColumnIndex(4); imgui.TextDisabled(r.kind)
         end
         imgui.EndTable()
     end
@@ -2154,7 +2190,9 @@ local function DrawCurrencies(d)
         end
     end
 
-    local shown = DrawCurrencyTable('cur', layout, values, bags, d.gil)
+    local zv = { info.curZeros == true }
+    if (imgui.Checkbox('Also show the ones at 0##curzero', zv)) then info.curZeros = zv[1] end
+    local shown = DrawCurrencyTable('cur2', layout, values, bags, d.gil, info.curZeros)
     if (hasData and shown == 0) then
         imgui.TextDisabled('Every currency is 0.')
     end
@@ -2254,8 +2292,11 @@ local function DrawRank(d)
         imgui.TableSetupColumn('Area')
         imgui.TableSetupColumn('Level')
         imgui.TableSetupColumn('From')
-        imgui.TableHeadersRow()
-        for _, key in ipairs(FameOrder) do
+        local keys = {}
+        for i, key in ipairs(FameOrder) do keys[i] = key end
+        info.SortRows(keys, info.SortHeader('famep', { 'Area', 'Level', 'From' }), { function(k) return FameRegions[k] end,
+            function(k) return fame[k] and fame[k].level or 0 end, function(k) return fame[k] and (fame[k].src or 'npc') or nil end })
+        for _, key in ipairs(keys) do
             local f = fame[key]
             imgui.TableNextRow()
             imgui.TableNextColumn(); imgui.Text(FameRegions[key])
@@ -2396,8 +2437,11 @@ local function DrawResets(d)
         imgui.TableSetupColumn('Event')
         imgui.TableSetupColumn('Available')
         imgui.TableSetupColumn('')
-        imgui.TableHeadersRow()
-        for _, key in ipairs(ResetOrder) do
+        local keys = {}
+        for _, key in ipairs(ResetOrder) do if (resets[key] ~= nil and ResetEvents[key] ~= nil) then keys[#keys + 1] = key end end
+        info.SortRows(keys, info.SortHeader('resets', { 'Event', 'Available', '' }), { function(k) return ResetEvents[k].label end,
+            function(k) return ResetAvailableAt(ResetEvents[k], resets[k]) end })
+        for _, key in ipairs(keys) do
             local ts = resets[key]
             local def = ResetEvents[key]
             if (ts ~= nil and def ~= nil) then
@@ -2796,29 +2840,95 @@ function info.KeyItemDump()
     say('Wrote ' .. #ki.ids .. ' key items to ' .. path)
 end
 
--- button: optional { label, fn(name), tip, isMarked(name) } drawn after each row.
-local function DrawKeyItemSection(title, list, filter, button)
-    local shown = {}
-    for _, n in ipairs(list) do
-        if (filter == '' or n:lower():find(filter, 1, true)) then shown[#shown + 1] = n end
+-- The key item table: a colored row names each group, with its key items under it (sorted inside it).
+-- groups = { { title, names, color, button } }, button = optional { label, fn(name), tip, isMarked(name) }.
+local function DrawKeyItemTable(groups, filter)
+    local C, cols = info.C, { 'Key item', 'Quests and missions', '' }
+    if (C == nil) then return end
+    local nameW, btnW, total = info.Px(220), 0, 0
+    for _, g in ipairs(groups) do
+        g.shown = {}
+        for _, n in ipairs(g[2]) do
+            if (filter == '' or n:lower():find(filter, 1, true)) then g.shown[#g.shown + 1] = { n = n } end
+        end
+        total = total + #g.shown
+        if (g[1] ~= 'Not owned') then for i = 1, math.min(#g.shown, 400) do nameW = math.max(nameW, C.TextW(g.shown[i].n) + info.Px(12)) end end
     end
-    imgui.Spacing()
-    imgui.Text(title .. ' (' .. #shown .. ')')
-    imgui.Separator()
-    if (#shown == 0) then
-        imgui.TextDisabled(filter ~= '' and 'No matches.' or 'None.')
-    else
-        for _, n in ipairs(shown) do
-            -- Double-click lists the quests and missions that name this key item.
-            if (info.guides.DoubleClickRow(n, 'ki' .. title .. n)) then info.guides.OpenKI(n) end
-            if (imgui.IsItemHovered()) then imgui.SetTooltip('Double-click to see which quests and missions use it') end
-            if (button ~= nil and (button[4] == nil or button[4](n))) then
-                imgui.SameLine()
-                if (imgui.SmallButton(button[1] .. '##kib' .. title .. n)) then button[2](n) end
-                if (button[3] and imgui.IsItemHovered()) then imgui.SetTooltip(button[3]) end
+    if (total == 0) then imgui.TextDisabled(filter ~= '' and 'No matches.' or 'None.'); return end
+    for _, t in ipairs({ 'Unmark', 'Have it' }) do btnW = math.max(btnW, C.TextW(t) + info.Px(12)) end
+    nameW = math.min(nameW, info.Px(420))
+    -- What the quests and missions column says: the first one, and how many more there are.
+    if (info.kiUses == nil or os.clock() - info.kiUses.at > 30) then info.kiUses = { at = os.clock(), t = {} } end
+    local known = info.kiUses.t
+    local function Uses(r)
+        if (known[r.n] == nil) then
+            local list = info.guides.KIUses(r.n)
+            known[r.n] = (#list == 0) and '' or (list[1].title .. ((#list > 1) and ('  +' .. (#list - 1) .. ' more') or ''))
+        end
+        return known[r.n]
+    end
+    C.HoverTable('##kilist') -- the row under the mouse lights up
+    local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders)
+    if (not imgui.BeginTable('##kilist', #cols, flags, { 0, -4 })) then return end
+    imgui.TableSetupScrollFreeze(0, 1)
+    imgui.TableSetupColumn(cols[1], ImGuiTableColumnFlags_WidthFixed or 16, nameW)
+    imgui.TableSetupColumn(cols[2], ImGuiTableColumnFlags_WidthStretch or 8)
+    imgui.TableSetupColumn('Mark', ImGuiTableColumnFlags_WidthFixed or 16, btnW)
+    local st = info.SortHeader('kilist', cols)
+    -- Rows scrolled out of view are only a blank line of text, so the long "Not owned" list stays quick.
+    local okV, top, bottom = pcall(function()
+        local _, y = imgui.GetWindowPos()
+        local p = imgui.GetWindowPos()
+        if (type(p) == 'table') then y = p.y or p[2] end
+        return y - 40, y + imgui.GetWindowHeight() + 40
+    end)
+    local function InView()
+        if (not okV or type(top) ~= 'number') then return true end
+        local x, y = imgui.GetCursorScreenPos()
+        if (type(x) == 'table') then y = x.y or x[2] end
+        return type(y) ~= 'number' or (y >= top and y <= bottom)
+    end
+    for _, g in ipairs(groups) do
+        if (#g.shown > 0) then
+            local title, color, button = g[1], g[3], g[4]
+            imgui.TableNextRow()
+            imgui.TableSetColumnIndex(0)
+            imgui.TextColored(color, title .. ' (' .. #g.shown .. ')')
+            info.SortRows(g.shown, st, { function(r) return r.n end, function(r) local u = Uses(r); return u ~= '' and u or nil end })
+            for _, r in ipairs(g.shown) do
+                local n = r.n
+                imgui.TableNextRow()
+                imgui.TableSetColumnIndex(0)
+                if (not InView()) then
+                    imgui.Text(' ')
+                else
+                    -- Double-click lists the quests and missions that name this key item.
+                    local grey = (title == 'Not owned')
+                    if (grey) then imgui.PushStyleColor(ImGuiCol_Text, { 0.6, 0.6, 0.6, 1 }) end
+                    local dbl = info.guides.DoubleClickRow(n, 'ki' .. title .. n, false, true)
+                    if (grey) then imgui.PopStyleColor(1) end
+                    if (dbl) then info.guides.OpenKI(n) end
+                    if (imgui.IsItemHovered()) then imgui.SetTooltip('Double-click to see which quests and missions use it') end
+                    imgui.TableSetColumnIndex(1)
+                    local u = Uses(r)
+                    if (u == '') then imgui.TextDisabled('-') else
+                        imgui.TextUnformatted(u)
+                        if (imgui.IsItemHovered()) then
+                            local t = {}
+                            for _, e in ipairs(info.guides.KIUses(n)) do t[#t + 1] = e.title .. (e.reward and '  (reward)' or '') end
+                            imgui.SetTooltip((table.concat(t, '\n'):gsub('%%', '%%%%')))
+                        end
+                    end
+                    imgui.TableSetColumnIndex(2)
+                    if (button ~= nil and (button[4] == nil or button[4](n))) then
+                        if (imgui.SmallButton(button[1] .. '##kib' .. title .. n)) then button[2](n) end
+                        if (button[3] and imgui.IsItemHovered()) then imgui.SetTooltip(button[3]) end
+                    end
+                end
             end
         end
     end
+    imgui.EndTable()
 end
 
 local function DrawKeyItems(d)
@@ -2834,6 +2944,12 @@ local function DrawKeyItems(d)
     local show = { info.kiShowMissing == true }
     if (imgui.Checkbox('Also list key items I don\'t have', show)) then info.kiShowMissing = show[1] end
     if (imgui.IsItemHovered()) then imgui.SetTooltip('Adds a "Not owned" list at the bottom. Double-click any key item for its quests and missions.') end
+    -- Which group to list.
+    imgui.SameLine(0, 20)
+    for i, t in ipairs({ 'All', 'Temporary', 'Permanent' }) do
+        if (i > 1) then imgui.SameLine() end
+        if (imgui.RadioButton(t .. '##kigroup' .. i, (info.kiGroup or 1) == i)) then info.kiGroup = i end
+    end
 
     local temp, perm = {}, {}
     local have = {}
@@ -2864,8 +2980,9 @@ local function DrawKeyItems(d)
     local function ByName(a, b) return a:lower() < b:lower() end
     table.sort(temp, ByName)
     table.sort(perm, ByName)
-    DrawKeyItemSection('Temporary', temp, filter, unmark)
-    DrawKeyItemSection('Permanent', perm, filter, unmark)
+    local groups, pick = {}, info.kiGroup or 1
+    if (pick ~= 3) then groups[#groups + 1] = { 'Temporary', temp, { 0.55, 0.85, 1.0, 1 }, unmark } end
+    if (pick ~= 2) then groups[#groups + 1] = { 'Permanent', perm, { 1.0, 0.8, 0.3, 1 }, unmark } end
 
     -- Key items you don't have yet that a quest or mission page names (search works here too).
     if (info.kiShowMissing) then
@@ -2890,9 +3007,10 @@ local function DrawKeyItems(d)
         end
         for _, n in ipairs(info.allKiNames) do Add(n) end
         table.sort(miss, function(x, y) return x:lower() < y:lower() end)
-        DrawKeyItemSection('Not owned', miss, filter, { 'Have it', function(n) d.kiManual[n] = true; SaveInfo() end,
-            'Mark this key item as owned (the server list replaces the mark once it has it).' })
+        groups[#groups + 1] = { 'Not owned', miss, { 0.8, 0.6, 0.6, 1 }, { 'Have it', function(n) d.kiManual[n] = true; SaveInfo() end,
+            'Mark this key item as owned (the server list replaces the mark once it has it).' } }
     end
+    DrawKeyItemTable(groups, filter)
 end
 -- ===== end Key Items tab =====
 
@@ -3312,21 +3430,22 @@ local function DrawLog(d, kind, areas)
         if (en.marked) then return 'Completed (marked)' end
         return en.done and 'Completed' or 'Current'
     end
-    local id = '##loglist' .. kind
+    local id = '##loglist2' .. kind
     if (info.C) then info.C.HoverTable(id) end
-    local statusW, markW = 0, 0
+    -- The name column is only as wide as the longest name, so Status sits right next to it (user's ask).
+    local statusW, nameW = info.Px(130), info.Px(260)
     pcall(function()
-        for _, t in ipairs({ 'Completed (marked)', 'Status v' }) do statusW = math.max(statusW, info.C.TextW(t)) end
-        markW = info.C.TextW('Mark done') + 12
+        for _, t in ipairs({ 'Completed (marked)', 'Status v' }) do statusW = math.max(statusW, info.C.TextW(t) + info.Px(8)) end
+        for _, g in ipairs(groups) do for _, en in ipairs(g.entries) do nameW = math.max(nameW, info.C.TextW(en.name) + info.Px(12)) end end
     end)
-    if (statusW == 0) then statusW, markW = 130, 80 end
+    nameW = math.min(nameW, info.Px(420))
     local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders)
     if (imgui.BeginTable(id, 3, flags, { 0, -4 })) then
         local cols = { kind == 'quests' and 'Quest' or 'Mission', 'Status', 'Mark' }
         imgui.TableSetupScrollFreeze(0, 1)
-        imgui.TableSetupColumn(cols[1], ImGuiTableColumnFlags_WidthStretch or 8)
+        imgui.TableSetupColumn(cols[1], ImGuiTableColumnFlags_WidthFixed or 16, nameW)
         imgui.TableSetupColumn(cols[2], ImGuiTableColumnFlags_WidthFixed or 16, statusW)
-        imgui.TableSetupColumn(cols[3], ImGuiTableColumnFlags_WidthFixed or 16, markW)
+        imgui.TableSetupColumn(cols[3], ImGuiTableColumnFlags_WidthStretch or 8)
         local st = info.SortHeader('loglist' .. kind, cols)
         for _, g in ipairs(groups) do
             local a = g.a
@@ -3685,7 +3804,12 @@ info.guides = (function()
                 if (imgui.BeginTable('kiquests', 2, ImGuiTableFlags_RowBg)) then
                     imgui.TableSetupColumn('Quest / mission')
                     imgui.TableSetupColumn('Status', ImGuiTableColumnFlags_WidthFixed or 16, info.Px(110))
-                    for i, e in ipairs(list) do
+                    local rows = {}
+                    for i, e in ipairs(list) do rows[i] = { i = i, e = e } end
+                    info.SortRows(rows, info.SortHeader('kiquests', { 'Quest / mission', 'Status' }), { function(r) return r.e.title end,
+                        function(r) local m = map[r.e.title]; return (m == nil) and 'Not started' or (m.done and 'Completed' or 'Current') end })
+                    for _, r in ipairs(rows) do
+                        local i, e = r.i, r.e
                         local m = map[e.title]
                         local pg = Load().pages[e.title]
                         local label = e.title .. ((pg and pg.n) and (': ' .. pg.n) or '')
@@ -3747,6 +3871,8 @@ info.guides = (function()
         OpenKI = OpenKI, TabFlags = TabFlags, TakeJump = TakeJump,
         IsHighlighted = IsHighlighted, DoubleClickRow = DoubleClickRow, Find = Find,
         Has = function(name) return Load() and KIIndex()[SquashKI(name)] ~= nil end,
+        -- The quest / mission pages naming a key item: { { title, reward }, ... }.
+        KIUses = function(name) return (Load() and KIIndex()[SquashKI(name)]) or {} end,
         -- Key items named by quest / mission pages that this character doesn't have (display names).
         MissingKIs = function(d)
             if (not Load()) then return {} end
@@ -4196,7 +4322,15 @@ local function ItemsDrawResults()
         if (showCharacter) then imgui.TableSetupColumn('Character') end
         imgui.TableSetupColumn('Location')
         imgui.TableSetupColumn('Qty', ImGuiTableColumnFlags_WidthFixed, info.Px(40))
-        imgui.TableHeadersRow()
+        local cols = { 'Item', 'Location', 'Qty' }
+        local keys = { function(r) return r.entry.name end, function(r) return r.entry.location end, function(r) return tonumber(r.entry.count) end }
+        if (showCharacter) then table.insert(cols, 2, 'Character'); table.insert(keys, 2, function(r) return r.character end) end
+        local st = info.SortHeader('itemsres' .. columns, cols)
+        local how = columns .. tostring(st.col) .. tostring(st.asc)
+        if (st.col ~= nil and (ItemsUI.sortedList ~= ItemsUI.results or ItemsUI.sortedHow ~= how or ItemsUI.sortedN ~= #ItemsUI.results)) then
+            ItemsUI.sortedList, ItemsUI.sortedHow, ItemsUI.sortedN = ItemsUI.results, how, #ItemsUI.results -- sorted only when something changed
+            info.SortRows(ItemsUI.results, st, keys)
+        end
 
         for i, row in ipairs(ItemsUI.results) do
             imgui.TableNextRow()
@@ -5053,11 +5187,19 @@ local function Draw()
         imgui.TableSetupColumn('Camp')
         imgui.TableSetupColumn('Mobs')
         imgui.TableSetupColumn('Notes')
-        imgui.TableHeadersRow()
+        local st = info.SortHeader('expcamps', { 'Level', 'Zone', 'Camp', 'Mobs', 'Notes' }) -- sorts inside each section
+        local function By(k) return function(r) return (r[k] ~= nil and r[k] ~= '') and tostring(r[k]) or nil end end
+        local keys = { function(r) return tonumber(tostring(r.level or ''):match('%d+')) end, By('zone'), By('camp'), By('mobs'), By('notes') }
         for i, s in ipairs(sections) do
             if ((C.section == 0 or C.section == i) and TypeOk(s)) then
                 local header = false
-                for _, row in ipairs(s.rows or {}) do
+                local list = s.rows or {}
+                if (st.col ~= nil) then
+                    list = {}
+                    for ri, row in ipairs(s.rows or {}) do list[ri] = row end
+                    info.SortRows(list, st, keys)
+                end
+                for _, row in ipairs(list) do
                     if (Matches(row, q, lvl, rlo, rhi)) then
                         -- In "All sections", a gold row names each section before its camps.
                         if (C.section == 0 and not header) then

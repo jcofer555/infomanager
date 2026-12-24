@@ -469,6 +469,12 @@ C.HOVER_TABLES = {
     -- Currencies, Quests, Missions and Battlefields add theirs with C.HoverTable(id).
 }
 function C.HoverTable(id) C.HOVER_TABLES[id] = true; return id end
+-- Tables with a header row: their columns can be resized by dragging the lines between them (user's ask).
+C.HEADER_TABLES = {}
+for _, id in ipairs({ 'combat', 'magic', 'crafts', 'jobs', 'warps', 'outposts', 'resets', 'famep', 'kiquests',
+    '##loglist2quests', '##loglist2missions', '##kilist', 'cur2', '##bindtbl', '##optbl', '##scrows', '##scmake', '##frtbl', '##bltbl',
+    '##frbltbl', '##vtdays', '##vtguild', '##vtair', '##wxtbl', '##hwtbl', '##timers', '##trials' }) do C.HEADER_TABLES[id] = true end
+for i = 1, 20 do C.HEADER_TABLES['##haapt' .. i] = true end
 local HOVER_COLOR = { 0.5, 0.65, 0.9, 0.30 }
 local function XY(fn)
     local ok, x, y = pcall(fn)
@@ -503,8 +509,10 @@ if (C.rawBeginTable == nil) then
         if (y ~= nil) then t.top, t.bot = y - t.pad, y + t.line end
         t.row = false
     end
-    imgui.BeginTable = function(id, cols, ...)
-        local r = C.rawBeginTable(id, cols, ...)
+    imgui.BeginTable = function(id, cols, flags, ...)
+        if (C.HEADER_TABLES[id]) then flags = bit.bor(flags or 0, ImGuiTableFlags_Resizable or 1) end
+        local r
+        if (flags == nil) then r = C.rawBeginTable(id, cols) else r = C.rawBeginTable(id, cols, flags, ...) end
         if (not r) then return r end
         local t = false
         if (C.HOVER_TABLES[id]) then

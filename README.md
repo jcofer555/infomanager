@@ -282,7 +282,9 @@ The Settings tab has these pages: **General** (at the top: Always on top and Hid
 
 **Show / Hide bar** (Settings > Show / Hide bar): turn the bar on or off, **Keep it in the middle at the top of the screen** (on by default; it stays centered as buttons come and go, and turning it off lets you drag the bar anywhere), pick and order its buttons, and set the **text size of each window** on its own (Character Info, Bags, Timers, Clock, Exp Bar, Gil, Items, Cooldowns, the popups and so on). Metrics' own windows are sized in the Metrics settings.
 
-**Tables:** the row under the mouse lights up in the addon's tables. On **Battlefields**, hovering a reward shows the item; **Item tooltips** at the top turns that off.
+**Tables:** the row under the mouse lights up in the addon's tables. Click a column's header to sort by it (again to reverse), and drag the line between two columns to change their width. On **Battlefields**, hovering a reward shows the item; **Item tooltips** at the top turns that off.
+
+**Currencies** lists gil and every currency with its amount, how much is stored and in your bags, and its kind (**Also show the ones at 0** lists the rest). **Key Items** groups them as Temporary, Permanent and (when ticked) Not owned, with the quests and missions that name each one.
 
 **Aggro warning** (Settings > Aggro warning): the tint on / off, **Sound distance (blue)** and **Sight distance (red)** in yalms (13 and 20 by default), **Off while on a chocobo** (back on with 1 minute left) and **Ignore monsters this many yalms above / below** (0 = every height). The Aggro checkbox above the tabs still turns the tint on or off.
 
