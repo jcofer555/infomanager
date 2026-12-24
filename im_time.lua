@@ -466,11 +466,10 @@ M.present = function()
     pcall(C.AlertPresent)
 end
 
--- Game time and local time at the top of the Character Info window, next to Hide, so they show on
+-- Game time and local time at the top of the Character Info window, on their own row under the Character picker, so they show on
 -- every tab (user's ask). 12 hour and Seconds on Settings > Clock are used here too.
 info.DrawHeaderTime = function()
     local v, c = C.Vana(), S.clock
-    imgui.SameLine(0, 16)
     imgui.Text('Game ' .. VanaClock(v))
     imgui.SameLine()
     imgui.TextColored(C.DAY_COLORS[v.weekday], C.DAYS[v.weekday])

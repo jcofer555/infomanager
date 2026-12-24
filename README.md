@@ -290,7 +290,7 @@ The Settings tab has these pages: **General** (at the top: Always on top and Hid
 
 In the Character Info window, click **Total gil** at the top to switch it to the selected character's gil; click again to go back to the total.
 
-The game time (with the day) and your local time are at the top of the window next to **Hide**, on every tab. The local time follows **12 hour** and **Seconds** on Settings > Clock.
+The game time (with the day) and your local time are on their own row under the Character picker, on every tab. The local time follows **12 hour** and **Seconds** on Settings > Clock.
 
 **Arrange tabs** (Settings > General > Arrange tabs):
 - **Tabs:** tick / untick each tab (and each combined tab) to show or hide it in the tab bar, and order them with Top / Up / Down / Bottom. **Rename** gives any tab (or combined tab) your own name; the list shows its original name and which combined tabs it is also in. **Open on this tab** picks the tab the window opens on (or the one you had open last). **Show every tab** and **Original tab names** undo hiding and renaming in one click. *Reset to defaults* also brings back the built-in Items and Lists combined tabs. 
