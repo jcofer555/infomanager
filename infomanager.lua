@@ -5002,9 +5002,12 @@ local function Draw()
     local levels, mainId = Levels()
     if (info.DrawSeekers ~= nil) then pcall(info.DrawSeekers) end -- players near you with the Seeking party flag (im_seek.lua)
 
+    -- Jobs show in alphabetical order (by their short name), not the game's job order.
+    local jobOrder = SortedKeys(JobNames)
+    table.sort(jobOrder, function(a, b) return JobNames[a] < JobNames[b] end)
     local function JobGrid(lvOf, picks, tag)
         local col = 0
-        for _, id in ipairs(SortedKeys(JobNames)) do
+        for _, id in ipairs(jobOrder) do
             local lv = lvOf(id)
             if (lv > 0) then
                 if (col > 0) then imgui.SameLine(info.Px(col * 110)) end
