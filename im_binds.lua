@@ -211,6 +211,23 @@ end
 M.present = function() if (info.settings.Tab('Bindings')) then pcall(Tick) end end
 
 -- ----- tab -----
+local function ClearForm()
+    F.edit, F.pending, F.cmd[1], F.label[1] = nil, nil, '', ''
+end
+-- Puts a binding into the form below the list; Save changes writes it back in the same place.
+local function StartEdit(b)
+    rec = nil
+    F.edit = b
+    F.pending = { dev = b.dev, btn = b.btn, hold = b.hold and { dev = b.hold.dev, btn = b.hold.btn } or nil }
+    F.count[1] = b.count or 1
+    F.action = b.action or 'cmd'
+    F.cmd[1] = b.cmd or ''
+    F.label[1] = b.label or ''
+    F.win = 1
+    for i, w in ipairs(WINDOWS) do if (w[1] == b.win) then F.win = i end end
+    F.msg = nil
+end
+
 local function DrawTab()
     imgui.TextWrapped('Press a controller button or key a number of times quickly (optionally while holding another one) to run a command or show / hide a window. Presses still reach the game, so pick ones the game and xmacro don\'t need.')
     if (#S.list == 0) then imgui.TextDisabled('No bindings yet.')
@@ -228,14 +245,19 @@ local function DrawTab()
             imgui.TableNextColumn()
             if (imgui.SmallButton('Test##bindt' .. i)) then Run(b) end
             imgui.SameLine()
+            if (imgui.SmallButton('Edit##binde' .. i)) then StartEdit(b) end
+            imgui.SameLine()
             if (imgui.SmallButton('Delete##bindd' .. i)) then del = i end
         end
         imgui.EndTable()
-        if (del) then table.remove(S.list, del); Save() end
+        if (del) then
+            if (F.edit == S.list[del]) then ClearForm(); rec = nil end
+            table.remove(S.list, del); Save()
+        end
     end
 
     imgui.Separator()
-    imgui.Text('New binding')
+    if (F.edit ~= nil) then C.Orange('Editing: ' .. Describe(F.edit)) else imgui.Text('New binding') end
     if (rec ~= nil) then
         C.Orange(F.pending and ('Got ' .. Describe({ dev = F.pending.dev, btn = F.pending.btn, hold = F.pending.hold, count = 1 }) .. '...') or 'Press the button or key now (hold another one first for a combination)...')
         imgui.SameLine()
@@ -267,20 +289,28 @@ local function DrawTab()
         local warn = BuiltIn(nb)
         if (warn) then C.Orange('Heads up: ' .. warn .. '.') end
         for _, b in ipairs(S.list) do
-            if (Describe(b) == Describe(nb)) then C.Orange('You already have a binding for ' .. Describe(nb) .. '.') break end
+            if (b ~= F.edit and Describe(b) == Describe(nb)) then C.Orange('You already have a binding for ' .. Describe(nb) .. '.') break end
         end
     end
-    if (imgui.Button('Add binding##bindadd')) then
+    if (imgui.Button((F.edit and 'Save changes' or 'Add binding') .. '##bindadd')) then
         if (nb == nil) then F.msg = 'Record a button or key first.'
         elseif (F.action == 'cmd' and (F.cmd[1] or ''):gsub('%s', '') == '') then F.msg = 'Type a command first.'
         else
             nb.action = F.action
             if (F.action == 'cmd') then nb.cmd = F.cmd[1] else nb.win = WINDOWS[F.win][1] end
             nb.label = (F.label[1] ~= '') and F.label[1] or nil
-            S.list[#S.list + 1] = nb
+            local at = nil
+            for i, b in ipairs(S.list) do if (b == F.edit) then at = i end end
+            S.list[at or (#S.list + 1)] = nb
             Save()
-            F.pending, F.cmd[1], F.label[1], F.msg = nil, '', '', 'Added ' .. Describe(nb) .. '.'
+            ClearForm()
+            rec, seq = nil, nil
+            F.msg = (at and 'Saved ' or 'Added ') .. Describe(nb) .. '.'
         end
+    end
+    if (F.edit ~= nil) then
+        imgui.SameLine()
+        if (imgui.Button('Cancel edit##bindce')) then ClearForm(); rec = nil; F.msg = nil end
     end
     if (F.msg) then imgui.SameLine(); imgui.TextDisabled(F.msg) end
     imgui.Spacing()
