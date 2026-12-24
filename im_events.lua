@@ -1404,9 +1404,12 @@ local function draw_discord_settings()
 end
 
 local function draw_event_list()
+    -- Both boxes start at the same spot, past the longer label, and are the same width.
+    local box_x = imgui.GetCursorPosX() + math.max(C.TextW('Known event:'), C.TextW('New event:')) + info.Px(8);
+    imgui.AlignTextToFramePadding();
     imgui.Text('Known event:');
-    imgui.SameLine();
-    imgui.PushItemWidth(info.Px(200));
+    imgui.SameLine(box_x);
+    imgui.PushItemWidth(info.Px(220));
     local picked = draw_known_combo('##known_pick', known_event(ui.new_event[1]) and known_event(ui.new_event[1]).name or nil);
     imgui.PopItemWidth();
     if (picked == false) then
@@ -1417,8 +1420,9 @@ local function draw_event_list()
     if (imgui.IsItemHovered()) then
         imgui.SetTooltip('Events from the HorizonXI wiki come with their info, drop list and key items.\nPick Custom to type your own name.');
     end
+    imgui.AlignTextToFramePadding();
     imgui.Text('New event:');
-    imgui.SameLine();
+    imgui.SameLine(box_x);
     imgui.PushItemWidth(info.Px(220));
     local enter = imgui.InputText('##new_event', ui.new_event, MAX_EVENT_LEN, ImGuiInputTextFlags_EnterReturnsTrue);
     imgui.PopItemWidth();
