@@ -2429,14 +2429,13 @@ local function DrawRank(d)
     end
     imgui.Separator()
     -- Type a level you already know; talking to the fame NPC or a fame achievement line replaces it.
-    if (imgui.BeginTable('famep', 3, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_BordersInnerH or 0, ImGuiTableFlags_SizingFixedFit or 0x2000))) then
+    if (imgui.BeginTable('famep', 2, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_BordersInnerH or 0, ImGuiTableFlags_SizingFixedFit or 0x2000))) then
         imgui.TableSetupColumn('Area')
         imgui.TableSetupColumn('Level')
-        imgui.TableSetupColumn('From')
         local keys = {}
         for i, key in ipairs(FameOrder) do keys[i] = key end
-        info.SortRows(keys, info.SortHeader('famep', { 'Area', 'Level', 'From' }), { function(k) return FameRegions[k] end,
-            function(k) return fame[k] and fame[k].level or 0 end, function(k) return fame[k] and (fame[k].src or 'npc') or nil end })
+        info.SortRows(keys, info.SortHeader('famep', { 'Area', 'Level' }), { function(k) return FameRegions[k] end,
+            function(k) return fame[k] and fame[k].level or 0 end })
         for _, key in ipairs(keys) do
             local f = fame[key]
             imgui.TableNextRow()
@@ -2447,10 +2446,10 @@ local function DrawRank(d)
             imgui.TableNextColumn()
             local lv = (f and f.level) or 0
             if (lv > 0) then imgui.ProgressBar(lv / 9, { 110, 0 }, lv .. ' / 9') else imgui.TextDisabled('unknown') end
-            imgui.TableNextColumn()
-            if (f ~= nil) then
+            -- Hover the bar: where the level came from.
+            if (f ~= nil and imgui.IsItemHovered()) then
                 local from = (f.src == 'manual') and 'typed in' or ((f.src == 'achievement') and 'achievement (at least)' or 'fame NPC')
-                imgui.TextDisabled(from .. (f.updated and ('  ' .. os.date('%Y-%m-%d', f.updated)) or ''))
+                imgui.SetTooltip('From: ' .. from .. (f.updated and (', ' .. os.date('%Y-%m-%d', f.updated)) or ''))
             end
         end
         imgui.EndTable()
