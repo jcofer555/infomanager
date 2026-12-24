@@ -1577,7 +1577,31 @@ local ResistNames = { 'Fire', 'Ice', 'Wind', 'Earth', 'Lightning', 'Water', 'Lig
 local function StatRow(label, value)
     imgui.TableNextRow()
     imgui.TableSetColumnIndex(0); imgui.Text(label)
-    imgui.TableSetColumnIndex(1); imgui.Text(value)
+    imgui.TableSetColumnIndex(1)
+    -- "+5" parts are green and "-5" parts red (user's ask), the rest is the normal color.
+    local at, first = 1, true
+    local function Part(text, col)
+        if (text == '') then return end
+        if (not first) then imgui.SameLine(0, 0) end
+        first = false
+        if (col ~= nil) then imgui.PushStyleColor(ImGuiCol_Text, col) end
+        imgui.TextUnformatted(text)
+        if (col ~= nil) then imgui.PopStyleColor(1) end
+    end
+    value = tostring(value)
+    while (true) do
+        local a, b, sign = value:find('([%+%-])%d[%d%.,]*%%?', at)
+        if (a == nil) then break end
+        local before = value:sub(a - 1, a - 1)
+        if (a == 1 or before == ' ' or before == '(') then
+            Part(value:sub(at, a - 1))
+            Part(value:sub(a, b), sign == '+' and { 0.4, 1.0, 0.4, 1 } or { 1.0, 0.4, 0.4, 1 })
+        else
+            Part(value:sub(at, b)) -- a range like 10-20
+        end
+        at = b + 1
+    end
+    Part(value:sub(at))
 end
 
 local function FormatNumber(n)
