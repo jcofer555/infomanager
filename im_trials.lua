@@ -2,6 +2,8 @@
 -- weapon equipped) and the Dark Knight unlock (Blade of Darkness: 100 kills with Chaosbringer).
 -- Points per the HorizonXI wiki: 1 per weapon skill landed, +1 / +2 / +4 for closing a level 1 /
 -- 2 / 3 skillchain. 300 points break the weapon's latent effect.
+-- The "Unlocking a Myth" quests (Nyzul Isle weapons) earn points the same way, but how many they
+-- need depends on the floor saved on your Runic Disc: 16000 at floor 0 down to 250 with a Runic Key.
 return function(info, ctx)
 local imgui = require('imgui')
 local C = info.C
@@ -23,6 +25,29 @@ local QUESTS = {
     { ws = 'Empyreal Arrow', weapon = 'Bow of Trials',     quest = 'From Saplings Grow', npc = 'Perih Vashai (Windurst Woods)', skill = 'Archery 250', ranged = true },
     { ws = 'Detonator',     weapon = 'Gun of Trials',      quest = 'Shoot First, Ask Questions Later', npc = 'Cid (Metalworks)', skill = 'Marksmanship 250', ranged = true },
 }
+-- Unlocking a Myth: the base Nyzul Isle weapons, by item id. All 18 are Zalsuhm's.
+local ZALSUHM = 'Zalsuhm (Lower Jeuno)'
+local MYTHS = {
+    { job = 'WAR', ws = 'King\'s Justice',    weapon = 'Sturdy Axe',     id = 18492, quest = 'Unlocking a Myth (Warrior)' },
+    { job = 'MNK', ws = 'Ascetic\'s Fury',    weapon = 'Burning Fists',  id = 18753, quest = 'Unlocking a Myth (Monk)' },
+    { job = 'WHM', ws = 'Mystic Boon',        weapon = 'Werebuster',     id = 18851, quest = 'Unlocking a Myth (White Mage)' },
+    { job = 'BLM', ws = 'Vidohunir',          weapon = 'Mage\'s Staff',  id = 18589, quest = 'Unlocking a Myth (Black Mage)' },
+    { job = 'RDM', ws = 'Death Blossom',      weapon = 'Vorpal Sword',   id = 17742, quest = 'Unlocking a Myth (Red Mage)' },
+    { job = 'THF', ws = 'Mandalic Stab',      weapon = 'Swordbreaker',   id = 18003, quest = 'Unlocking a Myth (Thief)' },
+    { job = 'PLD', ws = 'Atonement',          weapon = 'Brave Blade',    id = 17744, quest = 'Unlocking a Myth (Paladin)' },
+    { job = 'DRK', ws = 'Insurgency',         weapon = 'Death Sickle',   id = 18944, quest = 'Unlocking a Myth (Dark Knight)' },
+    { job = 'BST', ws = 'Primal Rend',        weapon = 'Double Axe',     id = 17956, quest = 'Unlocking a Myth (Beastmaster)' },
+    { job = 'BRD', ws = 'Mordant Rime',       weapon = 'Dancing Dagger', id = 18034, quest = 'Unlocking a Myth (Bard)' },
+    { job = 'RNG', ws = 'Trueflight',         weapon = 'Killer Bow',     id = 18719, quest = 'Unlocking a Myth (Ranger)', ranged = true },
+    { job = 'SAM', ws = 'Tachi: Rana',        weapon = 'Windslicer',     id = 18443, quest = 'Unlocking a Myth (Samurai)' },
+    { job = 'NIN', ws = 'Blade: Kamu',        weapon = 'Sasuke Katana',  id = 18426, quest = 'Unlocking a Myth (Ninja)' },
+    { job = 'DRG', ws = 'Drakesbane',         weapon = 'Radiant Lance',  id = 18120, quest = 'Unlocking a Myth (Dragoon)' },
+    { job = 'SMN', ws = 'Garland of Bliss',   weapon = 'Scepter Staff',  id = 18590, quest = 'Unlocking a Myth (Summoner)' },
+    { job = 'BLU', ws = 'Expiacion',          weapon = 'Wightslayer',    id = 17743, quest = 'Unlocking a Myth (Blue Mage)' },
+    { job = 'COR', ws = 'Leaden Salute',      weapon = 'Quicksilver',    id = 18720, quest = 'Unlocking a Myth (Corsair)', ranged = true },
+    { job = 'PUP', ws = 'Stringing Pummel',   weapon = 'Inferno Claws',  id = 18754, quest = 'Unlocking a Myth (Puppetmaster)' },
+}
+for _, q in ipairs(MYTHS) do q.myth = true; q.npc = ZALSUHM end
 local NEED = 300
 local BOD = { weapon = 'Chaosbringer', need = 100 }
 
@@ -72,12 +97,55 @@ local function EquippedName(slot)
     if (id == 0) then return nil end
     return C.ItemName(id)
 end
-local function ActiveQuest()
-    local main, rng = EquippedName(0), EquippedName(2)
-    for _, q in ipairs(QUESTS) do
-        if ((q.ranged and rng == q.weapon) or ((not q.ranged) and main == q.weapon)) then return q end
+-- The trial of the weapon in the main hand (ranged = false) or the ranged slot (true); nil = either.
+local function ActiveQuest(ranged)
+    for _, r in ipairs({ false, true }) do
+        local id = (ranged == nil or ranged == r) and C.Equipped(r and 2 or 0) or 0
+        if (id ~= 0) then
+            for _, q in ipairs(MYTHS) do if (q.id == id) then return q end end
+            local name = C.ItemName(id)
+            for _, q in ipairs(QUESTS) do if ((q.ranged == true) == r and q.weapon == name) then return q end end
+        end
     end
     return nil
+end
+
+-- Holding a Runic Key (from the saved key items, looked at every 5 seconds).
+local rkey = { t = -10 }
+local function HasRunicKey()
+    if (os.clock() - rkey.t < 5) then return rkey.has end
+    rkey.t, rkey.has = os.clock(), false
+    pcall(function()
+        if (rkey.id == nil) then
+            rkey.id = false
+            local rm = AshitaCore:GetResourceManager()
+            for id = 1, 3500 do
+                local n = rm:GetString('keyitems.names', id)
+                if (type(n) == 'string' and n:lower() == 'runic key') then rkey.id = id; break end
+            end
+        end
+        local d = ctx.current()
+        for _, id in ipairs((d and d.keyitems and d.keyitems.ids) or {}) do
+            if (id == rkey.id) then rkey.has = true end
+        end
+    end)
+    return rkey.has
+end
+-- Points an Unlocking a Myth weapon needs at a Runic Disc floor. Matches the wiki's amounts (95 = 580,
+-- 80 = 880, 60 = 1760, 40 = 3520, 20 = 7040, 0 = 16000, Runic Key = 250); the steps for the floors
+-- in between are LandSandBoat's.
+local function MythNeed(floor)
+    if (floor >= 100) then return 250 end
+    if (floor >= 80) then return 500 + 20 * (99 - floor) end
+    if (floor >= 60) then return 1000 + 40 * (79 - floor) end
+    if (floor >= 40) then return 2000 + 80 * (59 - floor) end
+    if (floor >= 20) then return 4000 + 160 * (39 - floor) end
+    if (floor > 0) then return 8000 + 320 * (19 - floor) end
+    return 16000
+end
+local function NeedOf(q, c)
+    if (not q.myth) then return NEED end
+    return MythNeed(HasRunicKey() and 100 or (c.floor or 0))
 end
 
 local lastMelee = {} -- [target server id] = true when my last action on it was a melee swing
@@ -91,7 +159,8 @@ M.packet_in = function(e)
         if (not ok or a.actor ~= me) then return end
         for _, t in ipairs(a.targets) do lastMelee[t.id] = (a.cat == 1) end
         if (a.cat ~= 3 or #a.targets == 0) then return end
-        local q = ActiveQuest()
+        -- Points go to the weapon that did the weapon skill (192 - 223 = archery and marksmanship).
+        local q = ActiveQuest(a.param >= 192 and a.param <= 223)
         if (q == nil) then return end
         local r = a.targets[1].acts[1]
         if (r == nil or MISS[r.msg]) then return end
@@ -104,9 +173,14 @@ M.packet_in = function(e)
         table.insert(c.log, 1, { t = os.time(), w = q.weapon, n = add, sc = lv })
         while (#c.log > 30) do table.remove(c.log) end
         Save()
-        if (c.pts[q.weapon] >= NEED and c.pts[q.weapon] - add < NEED) then
-            MarkDone(c, q.weapon)
-            ctx.say(q.weapon .. ': ' .. NEED .. ' points reached. Check the weapon, then return to ' .. q.npc .. '.')
+        local need = NeedOf(q, c)
+        if (c.pts[q.weapon] >= need and c.pts[q.weapon] - add < need) then
+            if (q.myth) then -- not marked done: the amount needed changes with the Runic Disc floor
+                ctx.say(q.weapon .. ': ' .. need .. ' points reached. If ' .. q.ws .. ' is in your weapon skill list, trade the weapon to ' .. q.npc .. '.')
+            else
+                MarkDone(c, q.weapon)
+                ctx.say(q.weapon .. ': ' .. need .. ' points reached. Check the weapon, then return to ' .. q.npc .. '.')
+            end
         end
     elseif (e.id == 0x029) then
         local data = e.data_modified or e.data
@@ -124,6 +198,16 @@ M.packet_in = function(e)
     elseif (e.id == 0x00A) then
         lastMelee = {}
     end
+end
+
+-- "Data up to and including Floor 45 has been recorded on your Runic Disc." keeps the floor current.
+M.text_in = function(e)
+    if (e.injected or not info.settings.Tab('Trials')) then return end
+    local line = C.CleanText(e.message_modified or e.message or ''):lower()
+    local floor = tonumber(line:match('up to and including floor (%d+) has been recorded'))
+    if (floor == nil) then return end
+    local c = Char()
+    if (c ~= nil) then c.floor = math.min(floor, 100); Save() end
 end
 
 local function Bar(v, need)
@@ -150,17 +234,21 @@ local wCache = { t = -10 }
 local function CurrentTrial()
     if (os.clock() - wCache.t < 0.25) then return wCache.v end
     wCache.t, wCache.v = os.clock(), nil
-    local q = ActiveQuest()
-    local bod = q == nil and EquippedName(0) == BOD.weapon
-    if (q == nil and not bod) then return nil end
-    local c = Char()
-    if (c == nil) then return nil end
     -- Turned in already (the quest log says completed): nothing is going on any more.
-    if (QuestsDone((ctx.current()))[Squash(q and q.quest or 'Blade of Darkness')]) then return nil end
-    if (q ~= nil) then
-        wCache.v = { weapon = q.weapon, goal = q.ws, n = c.pts[q.weapon] or 0, need = NEED, unit = 'points', npc = q.npc }
-    else
-        wCache.v = { weapon = BOD.weapon, goal = 'Blade of Darkness', n = c.bod or 0, need = BOD.need, unit = 'kills', npc = 'Zeid (Bastok Mines)' }
+    local function Over(quest) return QuestsDone((ctx.current()))[Squash(quest)] end
+    for _, ranged in ipairs({ false, true }) do
+        local q = ActiveQuest(ranged)
+        local c = q ~= nil and Char() or nil
+        if (c ~= nil and not Over(q.quest)) then
+            wCache.v = { weapon = q.weapon, goal = q.ws, n = c.pts[q.weapon] or 0, need = NeedOf(q, c), unit = 'points', npc = q.npc }
+            return wCache.v
+        end
+    end
+    if (EquippedName(0) == BOD.weapon) then
+        local c = Char()
+        if (c ~= nil and not Over('Blade of Darkness')) then
+            wCache.v = { weapon = BOD.weapon, goal = 'Blade of Darkness', n = c.bod or 0, need = BOD.need, unit = 'kills', npc = 'Zeid (Bastok Mines)' }
+        end
     end
     return wCache.v
 end
@@ -205,6 +293,68 @@ local function DrawWindow()
 end
 M.present = DrawWindow
 
+-- One table of weapon skill trials (list = QUESTS or MYTHS).
+local function DrawTable(id, list, c, active)
+    if (not imgui.BeginTable('##' .. id, 6, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders))) then return end
+    imgui.TableSetupColumn('Weapon skill'); imgui.TableSetupColumn('Weapon'); imgui.TableSetupColumn('Points')
+    imgui.TableSetupColumn('Quest'); imgui.TableSetupColumn('Done'); imgui.TableSetupColumn('Adjust')
+    local rows = {}
+    for i, q in ipairs(list) do rows[i] = { i = i, q = q } end
+    local function Points(r) return c.pts[r.q.weapon] or 0 end
+    info.SortRows(rows, info.SortHeader(id, { 'Weapon skill', 'Weapon', 'Points', 'Quest', 'Done', 'Adjust' }), { function(r) return r.q.ws end,
+        function(r) return r.q.weapon end, Points, function(r) return r.q.quest end, function(r) return c.done[r.q.weapon] and 1 or 0 end, Points })
+    for _, r in ipairs(rows) do
+        local i, q = id .. r.i, r.q
+        local v = c.pts[q.weapon] or 0
+        local need = NeedOf(q, c)
+        local done = c.done[q.weapon]
+        imgui.TableNextRow()
+        if (done) then pcall(imgui.TableSetBgColor, ImGuiTableBgTarget_RowBg1 or 2, imgui.GetColorU32({ 0.2, 0.55, 0.2, 0.35 })) end
+        imgui.TableNextColumn()
+        if (done) then C.Green('[Done] ' .. q.ws) elseif (active == q) then C.Green(q.ws) else imgui.Text(q.ws) end
+        imgui.TableNextColumn(); imgui.Text(q.weapon)
+        local cnt = C.CountItem(q.id or (C.ItemByName(q.weapon) or {}).Id or -1)
+        if (cnt > 0) then imgui.SameLine(); imgui.TextDisabled('(owned)') end
+        imgui.TableNextColumn()
+        if (done and v < need) then C.Green('Complete') else Bar(v, need) end
+        imgui.TableNextColumn(); imgui.Text(q.quest)
+        C.Tip(q.npc .. '\n' .. (q.myth and ('For ' .. q.job .. ', with the base weapon from Nyzul Isle') or ('Needs ' .. q.skill .. ' skill')))
+        imgui.TableNextColumn()
+        local dv = { done ~= nil }
+        if (imgui.Checkbox('##trdone' .. i, dv)) then c.done[q.weapon] = dv[1] and os.time() or nil; Save() end
+        if (done) then C.Tip('Complete since ' .. os.date('%m/%d/%Y', done) .. '. Untick to clear.')
+        elseif (q.myth) then C.Tip('Tick when you have finished this trial. It also ticks itself when the quest shows as completed.')
+        else C.Tip('Tick when you have finished this trial. It also ticks itself at ' .. need .. ' points or when the quest shows as completed.') end
+        imgui.TableNextColumn()
+        local pv = { v }
+        imgui.SetNextItemWidth(info.Px(110))
+        if (imgui.InputInt('##trn' .. i, pv)) then c.pts[q.weapon] = math.max(0, pv[1]); Save() end
+        imgui.SameLine()
+        if (imgui.SmallButton('Reset##tr' .. i)) then c.pts[q.weapon] = nil; Save() end
+    end
+    imgui.EndTable()
+end
+
+-- Unlocking a Myth: the Runic Disc floor (sets how many points are needed) and the 18 weapons.
+local function DrawMyths(c, active, qd)
+    imgui.Text('Mythic weapon skills: Unlocking a Myth')
+    imgui.TextWrapped('Points are earned the same way, with the base Nyzul Isle weapon equipped. How many you need depends on the floor saved on your Runic Disc: 16000 at floor 0, 7040 at 20, 3520 at 40, 1760 at 60, 880 at 80, 580 at 95, and 250 with a Runic Key. The wiki says these quests are not on HorizonXI yet, so the amounts may change.')
+    local key = HasRunicKey()
+    local fv = { c.floor or 0 }
+    imgui.SetNextItemWidth(info.Px(110))
+    if (imgui.InputInt('Runic Disc floor##trfloor', fv)) then c.floor = math.max(0, math.min(100, fv[1])); Save() end
+    C.Tip('The floor saved on your Runic Disc (100 = you have a Runic Key).\nIt updates itself when the game says a floor was recorded on your disc.')
+    imgui.SameLine()
+    imgui.Text(string.format('%d points needed%s', MythNeed(key and 100 or (c.floor or 0)), key and ' (you have a Runic Key)' or ''))
+    local nDone = 0
+    for _, q in ipairs(MYTHS) do
+        if (qd[Squash(q.quest)]) then MarkDone(c, q.weapon) end
+        if (c.done[q.weapon]) then nDone = nDone + 1 end
+    end
+    imgui.Text(string.format('Complete: %d of %d', nDone, #MYTHS))
+    DrawTable('trialsmyth', MYTHS, c, active)
+end
+
 local function Draw(d)
     local c = Char()
     if (c == nil) then imgui.TextDisabled('Log in to track trials.'); return end
@@ -221,42 +371,9 @@ local function Draw(d)
         if (c.done[q.weapon]) then nDone = nDone + 1 end
     end
     imgui.Text(string.format('Complete: %d of %d', nDone, #QUESTS))
-    if (imgui.BeginTable('##trials', 6, bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders))) then
-        imgui.TableSetupColumn('Weapon skill'); imgui.TableSetupColumn('Weapon'); imgui.TableSetupColumn('Points')
-        imgui.TableSetupColumn('Quest'); imgui.TableSetupColumn('Done'); imgui.TableSetupColumn('Adjust')
-        local rows = {}
-        for i, q in ipairs(QUESTS) do rows[i] = { i = i, q = q } end
-        local function Points(r) return c.pts[r.q.weapon] or 0 end
-        info.SortRows(rows, info.SortHeader('trials', { 'Weapon skill', 'Weapon', 'Points', 'Quest', 'Done', 'Adjust' }), { function(r) return r.q.ws end,
-            function(r) return r.q.weapon end, Points, function(r) return r.q.quest end, function(r) return c.done[r.q.weapon] and 1 or 0 end, Points })
-        for _, r in ipairs(rows) do
-            local i, q = r.i, r.q
-            local v = c.pts[q.weapon] or 0
-            local done = c.done[q.weapon]
-            imgui.TableNextRow()
-            if (done) then pcall(imgui.TableSetBgColor, ImGuiTableBgTarget_RowBg1 or 2, imgui.GetColorU32({ 0.2, 0.55, 0.2, 0.35 })) end
-            imgui.TableNextColumn()
-            if (done) then C.Green('[Done] ' .. q.ws) elseif (active == q) then C.Green(q.ws) else imgui.Text(q.ws) end
-            imgui.TableNextColumn(); imgui.Text(q.weapon)
-            local cnt = C.CountItem((C.ItemByName(q.weapon) or {}).Id or -1)
-            if (cnt > 0) then imgui.SameLine(); imgui.TextDisabled('(owned)') end
-            imgui.TableNextColumn()
-            if (done and v < NEED) then C.Green('Complete') else Bar(v, NEED) end
-            imgui.TableNextColumn(); imgui.Text(q.quest)
-            C.Tip(q.npc .. '\nNeeds ' .. q.skill .. ' skill')
-            imgui.TableNextColumn()
-            local dv = { done ~= nil }
-            if (imgui.Checkbox('##trdone' .. i, dv)) then c.done[q.weapon] = dv[1] and os.time() or nil; Save() end
-            if (done) then C.Tip('Complete since ' .. os.date('%m/%d/%Y', done) .. '. Untick to clear.') else C.Tip('Tick when you have finished this trial. It also ticks itself at ' .. NEED .. ' points or when the quest shows as completed.') end
-            imgui.TableNextColumn()
-            local pv = { v }
-            imgui.SetNextItemWidth(info.Px(110))
-            if (imgui.InputInt('##trn' .. i, pv)) then c.pts[q.weapon] = math.max(0, pv[1]); Save() end
-            imgui.SameLine()
-            if (imgui.SmallButton('Reset##tr' .. i)) then c.pts[q.weapon] = nil; Save() end
-        end
-        imgui.EndTable()
-    end
+    DrawTable('trials', QUESTS, c, active)
+    imgui.Separator()
+    DrawMyths(c, active, qd)
     imgui.Separator()
     imgui.Text('Dark Knight unlock: Blade of Darkness')
     imgui.TextWrapped('Kill 100 enemies with Chaosbringer equipped; the finishing blow must be a regular or critical melee hit (weapon skills do not count). Any enemy counts, even Too Weak.')
