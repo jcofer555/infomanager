@@ -814,7 +814,11 @@ end
 -- have the warp for, or are too high level for, are left out and the rest move up. Vollbow is last
 -- (user confirmed). Up / Down stop at the first and last line. B / Esc closes; after a region is picked
 -- the Yes / No question's A / Enter (either answer) or B / Esc closes this window too.
--- Mouse clicks can't be followed: click a row in this window to put the highlight back in step.
+-- That guess is only the fallback now. The server makes these menus itself and sends each page as a
+-- "GM prompt" chat packet (0x017 kind 12, sender _CUSTOM_MENU: "title""option""option"...), and the
+-- game answers with a tell to _CUSTOM_MENU holding the option picked. LiveMenu / LiveAnswer below use
+-- those, so the pages are the NPC's real ones and every answer puts the highlight back in step. Only
+-- Up / Down inside a page is counted. (Format from LandSandBoat, which HorizonXI is built on.)
 local MENU_ORDER = { 'ronfaure', 'norvallen', 'kuzotz', 'litelor', 'qufim', 'valdeaunia', 'fauregandi', 'aragoneu',
     'zulkheim', 'kolshushu', 'sarutabaruta', 'derfland', 'gustaberg', 'tavnazian', 'elshimolow', 'elshimoup',
     'vollbow' }
@@ -845,7 +849,38 @@ local function MenuPages(rows)
     return pages
 end
 op.page, op.line = 1, 1
+-- What the last teleporter visit sent and what was made of it, for finding out why the highlight is
+-- off: config\addons\infomanager\outpost_log.txt, started over at each visit.
+local function OpLog(msg, fresh)
+    pcall(function()
+        local f = io.open(ctx.dir .. '\\outpost_log.txt', fresh and 'w' or 'a')
+        if (f == nil) then return end
+        f:write(os.date('%H:%M:%S ') .. msg .. '\n')
+        f:close()
+    end)
+end
+local function Letters(t) return (tostring(t or ''):lower():gsub('[^%a]', '')) end
+-- A menu line's text -> region key, '#next', '#back', or '?' for anything else.
+local function OptionKey(text)
+    local t = Letters(text)
+    if (t == '') then return '?' end
+    for _, by in ipairs({ 'region', 'zone' }) do
+        local hit = nil
+        for _, r in ipairs(info.OutpostRows(op.jeuno)) do
+            local n = Letters(r[by])
+            if (t:find(n, 1, true) or (#t >= 5 and n:find(t, 1, true))) then
+                if (hit ~= nil) then hit = nil; break end -- fits two: can't tell
+                hit = r.key
+            end
+        end
+        if (hit ~= nil) then return hit end
+    end
+    if (t:find('^next')) then return '#next' end
+    if (t:find('back', 1, true) or t:find('^prev')) then return '#back' end
+    return '?'
+end
 local function MenuCur()
+    if (op.live ~= nil) then return op.live[op.line] end
     local pages = op.pages
     if (pages == nil) then return nil end
     local pg = pages[op.page] or pages[1]
@@ -856,6 +891,17 @@ local function MenuMove(what)
     -- B / Esc closes the teleporter menu (or its Yes / No question). After a region is picked, the
     -- Yes / No question comes up: A / Enter on either answer (or B / Esc) ends it, so close then.
     if (what == 'cancel') then op.open = false; return end
+    if (op.live ~= nil) then
+        -- The real page is known: only Up / Down is counted. What gets picked comes from the game's
+        -- answer, so a press the game didn't take (too early, still loading) changes nothing.
+        if (op.confirm) then
+            if (what == 'ok' and not op.answers) then op.open = false end
+        elseif (op.chosen == nil and op.turn == nil and S.outpostFollow ~= false) then
+            if (what == 'up') then op.line = math.max(1, op.line - 1)
+            elseif (what == 'down') then op.line = math.min(#op.live, op.line + 1) end
+        end
+        return
+    end
     if (op.chosen) then
         if (what == 'ok') then op.open = false end
         return
@@ -918,10 +964,10 @@ local function DrawOutpost()
         imgui.SameLine()
         if (imgui.SmallButton(op.jeuno and 'Switch to nation prices##opsw' or 'Switch to Jeuno prices##opsw')) then op.jeuno = not op.jeuno; op.pages = nil end
         imgui.SameLine()
-        if (imgui.SmallButton('x##opx')) then op.open = false end
+        if (imgui.SmallButton('x##opx')) then op.open = false; op.at = -1000 end -- closed by hand: stays closed
         if (S.outpostFollow ~= false and not op.manual and op.pages ~= nil) then
             local c = MenuCur()
-            local where = 'Page ' .. op.page .. ' of ' .. #op.pages
+            local where = 'Page ' .. op.page .. (op.live == nil and (' of ' .. #op.pages) or '')
             if (op.chosen) then where = where .. ' - picked'
             elseif (c == '#next') then where = where .. ' - on Next Page'
             elseif (c == '#back') then where = where .. ' - on Go Back' end
@@ -955,9 +1001,11 @@ local function DrawOutpost()
                 elseif (r.have) then imgui.Text(label) else imgui.TextColored(GREY, label) end
                 if (follow and imgui.IsItemClicked()) then
                     -- Put the highlight back in step: jump to this region's place in the menu.
-                    for pi, pg in ipairs(op.pages) do
+                    if (op.live ~= nil) then
+                        for li, k in ipairs(op.live) do if (k == r.key and not op.confirm) then op.line, op.chosen = li, nil end end
+                    else for pi, pg in ipairs(op.pages) do
                         for li, k in ipairs(pg) do if (k == r.key) then op.page, op.line, op.chosen = pi, li, nil end end
-                    end
+                    end end
                 end
                 if (imgui.IsItemHovered()) then
                     imgui.SetTooltip(r.region .. ': held by ' .. r.owner .. (r.mine and ' (your nation)' or '') ..
@@ -975,7 +1023,7 @@ local function DrawOutpost()
         end
         imgui.TextColored(GREY, 'Green = your nation holds it (lower price). Grey = no warp yet.')
         if (S.outpostFollow ~= false and not op.manual) then
-            imgui.TextColored(GREY, 'The highlight follows your arrow keys / D-pad. Used the mouse? Click the row you\'re on.')
+            imgui.TextColored(GREY, 'The highlight follows your arrow keys / D-pad. If it slips, click the row you\'re on.')
         end
         -- Remember where it was dragged to.
         if (imgui.IsMouseDown(0) and imgui.IsWindowHovered()) then op.drag = true end
@@ -1003,14 +1051,69 @@ local function OpenFor(kind, idx)
     if (op.open and not op.manual and os.clock() - op.at < 2) then return end
     op.open, op.at, op.jeuno, op.placed, op.manual, op.inEvent = true, os.clock(), (kind == 'jeuno'), false, false, false
     op.pages, op.page, op.line, op.chosen = nil, 1, 1, nil
+    op.live, op.confirm, op.answers, op.turn = nil, false, false, nil
+    OpLog('opened (' .. kind .. ')', true)
 end
 local function TargetKind()
     local ok, idx = pcall(function() return C.Mem():GetTarget():GetTargetIndex(0) end)
     if (ok) then return OutpostNpc(idx) end
     return nil
 end
+local CUSTOM_MENU = '_CUSTOM_MENU'
+local function PacketStr(data, off, len)
+    return (data:sub(off + 1, len and (off + len) or -1):match('^[^%z]*')) or ''
+end
+-- A menu from the server while at a teleporter: a page of regions, or the question after a pick.
+local function LiveMenu(data)
+    if (data:byte(0x04 + 1) ~= 12 or PacketStr(data, 0x08, 15) ~= CUSTOM_MENU) then return end
+    local mes = PacketStr(data, 0x17)
+    local texts, keys, regions, paging = {}, {}, 0, false
+    for q in mes:gmatch('"([^"]*)"') do texts[#texts + 1] = q end
+    table.remove(texts, 1) -- the title
+    if (#texts == 0) then return end
+    for i, q in ipairs(texts) do
+        keys[i] = OptionKey(q)
+        if (keys[i] == '#next' or keys[i] == '#back') then paging = true elseif (keys[i] ~= '?') then regions = regions + 1 end
+    end
+    if (not op.open) then
+        -- "No" can bring the list back after this window closed.
+        if (regions == 0 or os.clock() - op.at > 180 or op.manual) then return end
+        op.open, op.live, op.turn = true, nil, nil
+    end
+    OpLog('menu ' .. mes .. ' = ' .. table.concat(keys, ', '))
+    if (regions == 0 and not paging and op.live ~= nil) then -- the Yes / No question
+        local c = op.chosen or MenuCur()
+        if (c ~= nil and c:find('^%a')) then op.chosen, op.confirm = c, true; return end
+    end
+    -- After Next Page / Go Back the game's cursor stays on the bottom line; otherwise it starts on top.
+    local was = op.turn or ((op.live ~= nil and not op.confirm) and MenuCur() or nil)
+    if (was == '#next') then op.page, op.line = op.page + 1, #keys
+    elseif (was == '#back') then op.page, op.line = 1, #keys
+    else op.page, op.line = 1, 1 end
+    op.live, op.texts, op.chosen, op.confirm, op.turn = keys, texts, nil, false, nil
+end
+-- The game's answer to that menu: "GMTELL(...): Question(...): Result (<option>)".
+local function LiveAnswer(data)
+    if (PacketStr(data, 0x06, 15) ~= CUSTOM_MENU or not op.open or op.live == nil) then return end
+    local mes = PacketStr(data, 0x15)
+    local got = mes:match('Result%s*%((.*)%)')
+    OpLog('answer ' .. mes .. ' (highlight was on ' .. tostring(op.chosen or MenuCur()) .. ')')
+    if (got == nil) then return end
+    op.answers = true
+    if (op.confirm or got:find('^Cancel')) then op.open = false; return end
+    for i, q in ipairs(op.texts) do
+        if (q == got) then
+            op.line = i
+            if (op.live[i]:find('^%a')) then op.chosen = op.live[i]
+            elseif (op.live[i] ~= '?') then op.turn = op.live[i] end -- the next page is on its way
+            return
+        end
+    end
+end
 function M.packet_out(e)
-    if (not S.outpost or e.id ~= 0x01A) then return end
+    if (not S.outpost) then return end
+    if (e.id == 0x0B6) then pcall(LiveAnswer, e.data_modified or e.data); return end
+    if (e.id ~= 0x01A) then return end
     local data = e.data_modified or e.data
     local cat = (data:byte(0x0A + 1) or 255) + (data:byte(0x0A + 2) or 0) * 256
     if (cat ~= 0) then return end
@@ -1086,8 +1189,10 @@ function M.packet_in(e)
         local kind = OutpostNpc(idx)
         if (kind == nil) then kind, idx = TargetKind(), nil end
         if (kind ~= nil and not (op.open and not op.manual)) then OpenFor(kind, idx) end
+    elseif (e.id == 0x017) then
+        pcall(LiveMenu, data)
     elseif (e.id == 0x00A) then
-        op.open = false -- zoned
+        op.open, op.at = false, -1000 -- zoned
     end
 end
 local function OutpostTick()
@@ -1098,7 +1203,7 @@ local function OutpostTick()
     end)
     if (not ok or st == nil) then return end
     if (st == 4) then op.inEvent = true
-    elseif (op.inEvent) then op.open = false end -- the menu closed
+    elseif (op.inEvent and op.live == nil) then op.open = false end -- the menu closed
     -- Walked away from the teleporter (covers a game where the event state isn't seen).
     if (op.npc ~= nil and op.npc > 0) then
         local okD, d2 = pcall(function() return C.Mem():GetEntity():GetDistance(op.npc) end)
