@@ -2246,13 +2246,21 @@ function info.CurrencyKind(label)
     return 'Other', nil
 end
 
+-- True for items an NPC stores for you (Shami's seals and crests, ...). Points such as Imperial
+-- Standing or Conquest Points are only a balance: the Stored column stays '-' for them (user's ask).
+local StoredKinds = { Seals = true, Crystals = true, Stones = true, ['Armor upgrades'] = true }
+function info.CurrencyIsStored(label, kind)
+    return StoredKinds[kind] == true or label == 'Ancient Beastcoins' or label:find('^Wizened ') ~= nil
+        or label:find('opt Wings', 1, true) ~= nil or label:find('A.M.A.N. Vouchers', 1, true) ~= nil
+end
+
 -- Draws the currency table: gil first, then every currency (the ones at 0 only when asked for).
 -- Returns how many currencies aren't 0.
 local function DrawCurrencyTable(id, layout, values, extra, gil, zeros)
     local shown, rows = 0, {}
     local function Add(name, stored, inBags)
         local kind, col = info.CurrencyKind(name)
-        rows[#rows + 1] = { name = name, stored = stored, bags = inBags, total = stored + inBags, kind = kind, col = col }
+        rows[#rows + 1] = { name = name, stored = info.CurrencyIsStored(name, kind) and stored or nil, bags = inBags, total = stored + inBags, kind = kind, col = col }
     end
     if (gil ~= nil) then Add('Gil', gil, 0) end
     for _, f in ipairs(layout) do
@@ -2285,7 +2293,7 @@ local function DrawCurrencyTable(id, layout, values, extra, gil, zeros)
             if (r.total == 0) then imgui.TextDisabled('0') else imgui.Text(FormatNumber(r.total)) end
             if (r.kind ~= 'Gil') then
                 imgui.TableSetColumnIndex(2)
-                if (r.stored == 0) then imgui.TextDisabled('-') else imgui.Text(FormatNumber(r.stored)) end
+                if ((r.stored or 0) == 0) then imgui.TextDisabled('-') else imgui.Text(FormatNumber(r.stored)) end
                 imgui.TableSetColumnIndex(3)
                 if (r.bags == 0) then imgui.TextDisabled('-') else imgui.Text(FormatNumber(r.bags)) end
             end

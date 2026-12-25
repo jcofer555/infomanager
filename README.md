@@ -327,7 +327,7 @@ The Settings tab has these pages: **General** (at the top: the color **Theme**, 
 
 **Tables:** the row under the mouse lights up in the addon's tables, Metrics' included. Click a column's header to sort by it (again to reverse), and drag the line between two columns to change their width. On **Battlefields**, hovering a reward shows the item; **Item tooltips** at the top turns that off.
 
-**Currencies** lists gil and every currency with its amount, how much is stored and in your bags, and its kind (**Also show the ones at 0** lists the rest). **Key Items** groups them as Temporary, Permanent and (when ticked) Not owned, with the quests and missions that name each one.
+**Currencies** lists gil and every currency with its amount, how much is stored (only for items an NPC stores for you, such as seals; points such as Imperial Standing show -) and in your bags, and its kind (**Also show the ones at 0** lists the rest). **Key Items** groups them as Temporary, Permanent and (when ticked) Not owned, with the quests and missions that name each one.
 
 **Aggro warning** (Settings > Aggro warning): the tint on / off, **Sound distance (blue)** and **Sight distance (red)** in yalms (13 and 20 by default), **Off while on a chocobo** (back on with 1 minute left) and **Ignore monsters this many yalms above / below** (0 = every height). The Aggro checkbox above the tabs still turns the tint on or off.
 
