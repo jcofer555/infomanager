@@ -4754,7 +4754,7 @@ local LFP_FILE = infoDir .. '\\lfp_settings.lua'
 -- Default common messages (you can add, edit and remove your own in the tab; those are saved
 -- under '__templates' in lfp_settings.lua). {jobs} becomes the picked jobs with levels (e.g. WAR75/NIN37), {main} your current main job.
 local TEMPLATES = {
-    'Looking for party {jobs} send me a /tell!', -- the default (your pick)
+    '{Looking for Party} {jobs} send me a /tell!', -- the default (your pick)
     '{jobs} LFP',
     '{jobs} looking for party, can join now',
     '{jobs} LFG for exp party, ready to go',
@@ -4817,6 +4817,22 @@ local function Templates()
         local t = {}
         for i, v in ipairs(TEMPLATES) do t[i] = v end
         return t, false
+    end
+    -- The default used to be plain text; a saved list with the old wording (or the same phrase typed
+    -- in another case) gets the auto-translate version in its place, once.
+    if (not S.all.__defPhrase) then
+        S.all.__defPhrase = true
+        local t, has = {}, false
+        for _, v in ipairs(S.all.__templates) do
+            local plain = tostring(v):lower():gsub('[{}]', '')
+            if (plain == 'looking for party jobs send me a /tell!') then
+                if (not has) then t[#t + 1] = TEMPLATES[1]; has = true end
+            else
+                t[#t + 1] = v
+            end
+        end
+        S.all.__templates = t
+        Save()
     end
     -- A saved list from before the new default: put the default at the top once.
     if (not S.all.__defAdded) then

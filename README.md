@@ -46,7 +46,7 @@ Use the **Character** box at the top to pick which saved character to look at. T
 | Guides | Crafting, fishing, clamming and equipment guides from the wiki. Items they name that you own are marked in green |
 | Skillchains | Skillchain calculator: pick an opener to see every closer and the skillchain it makes, or pick a skillchain to see every pair. Weapon skills you know are green |
 | Exp Camps | EXP camps from the HorizonXI wiki (party, mana burn, undead/cure burn, BST burn and BST solo), with camp type, section and zone pickers, search, a level range box (like `30-35`), and an "only my level" filter |
-| LFP | Builds a looking-for-party message from your jobs and sends it to the channels you pick (see below). The default template is `Looking for party {jobs} send me a /tell!` |
+| LFP | Builds a looking-for-party message from your jobs and sends it to the channels you pick (see below). The default template is `{Looking for Party} {jobs} send me a /tell!` (`{Looking for Party}` goes out as auto-translate) |
 | Reminders | **Items** (the Items window panel settings and the item reminders) and **Effects** (Effects Reminders), see below |
 | Settings | General (window options, checks, window layers, Arrange tabs), Show / Hide bar, Exp, Bags, Gil, Clock, Helpers, Aggro warning, Outpost warps, Sync settings and more (see below) |
 | Metrics | A full copy of the Metrics parser (see below) |
