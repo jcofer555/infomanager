@@ -465,7 +465,7 @@ C.HOVER_TABLES = {
     ['jobs'] = true, ['##trials'] = true, ['##expcamps'] = true, ['##scrows'] = true, ['##scmake'] = true,
     ['##vtdays'] = true, ['##vtguild'] = true, ['##vtair'] = true, ['##wxtbl'] = true, ['##hwtbl'] = true, -- Vana Time, Weather
     ['##gilhist'] = true, ['##exphist'] = true, ['##itemhist'] = true, ['##chathist'] = true,       -- History
-    ['##cblog'] = true, ['##ptpeople'] = true, ['##ptevents'] = true,
+    ['##cblog'] = true, ['##abhist'] = true, ['##ptpeople'] = true, ['##ptevents'] = true,
     -- Currencies, Quests, Missions and Battlefields add theirs with C.HoverTable(id).
 }
 function C.HoverTable(id) C.HOVER_TABLES[id] = true; return id end

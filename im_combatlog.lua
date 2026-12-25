@@ -78,6 +78,7 @@ local function ResName(r)
     end
     return nil
 end
+info.battleWho = { Members = Members, NameOf = NameOf, ResName = ResName } -- also used by im_abilitylog.lua
 local function ActionName(cat, param)
     local ok, n = pcall(function()
         local res = C.Res()

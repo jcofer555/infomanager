@@ -5885,7 +5885,7 @@ function info.DrawHistory()
     local kinds = { 'Gil', 'EXP' }
     if (info.itemhist ~= nil) then kinds[#kinds + 1] = 'Items' end
     if (info.chathist ~= nil) then kinds[#kinds + 1] = 'Chat' end
-    for k in pairs(info.historyViews or {}) do kinds[#kinds + 1] = k end -- Parties, Combat (modules)
+    for k in pairs(info.historyViews or {}) do kinds[#kinds + 1] = k end -- Parties, Combat, Abilities (modules)
     table.sort(kinds)
     if (info.historyKind == nil or info.historyKind == '') then info.historyKind = (info.chathist ~= nil) and 'Chat' or 'Gil' end
     imgui.Text('History:'); imgui.SameLine(info.Px(110))
@@ -9397,7 +9397,7 @@ function info.DrawModTab(t, d)
     end
 end
 function info.LoadMods()
-    local files = { 'im_common.lua', 'im_items.lua', 'im_fame.lua', 'im_combat.lua', 'im_history.lua', 'im_social.lua', 'im_events.lua', 'im_chathist.lua', 'im_parties.lua', 'im_combatlog.lua',
+    local files = { 'im_common.lua', 'im_items.lua', 'im_fame.lua', 'im_combat.lua', 'im_history.lua', 'im_social.lua', 'im_events.lua', 'im_chathist.lua', 'im_parties.lua', 'im_combatlog.lua', 'im_abilitylog.lua',
         'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_timers.lua', 'im_lists.lua', 'im_synthmenu.lua', 'im_synth.lua', 'im_charcheck.lua', 'im_dbox.lua', 'im_enm.lua', 'im_warps.lua', 'im_binds.lua', 'im_misc.lua', 'im_ticks.lua', 'im_gearcopy.lua', 'im_arrange.lua', 'im_sync.lua', 'im_seek.lua', 'im_winpos.lua' }
     local base = (addon ~= nil and type(addon.path) == 'string') and addon.path or (AshitaCore:GetInstallPath() .. 'addons\\infomanager\\')
     for _, f in ipairs(files) do
