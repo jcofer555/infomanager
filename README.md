@@ -18,7 +18,7 @@ Use the **Character** box at the top to pick which saved character to look at. T
 
 | Tab | What it shows |
 |---|---|
-| Status | Stats and resistances, plus details from `/checkparam` and a **hit rates** column: your melee and ranged hit and crit rates against the last monster you attacked and for the session, and how many of its attacks you avoided. **Share to chat** (at the bottom) sends any of Stats, Details, Resistances and Last mob (the hit rates column) to Say, Tell, Party, Linkshell, Linkshell2, Shout or Yell: one click sends it once, split into lines 2 seconds apart |
+| Status | **Copy equipped gear** (at the top) copies what you are wearing for pasting into Notepad and saves it as a text file. Stats and resistances, plus details from `/checkparam` and a **hit rates** column: your melee and ranged hit and crit rates against the last monster you attacked and for the session, and how many of its attacks you avoided. **Share to chat** (at the bottom) sends any of Stats, Details, Resistances and Last mob (the hit rates column) to Say, Tell, Party, Linkshell, Linkshell2, Shout or Yell: one click sends it once, split into lines 2 seconds apart |
 | Jobs | The level of every job, in alphabetical order. **Share** says your jobs and levels (highest first) in a channel you pick |
 | Skills | Combat, Magic and Crafting skills in one tab, each in a section you can open or close, with the job they were captured on. Levels show decimals (like 6.1) counted from your skill-up messages (~ means the starting decimal was a guess until the next level). Combat and Magic have a **Highest** column: the best level seen on any job or level sync, gold when it's above your current level (hover for the job). Crafting lists HorizonXI's Clamming skill too. All three have a **Per hour** column: tick a skill to count its skill-ups per hour (counts restart when the addon reloads). The row under the mouse is highlighted |
 | Rank | Nation rank and fame. Type a fame level you already know; talking to the fame NPC or a fame achievement line in chat ("Achieve a fame level of 9 with the Tenshodo") replaces it |
@@ -148,6 +148,7 @@ The bottom bar shows your job, EXP, EXP/hr and TNL. While an EXP boost buff is o
 | `/friendshare` | Starts or stops the hidden friend location helper (see Sharing locations with friends) |
 | `/lookup <name>` | Opens the Lookup tab and searches items for the name |
 | `/charcheck [name]` | Opens the Character Check tab and looks the player up (your target when you leave the name out) |
+| `/gearcopy` | Copies the gear you are wearing, slot by slot, so you can paste it into Notepad, and saves it as a text file (same as **Copy equipped gear** on the Status tab) |
 | `/dbt` | Opens the Delivery Box tab. `/dbt help` lists the rest: `add` / `remove "Item Name"`, `list`, `export`, `import <file>`, `upload`, `webhook <url>`, `auto on\|off` and `reset` |
 | `/et` | Opens the Events tab, or hides the window when you are already on it. `/et help` lists the rest: `show`, `hide`, `add <name>`, `delay <seconds>`, `upload` (points) and `at <Tab phrase>` |
 | `/info aggro` | Lists monsters within 25 yalms and why each one does or doesn't trigger the aggro tint |
@@ -423,6 +424,7 @@ These files are saved in `config\addons\infomanager\`:
 | `synth.lua` | Synthesis recipes you added and the Synthesis window options, and the Recipe finder's place and size |
 | `synth_menu.lua` | Where the game's synthesis menu keeps its items, as learned from your synths |
 | `trials_window.lua` | Trial counter window: on or off, and its spot |
+| `gear\` | Text files made by **Copy equipped gear** or `/gearcopy`, one per copy |
 | `ticks_settings.lua` | HP/MP tick countdown options and its spot |
 | `clock_settings.lua` | Clock window settings and Highwind kill times |
 | `misc_settings.lua` | Mouse pointer, quick logout / shutdown and TrueFPS settings |
