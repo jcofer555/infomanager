@@ -914,12 +914,11 @@ local function MenuMove(what)
     elseif (what == 'down') then op.line = math.min(#pg, op.line + 1)
     elseif (what == 'ok') then
         local cur = pg[op.line]
-        -- Like the game: after Next Page / Go Back the cursor stays on the bottom line (Next Page or
-        -- Go Back of the new page), not back at the top (user's ask).
+        -- Like the game: the cursor starts on the top line of the new page.
         if (cur == '#next') then
             op.page = math.min(op.page + 1, #op.pages)
-            op.line = #(op.pages[op.page] or { 1 })
-        elseif (cur == '#back') then op.page = 1; op.line = #(op.pages[1] or { 1 })
+            op.line = 1
+        elseif (cur == '#back') then op.page = 1; op.line = 1
         elseif (cur ~= nil) then op.chosen = cur end
     end
 end
@@ -1085,11 +1084,11 @@ local function LiveMenu(data)
         local c = op.chosen or MenuCur()
         if (c ~= nil and c:find('^%a')) then op.chosen, op.confirm = c, true; return end
     end
-    -- After Next Page / Go Back the game's cursor stays on the bottom line; otherwise it starts on top.
+    -- Every page starts with the game's cursor on the top line. (It was put on the bottom line after
+    -- Next Page once; the user saw Down then not followed until an Up, so that was wrong.)
     local was = op.turn or ((op.live ~= nil and not op.confirm) and MenuCur() or nil)
-    if (was == '#next') then op.page, op.line = op.page + 1, #keys
-    elseif (was == '#back') then op.page, op.line = 1, #keys
-    else op.page, op.line = 1, 1 end
+    op.page = (was == '#next') and op.page + 1 or 1
+    op.line = 1
     op.live, op.texts, op.chosen, op.confirm, op.turn = keys, texts, nil, false, nil
 end
 -- The game's answer to that menu: "GMTELL(...): Question(...): Result (<option>)".
