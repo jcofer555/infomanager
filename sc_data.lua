@@ -1,4 +1,4 @@
--- Weapon skills and their skillchain properties, from the HorizonXI wiki (horizonffxi.wiki, CC BY-SA 4.0).
+-- Weapon skills, avatars' Blood Pacts and their skillchain properties, from the HorizonXI wiki (horizonffxi.wiki, CC BY-SA 4.0).
 -- Built by tools/update_sc.php.
 return {
 { n = "Arching Arrow", t = "Archery", p = { "Fusion" }, l = "225", j = { "Ranger" } },
@@ -20,6 +20,22 @@ return {
 { n = "Rampage", t = "Axe", p = { "Scission" }, l = "175", j = {  } },
 { n = "Smash Axe", t = "Axe", p = { "Induration", "Reverberation" }, l = "40", j = {  } },
 { n = "Spinning Axe", t = "Axe", p = { "Liquefaction", "Scission" }, l = "150", j = {  } },
+{ n = "Axe Kick", t = "Blood Pact", p = { "Induration" }, l = "1", j = { "Summoner" }, a = "Shiva" },
+{ n = "Barracuda Dive", t = "Blood Pact", p = { "Reverberation" }, l = "1", j = { "Summoner" }, a = "Leviathan" },
+{ n = "Burning Strike", t = "Blood Pact", p = { "Impaction" }, l = "23", j = { "Summoner" }, a = "Ifrit" },
+{ n = "Camisado", t = "Blood Pact", p = { "Compression" }, l = "1", j = { "Summoner" }, a = "Diabolos" },
+{ n = "Claw", t = "Blood Pact", p = { "Detonation" }, l = "1", j = { "Summoner" }, a = "Garuda" },
+{ n = "Crescent Fang", t = "Blood Pact", p = { "Transfixion" }, l = "10", j = { "Summoner" }, a = "Fenrir" },
+{ n = "Double Punch", t = "Blood Pact", p = { "Compression" }, l = "30", j = { "Summoner" }, a = "Ifrit" },
+{ n = "Double Slap", t = "Blood Pact", p = { "Scission" }, l = "50", j = { "Summoner" }, a = "Shiva" },
+{ n = "Megalith Throw", t = "Blood Pact", p = { "Induration" }, l = "35", j = { "Summoner" }, a = "Titan" },
+{ n = "Moonlit Charge", t = "Blood Pact", p = { "Compression" }, l = "5", j = { "Summoner" }, a = "Fenrir" },
+{ n = "Poison Nails", t = "Blood Pact", p = { "Transfixion" }, l = "5", j = { "Summoner" }, a = "Carbuncle" },
+{ n = "Punch", t = "Blood Pact", p = { "Liquefaction" }, l = "1", j = { "Summoner" }, a = "Ifrit" },
+{ n = "Rock Buster", t = "Blood Pact", p = { "Reverberation" }, l = "21", j = { "Summoner" }, a = "Titan" },
+{ n = "Rock Throw", t = "Blood Pact", p = { "Scission" }, l = "1", j = { "Summoner" }, a = "Titan" },
+{ n = "Shock Strike", t = "Blood Pact", p = { "Impaction" }, l = "1", j = { "Summoner" }, a = "Ramuh" },
+{ n = "Tail Whip", t = "Blood Pact", p = { "Detonation" }, l = "26", j = { "Summoner" }, a = "Leviathan" },
 { n = "Black Halo", t = "Club", p = { "Fragmentation", "Compression" }, l = "230", j = { "Paladin", "White Mage", "Warrior", "Monk", "Black Mage", "Summoner" }, q = "Orastery Woes" },
 { n = "Brainshaker", t = "Club", p = { "Reverberation" }, l = "70", j = {  } },
 { n = "Hexa Strike", t = "Club", p = { "Fusion" }, l = "220", j = { "White Mage" } },

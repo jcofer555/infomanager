@@ -1,9 +1,10 @@
 -- InfoManager: Skillchains tab. A skillchain calculator (like hxisc.com) using HorizonXI's weapon
--- skills and their skillchain properties (sc_data.lua, from the HorizonXI wiki).
+-- skills, the avatars' Blood Pacts and their skillchain properties (sc_data.lua, from the HorizonXI
+-- wiki). Level 70 Blood Pacts are not in it: HorizonXI removed their skillchain properties.
 --  * "After a weapon skill": pick the opener, see every weapon skill that closes a skillchain off
 --    it, the skillchain made and its level, and what could continue it.
 --  * "Make a skillchain": pick a skillchain (Light, Fusion, ...) and see every opener / closer pair.
--- Filters: weapon type for each side, and only weapon skills this character knows.
+-- Filters: weapon type (or Blood Pact) for each side, and only the ones this character knows.
 return function(info, ctx)
 local imgui = require('imgui')
 local C = info.C
@@ -62,13 +63,29 @@ local function Chain(a, b)
     return nil
 end
 
--- Does this character know the weapon skill? true / false, or nil if it can't be told.
+-- The weapon, or whose Blood Pact it is.
+local function TypeName(w) return w.a and (w.t .. ' (' .. w.a .. ')') or w.t end
+
+-- A Blood Pact: Summoner (main or sub) at its level, and the avatar's spell learned. (The game itself
+-- only says so while that avatar is out.)
+local SMN = 15
+local function KnownPact(w)
+    local p, lv = C.Mem():GetPlayer(), 0
+    if (p:GetMainJob() == SMN) then lv = p:GetMainJobLevel() elseif (p:GetSubJob() == SMN) then lv = p:GetSubJobLevel() end
+    if (lv < (tonumber(w.l) or 1)) then return false end
+    local s = C.Res():GetSpellByName(w.a, 0)
+    if (s == nil) then return nil end
+    return p:HasSpell(s.Index)
+end
+
+-- Does this character know the weapon skill / Blood Pact? true / false, or nil if it can't be told.
 local knownCache, knownAt = {}, 0
 local function Known(w)
     if (os.clock() - knownAt > 10) then knownCache, knownAt = {}, os.clock() end
     local k = knownCache[w.n]
     if (k ~= nil) then return k or nil end
     local ok, v = pcall(function()
+        if (w.a ~= nil) then return KnownPact(w) end
         local a = C.Res():GetAbilityByName(w.n, 0)
         if (a == nil) then return nil end
         return C.Mem():GetPlayer():HasAbility(a.Id)
@@ -95,8 +112,8 @@ local function TypeCombo(id, cur, label)
     imgui.Text(label); imgui.SameLine(info.Px(130))
     imgui.SetNextItemWidth(info.Px(170))
     local pick = cur
-    if (imgui.BeginCombo(id, cur or 'Any weapon')) then
-        if (imgui.Selectable('Any weapon##' .. id, cur == nil)) then pick = nil end
+    if (imgui.BeginCombo(id, cur or 'Any')) then
+        if (imgui.Selectable('Any##' .. id, cur == nil)) then pick = nil end
         for _, p in ipairs(info.ABC(TYPES)) do local t = p[2]
             if (imgui.Selectable(t .. '##' .. id .. t, cur == t)) then pick = t end
         end
@@ -116,9 +133,9 @@ local function DrawAfter()
     local aw = (type(avail) == 'table') and (avail.x or avail[1]) or avail or 600
     if (info.BeginChild('##scopen', { math.floor(aw * 0.33), -4 }, true)) then
         for i, w in ipairs(WS) do
-            if (Pass(w, UI.tOpen) and (q == '' or w.n:lower():find(q, 1, true))) then
+            if (Pass(w, UI.tOpen) and (q == '' or w.n:lower():find(q, 1, true) or (w.a and w.a:lower():find(q, 1, true)))) then
                 if (imgui.Selectable(w.n .. '##sco' .. i, UI.opener == w)) then UI.opener = w end
-                C.Tip(w.t .. ' ' .. (w.l ~= '' and w.l or '?') .. '\n' .. Props(w.p))
+                C.Tip(TypeName(w) .. (w.a and ' SMN Lv.' or ' ') .. (w.l ~= '' and w.l or '?') .. '\n' .. Props(w.p))
             end
         end
     end
@@ -127,10 +144,10 @@ local function DrawAfter()
     if (info.BeginChild('##scclose', { 0, -4 }, true)) then
         local o = UI.opener
         if (o == nil) then
-            imgui.TextDisabled('Pick the opening weapon skill on the left.')
+            imgui.TextDisabled('Pick the opening weapon skill or Blood Pact on the left.')
         else
             imgui.TextColored({ 1.0, 0.85, 0.4, 1 }, o.n)
-            imgui.SameLine(); imgui.TextDisabled('(' .. o.t .. ': ' .. Props(o.p) .. ')')
+            imgui.SameLine(); imgui.TextDisabled('(' .. TypeName(o) .. ': ' .. Props(o.p) .. ')')
             local rows = {}
             for _, w in ipairs(WS) do
                 if (Pass(w, UI.tClose)) then
@@ -169,14 +186,14 @@ local function DrawAfter()
                     return cc
                 end
                 info.SortRows(rows, info.SortHeader('scrows', { 'Closer', 'Weapon', 'Skillchain', 'Continue with' }), {
-                    function(x) return x.w.n end, function(x) return x.w.t end,
+                    function(x) return x.w.n end, function(x) return TypeName(x.w) end,
                     function(x) return LevelText(x.r) .. x.r end,
                     function(x) local b = Next(x.r).best; return b and b.w.n or nil end })
                 for i, x in ipairs(rows) do
                     imgui.TableNextRow()
                     imgui.TableNextColumn()
                     if (Known(x.w) == true) then C.Green(x.w.n) else imgui.Text(x.w.n) end
-                    imgui.TableNextColumn(); imgui.Text(x.w.t)
+                    imgui.TableNextColumn(); imgui.Text(TypeName(x.w))
                     imgui.TableNextColumn(); imgui.TextColored(ResultColor(x.r), x.r .. ' ' .. LevelText(x.r))
                     C.Tip('Magic burst elements: ' .. (ELEM[x.r] or '?'))
                     imgui.TableNextColumn()
@@ -184,7 +201,7 @@ local function DrawAfter()
                     local n, best = cc.n, cc.best
                     if (best) then
                         imgui.Text(best.w.n .. ' > ' .. best.r)
-                        C.Tip(n .. ' weapon skills continue this chain. Best: ' .. best.w.n .. ' makes ' .. best.r .. ' ' .. LevelText(best.r))
+                        C.Tip(n .. ' weapon skills and Blood Pacts continue this chain. Best: ' .. best.w.n .. ' makes ' .. best.r .. ' ' .. LevelText(best.r))
                     else
                         imgui.TextDisabled('-')
                     end
@@ -233,14 +250,14 @@ local function DrawMake()
         local how = tostring(st.col) .. tostring(st.asc)
         if (st.col ~= nil and (UI.sortedRows ~= rows or UI.sortedHow ~= how)) then -- a long list: sorted only when something changed
             UI.sortedRows, UI.sortedHow = rows, how
-            info.SortRows(rows, st, { function(x) return x.a.n end, function(x) return x.a.t end, function(x) return x.b.n end, function(x) return x.b.t end })
+            info.SortRows(rows, st, { function(x) return x.a.n end, function(x) return TypeName(x.a) end, function(x) return x.b.n end, function(x) return TypeName(x.b) end })
         end
         for _, x in ipairs(rows) do
             imgui.TableNextRow()
             imgui.TableNextColumn(); if (Known(x.a) == true) then C.Green(x.a.n) else imgui.Text(x.a.n) end
-            imgui.TableNextColumn(); imgui.Text(x.a.t)
+            imgui.TableNextColumn(); imgui.Text(TypeName(x.a))
             imgui.TableNextColumn(); if (Known(x.b) == true) then C.Green(x.b.n) else imgui.Text(x.b.n) end
-            imgui.TableNextColumn(); imgui.Text(x.b.t)
+            imgui.TableNextColumn(); imgui.Text(TypeName(x.b))
         end
         imgui.EndTable()
     end
@@ -253,8 +270,8 @@ local function Draw()
     imgui.SameLine()
     if (imgui.RadioButton('Make a skillchain##scm2', UI.mode == 2)) then UI.mode = 2 end
     imgui.SameLine()
-    imgui.Checkbox('Only weapon skills I know##sck', UI.known)
-    C.Tip('Weapon skills this character has learned are shown in green.')
+    imgui.Checkbox('Only ones I know##sck', UI.known)
+    C.Tip('Weapon skills this character has learned are shown in green, and so are Blood Pacts your Summoner level and avatars allow.')
     imgui.Separator()
     if (UI.mode == 1) then DrawAfter() else DrawMake() end
 end

@@ -44,7 +44,7 @@ Use the **Character** box at the top to pick which saved character to look at. T
 | Vana Time | Vana'diel date and time, moon phase, next full and new moon, the next 16 days, guild hours, and airship / ferry times |
 | Weather | The weather forecast for any zone (normal, common and rare), or search every zone for an element |
 | Guides | Crafting, fishing, clamming and equipment guides from the wiki. Items they name that you own are marked in green |
-| Skillchains | Skillchain calculator: pick an opener to see every closer and the skillchain it makes, or pick a skillchain to see every pair. Weapon skills you know are green |
+| Skillchains | Skillchain calculator: pick an opener to see every closer and the skillchain it makes, or pick a skillchain to see every pair. Covers weapon skills and the avatars' Blood Pacts (pick **Blood Pact** as the weapon, or search an avatar's name). Level 70 Blood Pacts are left out because HorizonXI removed their skillchain properties. The ones you know are green |
 | Exp Camps | EXP camps from the HorizonXI wiki (party, mana burn, undead/cure burn, BST burn and BST solo), with camp type, section and zone pickers, search, a level range box (like `30-35`), and an "only my level" filter |
 | LFP | Builds a looking-for-party message from your jobs and sends it to the channels you pick (see below). The default template is `{Looking for Party} {jobs} send me a /tell!` (`{Looking for Party}` goes out as auto-translate) |
 | Reminders | **Items** (the Items window panel settings and the item reminders) and **Effects** (Effects Reminders), see below |
@@ -230,7 +230,7 @@ The eventtracker addon as a tab, without its delivery box part (that is the Deli
 
 ## Guides updates
 
-**Wiki data updates:** guides (`guides_data.lua`), quest and mission walkthroughs (`log_guides.lua`), battles (`battles_data.lua`), weapon skills (`sc_data.lua`), aggressive monsters for the aggro tint (`aggro_mobs.lua`) and synthesis recipes (`synth_data.lua`) are rebuilt from the HorizonXI wiki every Monday by a GitHub job (`tools/update_*.php` and `tools/update_synth.py`). The Guides tab's **Get the newest wiki data** button downloads them; guides refresh at once, the rest after `/addon reload infomanager`. To stop updates, untick **Update wiki data** in Settings > General > Wiki data: the addon then keeps using copies of the files you have now (in `config\addons\infomanager\data_frozen`), even when the addon itself is updated. Abilities and spells (`skills_data.lua`), EXP camps, quest names, weather, storage slips and auto-translate phrases are not rebuilt automatically.
+**Wiki data updates:** guides (`guides_data.lua`), quest and mission walkthroughs (`log_guides.lua`), battles (`battles_data.lua`), weapon skills and Blood Pact skillchains (`sc_data.lua`), aggressive monsters for the aggro tint (`aggro_mobs.lua`) and synthesis recipes (`synth_data.lua`) are rebuilt from the HorizonXI wiki every Monday by a GitHub job (`tools/update_*.php` and `tools/update_synth.py`). The Guides tab's **Get the newest wiki data** button downloads them; guides refresh at once, the rest after `/addon reload infomanager`. To stop updates, untick **Update wiki data** in Settings > General > Wiki data: the addon then keeps using copies of the files you have now (in `config\addons\infomanager\data_frozen`), even when the addon itself is updated. Abilities and spells (`skills_data.lua`), EXP camps, quest names, weather, storage slips and auto-translate phrases are not rebuilt automatically.
 
 ## Color themes
 
