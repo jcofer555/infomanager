@@ -4762,7 +4762,7 @@ local TEMPLATES = {
     '{jobs} LFG for missions / quests / NMs',
     '{jobs} LFG, can travel to you',
     'Hi! {jobs} here, do you have room in your party?',
-    'Hello, do you need a {main}? Can join right away',
+    '{Hello!} do you need a {main}? Can join right away',
 }
 
 -- Separators to put between jobs in {jobs}: { label shown, text used }. The pick is saved under
@@ -4834,6 +4834,14 @@ local function Templates()
         S.all.__templates = t
         Save()
     end
+    -- Same for the "Hello, do you need a {main}?" template: Hello becomes the {Hello!} phrase, once.
+    if (not S.all.__helloPhrase) then
+        S.all.__helloPhrase = true
+        for i, v in ipairs(S.all.__templates) do
+            S.all.__templates[i] = tostring(v):gsub('^[Hh]ello,?%s+do you need', '{Hello!} do you need')
+        end
+        Save()
+    end
     -- A saved list from before the new default: put the default at the top once.
     if (not S.all.__defAdded) then
         S.all.__defAdded = true
@@ -4843,6 +4851,14 @@ local function Templates()
         Save()
     end
     return S.all.__templates, true
+end
+
+-- Picks the {Looking for Party} default, wherever it is in the list (the first one if it was removed).
+local function PickDefault()
+    local t = Templates()
+    S.template = (#t > 0) and 1 or 0
+    for i, v in ipairs(t) do if (v == TEMPLATES[1]) then S.template = i; break end end
+    S.message[1] = t[S.template] or TEMPLATES[1]
 end
 
 local function SetTemplates(t)
@@ -5019,7 +5035,7 @@ local function MakeSet()
 end
 
 local function Draw()
-    if (not S.loaded) then Load() end
+    if (not S.loaded) then Load(); PickDefault() end
     local name = CharName()
     if (name == nil) then imgui.Text('Log in to use this tab.'); return end
     local levels, mainId = Levels()
@@ -5120,7 +5136,7 @@ local function Draw()
         imgui.SameLine()
         if (imgui.Button('Reset templates##lfp')) then
             SetTemplates(nil)
-            S.template = 0
+            PickDefault()
             S.status = 'Templates reset to the defaults.'
         end
     end
