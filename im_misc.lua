@@ -1467,6 +1467,62 @@ function info.BarHidden(b)
     if (b.extra) then return not (type(ws.barAdd) == 'table' and ws.barAdd[b.key]) end
     return type(ws.barHide) == 'table' and ws.barHide[b.key] == true
 end
+-- Tab buttons (ws.barTabs) follow a combined tab's new name (new = nil: it was deleted).
+function info.BarTabRenamed(old, new)
+    local ws = info.windowSettings or {}
+    if (type(ws.barTabs) == 'table') then
+        for i = #ws.barTabs, 1, -1 do
+            if (ws.barTabs[i] == old) then
+                if (new ~= nil) then ws.barTabs[i] = new else table.remove(ws.barTabs, i) end
+            end
+        end
+        if (#ws.barTabs == 0) then ws.barTabs = nil end
+    end
+    local ok, nk = 't:' .. old, new ~= nil and ('t:' .. new) or nil
+    if (type(ws.barOrder) == 'table') then
+        for i = #ws.barOrder, 1, -1 do
+            if (ws.barOrder[i] == ok) then
+                if (nk ~= nil) then ws.barOrder[i] = nk else table.remove(ws.barOrder, i) end
+            end
+        end
+    end
+    if (type(ws.barLabels) == 'table' and ws.barLabels[ok] ~= nil) then
+        local l = ws.barLabels[ok]
+        ws.barLabels[ok] = nil
+        if (nk ~= nil) then ws.barLabels[nk] = l end
+        if (next(ws.barLabels) == nil) then ws.barLabels = nil end
+    end
+end
+-- "Add a tab": every tab that can be opened and has no button yet; picking one puts its button on the bar.
+local function DrawBarTabPick(ws, SaveWs)
+    local has, list = {}, {}
+    for _, n in ipairs(type(ws.barTabs) == 'table' and ws.barTabs or {}) do has[n] = true end
+    for _, n in ipairs(info.OpenableTabs()) do
+        if (not has[n]) then
+            local label = (n:sub(1, 6) == 'group:') and n:sub(7) or info.TabLabel(n)
+            if (n:sub(1, 6) ~= 'group:' and n ~= 'Settings' and not info.settings.Shown(n)) then
+                for _, g in ipairs(info.TabGroupsWith(n)) do
+                    if (info.settings.Shown('group:' .. g.name)) then label = label .. '  (in ' .. g.name .. ')'; break end
+                end
+            end
+            list[#list + 1] = { n, label }
+        end
+    end
+    imgui.Text('Add a tab:')
+    imgui.SameLine()
+    imgui.SetNextItemWidth(info.Px(220))
+    if (imgui.BeginCombo('##bartabpick', (#list > 0) and 'Pick a tab...' or 'Every tab has a button')) then
+        for _, p in ipairs(info.ABC(list, function(e) return e[2] end)) do local e = p[2]
+            if (imgui.Selectable(e[2] .. '##bartab' .. e[1], false)) then
+                ws.barTabs = type(ws.barTabs) == 'table' and ws.barTabs or {}
+                ws.barTabs[#ws.barTabs + 1] = e[1]
+                SaveWs()
+            end
+        end
+        imgui.EndCombo()
+    end
+    C.Tip('Puts a button on the bar that opens the Character Info window on that tab.\nClicking it again while that tab is open hides the window.')
+end
 local barNew = { label = { '' }, cmd = { '' }, watch = { '' } }
 -- Is another addon's window up? Addons that share winsnap.lua (xmacro, eventtracker, mapnotes...)
 -- report their windows every frame in Ashita's shared config store (alias 'winsnap'): a key like
@@ -1575,6 +1631,8 @@ local function DrawBarSettings()
     end
     local ok, list = pcall(info.WindowBarStates)
     list = info.BarSorted(ok and list or {})
+    DrawBarTabPick(ws, SaveWs)
+    imgui.Spacing()
     local move, del = nil, nil
     imgui.Text('On the bar:')
     local shownN = 0
@@ -1601,10 +1659,16 @@ local function DrawBarSettings()
             C.Tip(b.cmd ~= nil and 'Change this button\'s label, command or addon.' or 'Change this button\'s label.')
             imgui.SameLine()
             if (imgui.SmallButton('Remove##barrm' .. b.key)) then
-                if (b.cmd ~= nil) then del = tonumber(b.key:sub(3)) else SetOn(b, false) end
+                if (b.tab ~= nil) then
+                    info.BarTabRenamed(b.tab, nil)
+                    if (barEdit ~= nil and barEdit.key == b.key) then barEdit = nil end
+                    SaveWs()
+                elseif (b.cmd ~= nil) then del = tonumber(b.key:sub(3)) else SetOn(b, false) end
             end
             if (b.cmd ~= nil and imgui.IsItemHovered()) then imgui.SetTooltip('Deletes this button you made (' .. b.cmd .. ').') end
-            if (b.cmd ~= nil and b.live) then
+            if (b.tab ~= nil) then
+                imgui.SameLine(); imgui.TextDisabled(b.missing and 'tab is hidden (Arrange tabs)' or 'opens a tab')
+            elseif (b.cmd ~= nil and b.live) then
                 imgui.SameLine(); C.Green('follows the window')
             elseif (b.cmd ~= nil) then
                 imgui.SameLine()
@@ -1677,7 +1741,7 @@ local function DrawBarSettings()
     if (imgui.SmallButton('Default buttons and order##bardef')) then
         ws.barOrder, ws.barHide, ws.barAdd, ws.barLabels, barEdit = nil, nil, nil, nil, nil; SaveWs()
     end
-    C.Tip('Puts back the built-in buttons, their names and their order. Buttons you made stay (Remove deletes them).')
+    C.Tip('Puts back the built-in buttons, their names and their order. Tab buttons and buttons you made stay (Remove deletes them).')
 end
 
 -- Mouse & quick logout is drawn at the bottom of the Bindings tab (im_binds).
@@ -1714,7 +1778,7 @@ M.settings = {
         if (info.WindowBarStates ~= nil and info.ToggleWindow ~= nil) then
             local n = 0
             for _, b in ipairs(info.WindowBarStates()) do
-                if (not b.missing and b.key:sub(1, 2) ~= 'c:') then
+                if (not b.missing and b.key:sub(1, 2) ~= 'c:' and b.tab == nil) then
                     local v = { b.shown == true }
                     if (n % 4 ~= 0) then imgui.SameLine(info.Px(n % 4 * 150)) end
                     if (imgui.Checkbox((b.name or b.label) .. '##winshow' .. b.key, v)) then pcall(info.ToggleWindow, b.key) end

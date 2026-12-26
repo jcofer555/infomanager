@@ -78,6 +78,7 @@ local function RenameGroup(g, new)
     for i, n in ipairs(ws.tabOrder or {}) do if (n == old) then ws.tabOrder[i] = key end end
     if (ws.hiddenTabs and ws.hiddenTabs[old]) then ws.hiddenTabs[old] = nil; ws.hiddenTabs[key] = true end
     if (ws.startTab == old) then ws.startTab = key end -- "Open on this tab" follows the new name
+    if (info.BarTabRenamed ~= nil) then info.BarTabRenamed(old, key) end -- so does its Show / Hide bar button
     g.name = new
     F.rename = {}
     Save()
@@ -94,6 +95,7 @@ local function DeleteGroup(gi)
         for i = #ws.tabOrder, 1, -1 do if (ws.tabOrder[i] == key) then table.remove(ws.tabOrder, i) end end
     end
     if (ws.startTab == key) then ws.startTab = nil end
+    if (info.BarTabRenamed ~= nil) then info.BarTabRenamed(key, nil) end
     table.remove(gs, gi)
     -- Its tabs come back on their own if no other combined tab holds them (so none goes missing).
     for _, t in ipairs(g.tabs or {}) do

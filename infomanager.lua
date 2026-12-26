@@ -7278,7 +7278,7 @@ local function DrawInfoWindow()
             -- Just opened (not drawn for a moment): go to the tab picked as "Open on this tab" (Arrange tabs).
             if (os.clock() - (info.mainDrawnAt or -99) > 1) then
                 local st = (info.windowSettings or {}).startTab
-                if (type(st) == 'string' and st ~= '' and info.selectTab == nil and not info.selectSettings) then
+                if (type(st) == 'string' and st ~= '' and info.selectTab == nil and not info.selectSettings and not info.selectItemsTab) then
                     if (st == 'Settings') then info.selectSettings = true else info.selectTab = st end
                 end
             end
@@ -7295,9 +7295,10 @@ local function DrawInfoWindow()
                         return function(dd)
                             if (info.selectTab == name) then
                                 info.selectTab = nil
-                                if (imgui.BeginTabItem(info.TabLabel(name) .. '###' .. name, nil, ImGuiTabItemFlags_SetSelected or 2)) then info.curTabFrame = name; fn(dd); imgui.EndTabItem() end
+                                if (imgui.BeginTabItem(info.TabLabel(name) .. '###' .. name, nil, ImGuiTabItemFlags_SetSelected or 2)) then info.curTabFrame = name; info.subTab = name; fn(dd); imgui.EndTabItem() end
                             elseif (imgui.BeginTabItem(info.TabLabel(name) .. '###' .. name)) then
                                 info.curTabFrame = name
+                                info.subTab = name
                                 fn(dd)
                                 imgui.EndTabItem()
                             end
@@ -7311,6 +7312,7 @@ local function DrawInfoWindow()
                             local open
                             if (fl ~= 0) then open = imgui.BeginTabItem(info.TabLabel(name) .. '###' .. name, nil, fl) else open = imgui.BeginTabItem(info.TabLabel(name) .. '###' .. name) end
                             if (open) then
+                                info.subTab = name
                                 DrawLog(dd, kind, areas)
                                 imgui.EndTabItem()
                             end
@@ -7380,6 +7382,7 @@ local function DrawInfoWindow()
                             local lbl = info.TabLabel('Items') .. '###Items'
                             if (itemsFlags ~= 0) then itemsOpen = imgui.BeginTabItem(lbl, nil, itemsFlags) else itemsOpen = imgui.BeginTabItem(lbl) end
                             if (itemsOpen) then
+                                info.subTab = 'Items'
                                 Items.Draw()
                                 imgui.EndTabItem()
                             end
@@ -8731,9 +8734,64 @@ function info.WindowBarStates()
             end
         end
     end
+    -- Buttons that open a tab of the Character Info window (ws.barTabs = tab names, 'group:<name>' or 'Settings').
+    -- missing = that tab is hidden or gone (Arrange tabs), so its button stays off the bar meanwhile.
+    if (ws ~= nil and type(ws.barTabs) == 'table' and #ws.barTabs > 0) then
+        local ready = info.OpenableTabs()
+        for _, n in ipairs(ws.barTabs) do
+            if (type(n) == 'string') then
+                local key, name = 't:' .. n, (n:sub(1, 6) == 'group:') and n:sub(7) or info.TabLabel(n)
+                list[#list + 1] = { key = key, name = name, label = names[key] or name, tab = n, plain = true,
+                    shown = info.TabShowing(n), missing = not ready[n] }
+            end
+        end
+    end
     return list
 end
+-- Every tab that can be opened now: a list of names in tab order, also usable as a set (t[name] = true).
+function info.OpenableTabs()
+    local out = {}
+    for _, n in ipairs(info.settings.Order()) do
+        local ok
+        if (n:sub(1, 6) == 'group:') then
+            local g = info.TabGroupByKey(n)
+            ok = g ~= nil and #g.tabs > 0 and info.settings.Shown(n)
+        else
+            ok = info.settings.Tab(n)
+        end
+        if (ok) then out[#out + 1] = n; out[n] = true end
+    end
+    out[#out + 1] = 'Settings'; out['Settings'] = true
+    return out
+end
+-- Is the Character Info window up with this tab open (on its own, or as the open part of a combined tab)?
+function info.TabShowing(n)
+    if (not infoVisible[1] or info.windowHidden) then return false end
+    if (info.mainTab == n) then return true end
+    local g = (type(info.mainTab) == 'string' and info.mainTab:sub(1, 6) == 'group:') and info.TabGroupByKey(info.mainTab) or nil
+    -- A tab that is also on its own opens there, not inside the combined tab.
+    if (g == nil or info.settings.Shown(n)) then return false end
+    for _, t in ipairs(g.tabs) do
+        if (t == n) then return g.style == 'sections' or info.subTab == n end
+    end
+    return false
+end
+-- Opens the Character Info window on a tab; when that tab is already open, hides the window.
+function info.ToggleTab(n)
+    local now = os.clock()
+    if (now - (info.tabToggledAt or -9) < 0.4) then return end -- a double-click counts once
+    info.tabToggledAt = now
+    if (info.TabShowing(n)) then info.windowHidden = true; return end
+    if (not info.OpenableTabs()[n]) then return end
+    info.selectTab, info.selectItemsTab, info.selectSettings = nil, false, nil
+    if (n == 'Settings') then info.selectSettings = true
+    elseif (n == 'Items') then info.selectItemsTab = true
+    else info.selectTab = n end
+    if (infoVisible[1] and not info.windowHidden) then info.ctx.showWindow() -- already up: just bring it forward
+    else info.ToggleWindow('main') end -- the same as /info, so its data is refreshed too
+end
 function info.ToggleWindow(key)
+    if (type(key) == 'string' and key:sub(1, 2) == 't:') then info.ToggleTab(key:sub(3)); return end
     if (type(key) == 'string' and key:sub(1, 2) == 'c:') then
         local ws = info.windowSettings or {}
         local c = type(ws.barCustom) == 'table' and ws.barCustom[tonumber(key:sub(3))] or nil
@@ -8864,11 +8922,15 @@ local function DrawWindowBar()
         for _, b in ipairs(barList) do
           local hidden = hideBtn[b.key]
           if (info.BarHidden ~= nil) then hidden = info.BarHidden(b) end
+          if (b.tab ~= nil and b.missing) then hidden = true end
           if (not hidden) then
             if (not first) then imgui.SameLine() end
             first = false
             if (b.plain) then
+                -- A tab's button: its name alone, gray while that tab isn't the open one.
+                if (not b.shown) then imgui.PushStyleColor(ImGuiCol_Text, { 0.75, 0.75, 0.75, 1 }) end
                 imgui.Button(b.label .. '##wb' .. b.key)
+                if (not b.shown) then imgui.PopStyleColor(1) end
             elseif (b.shown) then
                 imgui.Button('Hide ' .. b.label .. '##wb' .. b.key)
             else
@@ -8884,7 +8946,8 @@ local function DrawWindowBar()
                 info.barRects[#info.barRects + 1] = { a, c, d, e, b.key }
             end)
             if (imgui.IsItemHovered()) then
-                if (b.cmd ~= nil) then imgui.SetTooltip('Sends ' .. tostring(b.cmd) .. '. ' .. (b.live and 'Show / Hide follows that addon\'s window.' or 'Show / Hide follows your clicks here (fix it in Settings > Show / Hide bar).'))
+                if (b.tab ~= nil) then imgui.SetTooltip(((b.shown and 'Hide the Character Info window (its ' .. b.name .. ' tab is open).' or 'Open the ' .. b.name .. ' tab.'):gsub('%%', '%%%%')))
+                elseif (b.cmd ~= nil) then imgui.SetTooltip('Sends ' .. tostring(b.cmd) .. '. ' .. (b.live and 'Show / Hide follows that addon\'s window.' or 'Show / Hide follows your clicks here (fix it in Settings > Show / Hide bar).'))
                 else imgui.SetTooltip((b.shown and 'Hide' or 'Show') .. ' the ' .. b.label .. ' window.' .. (sw == nil and ' Drag this bar by its edge to move it.' or '')) end
             end
           end
@@ -9450,6 +9513,7 @@ function info.DrawModTab(t, d)
         open = imgui.BeginTabItem(info.TabLabel(t.name) .. '###' .. t.name)
     end
     if (open) then
+        info.subTab = t.name -- the open subtab of a combined tab (see info.TabShowing)
         local ok, err = pcall(t.draw, d)
         if (not ok) then imgui.TextColored({ 1, 0.4, 0.4, 1 }, 'Error: ' .. tostring(err)) end
         imgui.EndTabItem()
