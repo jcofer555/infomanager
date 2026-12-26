@@ -30,7 +30,7 @@ function C.Jobs()
     return a or 0, b or 0, c or 0, d or 0
 end
 C.JOB = { 'WAR', 'MNK', 'WHM', 'BLM', 'RDM', 'THF', 'PLD', 'DRK', 'BST', 'BRD', 'RNG', 'SAM', 'NIN', 'DRG', 'SMN',
-    'BLU', 'COR', 'PUP', 'DNC', 'SCH', 'GEO', 'RUN' }
+    'BLU', 'COR', 'PUP' } -- DNC, SCH, GEO and RUN don't exist on HorizonXI
 function C.JobAbbr(id) return C.JOB[id] or '' end
 function C.ZoneId()
     local ok, z = pcall(function() return C.Mem():GetParty():GetMemberZone(0) end)

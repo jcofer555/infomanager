@@ -114,7 +114,7 @@ local checkparam_on_info = true -- true: opening /info also runs /checkparam <me
 local JobNames = {
     [1]='WAR',[2]='MNK',[3]='WHM',[4]='BLM',[5]='RDM',[6]='THF',[7]='PLD',[8]='DRK',
     [9]='BST',[10]='BRD',[11]='RNG',[12]='SAM',[13]='NIN',[14]='DRG',[15]='SMN',
-    [16]='BLU',[17]='COR',[18]='PUP',[19]='DNC',[20]='SCH',[21]='GEO',[22]='RUN'
+    [16]='BLU',[17]='COR',[18]='PUP' -- DNC, SCH, GEO and RUN don't exist on HorizonXI
 }
 local CombatSkills = {
     [1]='Hand-to-Hand',[2]='Dagger',[3]='Sword',[4]='Great Sword',[5]='Axe',[6]='Great Axe',
@@ -4315,7 +4315,7 @@ local function ItemsMatches(entry, query, useDescription)
 end
 
 local ItemJobs = { 'WAR', 'MNK', 'WHM', 'BLM', 'RDM', 'THF', 'PLD', 'DRK', 'BST', 'BRD', 'RNG',
-    'SAM', 'NIN', 'DRG', 'SMN', 'BLU', 'COR', 'PUP', 'DNC', 'SCH', 'GEO', 'RUN' }
+    'SAM', 'NIN', 'DRG', 'SMN', 'BLU', 'COR', 'PUP' } -- DNC, SCH, GEO and RUN don't exist on HorizonXI
 local ItemSlots = { 'Main', 'Sub', 'Range', 'Ammo', 'Head', 'Body', 'Hands', 'Legs', 'Feet',
     'Neck', 'Waist', 'Ear', 'Ear', 'Ring', 'Ring', 'Back' }
 local ItemElements = { 'Fire', 'Ice', 'Wind', 'Earth', 'Lightning', 'Water', 'Light', 'Dark' }
