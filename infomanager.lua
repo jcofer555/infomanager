@@ -402,6 +402,7 @@ function info.SaveCurrencies()
     infoData[name] = d
     infoSelected = infoSelected or name
     SaveInfo()
+    if (info.ItemsDirty) then info.ItemsDirty() end -- Items > Owned lists the stored ones too
 end
 
 -- packet_in handler: the server only sends 0x113 / 0x118 when the Currencies menus are opened.
@@ -2254,6 +2255,66 @@ function info.CurrencyIsStored(label, kind)
         or label:find('opt Wings', 1, true) ~= nil or label:find('A.M.A.N. Vouchers', 1, true) ~= nil
 end
 
+-- A character's currency amounts by name. Decoded again from the saved raw packets, so newly added
+-- layout entries show immediately, without having to reopen the Currencies menu in game.
+function info.CurrencyValues(d)
+    local cur, raw, values = d.currencies or {}, d.currencyRaw or {}, {}
+    for _, key in ipairs({ 'c1', 'c2' }) do
+        for label, v in pairs(cur[key] or {}) do values[label] = v end
+    end
+    for key, lay in pairs({ c1 = Currencies1, c2 = Currencies2 }) do
+        local hex = raw[key]
+        if (hex) then
+            pcall(function()
+                local bin = hex:gsub('%x%x', function(h) return string.char(tonumber(h, 16)) end)
+                for _, f in ipairs(lay) do
+                    local v = info.ReadCurrency(f, bin)
+                    if (v ~= nil) then values[f[3]] = v end
+                end
+            end)
+        end
+    end
+    return values
+end
+
+-- Item ids of the stored currencies (from Windower's public resource data).
+info.StoredItemIds = (function()
+    local t = {
+        ['Beastmen\'s Seals'] = 1126, ['Kindred\'s Seals'] = 1127, ['Kindred\'s Crests'] = 2955,
+        ['High Kindred\'s Crests'] = 2956, ['Sacred Kindred\'s Crests'] = 2957, ['Ancient Beastcoins'] = 1875,
+        ['Lebondopt Wings'] = 4036, ['Pulchridopt Wings'] = 3950, ['Mellidopt Wings'] = 9050,
+        ['Copper A.M.A.N. Vouchers'] = 8711, ['Silver A.M.A.N. Vouchers'] = 9277,
+        ['Pellucid Stones'] = 9210, ['Fern Stones'] = 9211, ['Taupe Stones'] = 9212,
+    }
+    for i, n in ipairs({ 'Fire', 'Ice', 'Wind', 'Earth', 'Lightning', 'Water', 'Light', 'Dark' }) do t[n .. ' Crystals'] = 4095 + i end
+    for i, n in ipairs({ 'Bloodshed', 'Umbrage', 'Ritualistic', 'Tutelary', 'Primacy' }) do t[n .. ' Plans'] = 3879 + i end
+    for i = 1, 10 do t['Rem\'s Tale Chapter ' .. i] = 4063 + i end
+    for n, id in pairs({ Wailing = 3951, Ghastly = 3954, Verdigris = 4033, Snowslit = 8930, Leafslit = 8933, Duskslit = 8936,
+        Snowtip = 8939, Leaftip = 8942, Dusktip = 8945, Snowdim = 8948, Leafdim = 8951, Duskdim = 8954,
+        Snoworb = 8957, Leaforb = 8960, Duskorb = 8963 }) do
+        t[n .. ' Stones'], t[n .. ' Stones +1'], t[n .. ' Stones +2'] = id, id + 1, id + 2
+    end
+    return t
+end)()
+
+-- For Items > Owned: what NPCs store for this character, as { location, id, count, name }. As current
+-- as the last time the game's Currencies menus were opened. An item without a known id gets id 0.
+info.STORED_PLACE = 'Stored (NPC)'
+function info.StoredItems(name)
+    local d, out = infoData[name], {}
+    if (type(d) ~= 'table') then return out end
+    for label, count in pairs(info.CurrencyValues(d)) do
+        if (count > 0 and info.CurrencyIsStored(label, (info.CurrencyKind(label)))) then
+            local id, itemName = info.StoredItemIds[label] or 0, nil
+            if (id ~= 0) then
+                pcall(function() itemName = AshitaCore:GetResourceManager():GetItemById(id).Name[1] end)
+            end
+            out[#out + 1] = { location = info.STORED_PLACE, id = id, count = count, name = itemName or label }
+        end
+    end
+    return out
+end
+
 -- Draws the currency table: gil first, then every currency (the ones at 0 only when asked for).
 -- Returns how many currencies aren't 0.
 local function DrawCurrencyTable(id, layout, values, extra, gil, zeros)
@@ -2305,33 +2366,14 @@ local function DrawCurrencyTable(id, layout, values, extra, gil, zeros)
 end
 
 local function DrawCurrencies(d)
-    local cur = d.currencies or {}
     local raw = d.currencyRaw or {}
 
     local bags = d.bagSeals or {}
 
     -- Currencies 1 and Currencies 2 are shown together in one list, gil last.
-    local layout, values = {}, {}
+    local layout, values = {}, info.CurrencyValues(d)
     for _, f in ipairs(Currencies1) do layout[#layout + 1] = f end
     for _, f in ipairs(Currencies2) do layout[#layout + 1] = f end
-    for _, key in ipairs({ 'c1', 'c2' }) do
-        for label, v in pairs(cur[key] or {}) do values[label] = v end
-    end
-    -- Re-decode from the saved raw packets so newly added layout entries show immediately,
-    -- without having to reopen the Currencies menu in game.
-    local layouts = { c1 = Currencies1, c2 = Currencies2 }
-    for key, lay in pairs(layouts) do
-        local hex = raw[key]
-        if (hex) then
-            pcall(function()
-                local bin = hex:gsub('%x%x', function(h) return string.char(tonumber(h, 16)) end)
-                for _, f in ipairs(lay) do
-                    local v = info.ReadCurrency(f, bin)
-                    if (v ~= nil) then values[f[3]] = v end
-                end
-            end)
-        end
-    end
 
     local hasData = (raw.c1 ~= nil or raw.c2 ~= nil or next(bags) ~= nil)
     if (not hasData) then
@@ -4258,6 +4300,7 @@ end
 local function ItemsMatches(entry, query, useDescription)
     if (query == '') then return true end
     if (entry.name:lower():find(query, 1, true)) then return true end
+    if (entry.id == 0) then return false end -- a stored item whose id isn't known
 
     local item = AshitaCore:GetResourceManager():GetItemById(entry.id)
     if (item == nil) then return false end
@@ -4316,11 +4359,11 @@ local function ItemsMatchesGear(entry, slot, lo, hi)
     return true
 end
 
--- Bag location filter: nil = every bag, 'Slips' = items stored on storage slips, else a bag name.
+-- Bag location filter: nil = every bag, 'Slips' = items stored on storage slips, else a bag name or info.STORED_PLACE.
 local function ItemsMatchesBag(entry, bag)
     if (bag == nil) then return true end
     local loc = entry.location or ''
-    if (bag == 'Slips') then return loc:find('(', 1, true) ~= nil end
+    if (bag == 'Slips') then return loc ~= info.STORED_PLACE and loc:find('(', 1, true) ~= nil end
     return loc == bag
 end
 
@@ -4331,14 +4374,18 @@ local function ItemsUpdateResults()
 
     ItemsUI.results = {}
     ItemsUI.total = 0
-    for _, name in ipairs(names) do
-        for _, entry in ipairs(ItemsLoadCharacter(name).items) do
+    local function AddMatches(name, list)
+        for _, entry in ipairs(list) do
             if (ItemsMatchesJob(entry, ItemsUI.job) and ItemsMatchesGear(entry, ItemsUI.slot, lo, hi)
                 and ItemsMatchesBag(entry, ItemsUI.bag) and ItemsMatches(entry, query, ItemsUI.useDesc[1])) then
                 ItemsUI.results[#ItemsUI.results + 1] = { character = name, entry = entry }
                 ItemsUI.total = ItemsUI.total + entry.count
             end
         end
+    end
+    for _, name in ipairs(names) do
+        AddMatches(name, ItemsLoadCharacter(name).items)
+        AddMatches(name, info.StoredItems(name)) -- seals and the like stored with an NPC
     end
 
     table.sort(ItemsUI.results, function(a, b)
@@ -4348,6 +4395,8 @@ local function ItemsUpdateResults()
     end)
     ItemsUI.dirty = false
 end
+
+function info.ItemsDirty() ItemsUI.dirty = true end -- new currency amounts came in
 
 local function ItemsRefresh()
     ItemsSave()
@@ -4436,6 +4485,7 @@ end
 
 -- TextUnformatted is used so '%' in descriptions is shown as is.
 local function ItemsDrawTooltip(entry)
+    if (entry.id == 0) then return end
     local item = AshitaCore:GetResourceManager():GetItemById(entry.id)
     if (item == nil) then return end
 
@@ -4484,7 +4534,7 @@ local LOCATION_COLORS = {
     { '^Inventory', { 0.50, 1.00, 0.50, 1 } }, { '^Safe', { 0.45, 0.75, 1.00, 1 } }, { '^Storage$', { 0.85, 0.68, 0.45, 1 } },
     { '^Locker', { 1.00, 0.62, 0.30, 1 } }, { '^Satchel', { 1.00, 0.90, 0.40, 1 } }, { '^Sack', { 0.78, 0.62, 1.00, 1 } },
     { '^Case', { 1.00, 0.60, 0.80, 1 } }, { '^Wardrobe', { 0.40, 0.92, 0.85, 1 } }, { '^Temporary', { 0.70, 0.70, 0.70, 1 } },
-    { 'Slip', { 1.00, 0.50, 0.45, 1 } },
+    { 'Slip', { 1.00, 0.50, 0.45, 1 } }, { '^Stored', { 0.95, 0.80, 0.60, 1 } },
 }
 local function LocationColor(location)
     for _, c in ipairs(LOCATION_COLORS) do if (tostring(location):find(c[1])) then return c[2] end end
@@ -4606,7 +4656,12 @@ local function DrawItems()
             if (imgui.Selectable(st.name .. '##itembag', ItemsUI.bag == st.name)) then ItemsUI.bag = st.name; ItemsUI.dirty = true end
         end
         if (imgui.Selectable('Storage slips##itembagslips', ItemsUI.bag == 'Slips')) then ItemsUI.bag = 'Slips'; ItemsUI.dirty = true end
+        if (imgui.Selectable(info.STORED_PLACE .. '##itembagnpc', ItemsUI.bag == info.STORED_PLACE)) then ItemsUI.bag = info.STORED_PLACE; ItemsUI.dirty = true end
         imgui.EndCombo()
+    end
+    if (ItemsUI.bag == info.STORED_PLACE) then
+        imgui.SameLine()
+        imgui.TextDisabled('(as of the last time you opened Status > Currencies in game)')
     end
 
     if (#ItemsUI.characters == 0) then
