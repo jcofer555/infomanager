@@ -8741,7 +8741,7 @@ function info.WindowBarStates()
         for _, n in ipairs(ws.barTabs) do
             if (type(n) == 'string') then
                 local key, name = 't:' .. n, (n:sub(1, 6) == 'group:') and n:sub(7) or info.TabLabel(n)
-                list[#list + 1] = { key = key, name = name, label = names[key] or name, tab = n, plain = true,
+                list[#list + 1] = { key = key, name = name, label = names[key] or name, tab = n,
                     shown = info.TabShowing(n), missing = not ready[n] }
             end
         end
@@ -8927,10 +8927,7 @@ local function DrawWindowBar()
             if (not first) then imgui.SameLine() end
             first = false
             if (b.plain) then
-                -- A tab's button: its name alone, gray while that tab isn't the open one.
-                if (not b.shown) then imgui.PushStyleColor(ImGuiCol_Text, { 0.75, 0.75, 0.75, 1 }) end
                 imgui.Button(b.label .. '##wb' .. b.key)
-                if (not b.shown) then imgui.PopStyleColor(1) end
             elseif (b.shown) then
                 imgui.Button('Hide ' .. b.label .. '##wb' .. b.key)
             else
