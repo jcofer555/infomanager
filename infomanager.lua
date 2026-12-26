@@ -8824,6 +8824,7 @@ end)
 function info.BarCentered() return not (info.windowSettings and info.windowSettings.barFree) end
 local function DrawWindowBar()
     info.barRects = {}
+    info.barHovered = false
     if (not IsLoggedIn() or info.settings.On('winbar') == false) then return end
     if (tallyPos.bx == nil) then
         tallyPos.bx, tallyPos.by = tallyPos.gx or 20, math.max((tallyPos.gy or 200) - 34, 0)
@@ -8853,6 +8854,9 @@ local function DrawWindowBar()
     if (info.C) then info.C.TextBegin('bar') end
     if (imgui.Begin('Windows##imwinbar', { true }, flags)) then
         info.snap.After('infomanager:winbar')
+        -- Only take clicks on the bar while it is the window under the mouse: when another
+        -- window (any addon's, like mapnotes' map) covers it, the click belongs to that window.
+        pcall(function() info.barHovered = imgui.IsWindowHovered(ImGuiHoveredFlags_ChildWindows or 1) == true end)
         local hideBtn = (info.windowSettings and info.windowSettings.barHide) or {}
         local first = true
         local barList = info.WindowBarStates()
@@ -9691,7 +9695,7 @@ ashita.events.register('mouse', 'infomanager_mouse_cb', function(e)
     if (ShiftHeld()) then return end
     local function In(r) return r ~= nil and r[1] ~= nil and e.x >= r[1] and e.x <= r[3] and e.y >= r[2] and e.y <= r[4] end
     local hit = false
-    for _, r in ipairs(info.barRects or {}) do
+    for _, r in ipairs(info.barHovered and info.barRects or {}) do
         if (In(r)) then
             if (msg == 0x201 or msg == 0x203) then info.ToggleWindow(r[5]) end
             hit = true
