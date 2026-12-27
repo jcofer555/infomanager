@@ -1,5 +1,6 @@
 -- InfoManager: odds and ends.
---  * Mouse pointer: draws a pointer while the mouse is over any addon window, so it doesn't vanish.
+--  * Mouse pointer: keeps a pointer showing while the mouse is over any addon window (the Windows one, or
+--    a drawn one when that isn't showing).
 --  * Quick logout / shutdown (off by default, Bindings tab > Mouse & quick logout): LB three times
 --    quickly or Ctrl three times quickly asks "Log out?"; RB or Alt three times quickly asks
 --    "Shut down?". Nothing is sent until you pick Yes (click it, or press Start; B, Back or No
@@ -1251,6 +1252,53 @@ info.SleepPacket = SleepPacket
 
 -- ----- every frame -----
 local cursorSet = false
+-- The pointer imgui draws only moves when the game draws a frame, so it trails behind the mouse. The
+-- Windows pointer doesn't, so that one is used over addon windows whenever it is really showing there.
+-- The drawn one is the fallback: when the Windows pointer is hidden, or something keeps taking it away.
+local wp = { misses = 0, failed = 0, drawn = false, over = false }
+local function WinPointerInit()
+    wp.tried = true
+    pcall(ffi.cdef, [[
+        typedef struct { uint32_t cbSize; uint32_t flags; void* hCursor; int32_t x; int32_t y; } IMWP_CURSORINFO;
+        int __stdcall GetCursorInfo(IMWP_CURSORINFO* pci);
+        void* __stdcall LoadCursorA(void* hInstance, const char* name);
+        void* __stdcall SetCursor(void* hCursor);
+    ]])
+    pcall(function()
+        local lib = ffi.load('user32')
+        local ci = ffi.new('IMWP_CURSORINFO')
+        ci.cbSize = ffi.sizeof('IMWP_CURSORINFO')
+        local shapes = {}
+        -- Arrow, text, the resize arrows, no entry and hand: the ones imgui switches between.
+        for _, id in ipairs({ 32512, 32513, 32642, 32643, 32644, 32645, 32646, 32648, 32649 }) do
+            local h = lib.LoadCursorA(nil, ffi.cast('const char*', id))
+            if (h ~= nil) then shapes[tostring(h)] = true end
+        end
+        local arrow = lib.LoadCursorA(nil, ffi.cast('const char*', 32512))
+        if (arrow == nil or lib.GetCursorInfo(ci) == 0) then return end
+        wp.lib, wp.ci, wp.shapes, wp.arrow = lib, ci, shapes, arrow
+    end)
+end
+-- Called each frame while the mouse is over an addon window: true = the pointer has to be drawn.
+local function NeedDrawn()
+    if (S.cursorDraw) then return true end
+    if (not wp.tried) then WinPointerInit() end
+    if (wp.lib == nil or wp.failed >= 3) then return true end -- not available, or it failed on 3 visits
+    if (not wp.over) then wp.over, wp.misses, wp.drawn = true, 0, false end
+    if (wp.drawn) then return true end -- already failed since the mouse came over the windows
+    local ok, showing, shape = pcall(function()
+        if (wp.lib.GetCursorInfo(wp.ci) == 0) then return false, false end
+        return wp.ci.flags == 1, wp.shapes[tostring(wp.ci.hCursor)] == true
+    end)
+    if (ok and showing and shape) then wp.misses = math.max(wp.misses - 1, 0); return false end
+    wp.misses = wp.misses + 3 -- one good frame takes 1 off, so a flickering pointer fails too
+    if (not ok or wp.misses > 9) then
+        wp.drawn, wp.failed = true, wp.failed + 1
+        return true
+    end
+    pcall(wp.lib.SetCursor, wp.arrow)
+    return false
+end
 function M.present()
     pcall(DrawQuit)
     pcall(FoodTick)
@@ -1264,6 +1312,12 @@ function M.present()
     if (S.cursor) then
         local ok, cap = pcall(function() return io.WantCaptureMouse end)
         want = (ok and cap == true)
+        if (want and not cursorSet) then
+            -- Another addon (xmacro) is already drawing the pointer: leave it, or there would be two.
+            local ok2, on = pcall(function() return io.MouseDrawCursor end)
+            if (ok2 and on == true) then return end
+        end
+        if (want) then want = NeedDrawn() else wp.over = false end
     end
     if (want or cursorSet) then
         pcall(function() io.MouseDrawCursor = want end)
@@ -1410,7 +1464,14 @@ end
 local function DrawPad()
     local v = { S.cursor == true }
     if (imgui.Checkbox('Draw a mouse pointer over addon windows', v)) then S.cursor = v[1]; Save() end
-    C.Tip('Fixes the pointer disappearing while it is over InfoManager (or any other addon) windows.')
+    C.Tip('Fixes the pointer disappearing while it is over InfoManager (or any other addon) windows.\nUses the normal Windows pointer when it can, which keeps up with the mouse.')
+    if (S.cursor) then
+        imgui.Indent(20)
+        v = { S.cursorDraw == true }
+        if (imgui.Checkbox('Always use the drawn pointer (slower)##curdraw', v)) then S.cursorDraw = v[1] or nil; wp.failed, wp.over = 0, false; Save() end
+        C.Tip('The drawn pointer only moves when the game draws a frame, so it trails behind the mouse.\nTurn this on only if the pointer flickers or disappears over addon windows.')
+        imgui.Unindent(20)
+    end
     imgui.Separator()
     imgui.Text('Quick logout / shutdown')
     v = { S.quit == true }
@@ -1747,7 +1808,7 @@ end
 -- Mouse & quick logout is drawn at the bottom of the Bindings tab (im_binds).
 info.DrawPadSettings = function()
     DrawPad()
-    C.ResetButton('pad', function() S.cursor, S.quit = true, false; Save() end, 'the mouse and quick logout options')
+    C.ResetButton('pad', function() S.cursor, S.cursorDraw, S.quit = true, nil, false; Save() end, 'the mouse and quick logout options')
 end
 M.settings = {
     { name = 'TrueFont', draw = function()

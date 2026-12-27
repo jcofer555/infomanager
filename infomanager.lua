@@ -6343,17 +6343,15 @@ local function DrawGeneralTop(pages)
     if (imgui.IsItemHovered()) then
         imgui.SetTooltip('Keeps the Character Info window and the walkthrough and key item windows\nin front of other addon windows (XIUI and others) and the game menus.\nOther windows still come forward while you click or drag them.')
     end
-    if (top[1]) then
-        imgui.Indent(20)
-        local hide = { WS().hideOverlays ~= false }
-        if (imgui.Checkbox('Hide XIUI and other overlays while the window is open##sethideov', hide)) then
-            info.windowSettings.hideOverlays = (not hide[1]) and false or nil
-            info.SaveWindowSettings()
-        end
-        if (imgui.IsItemHovered()) then
-            imgui.SetTooltip('XIUI draws on a layer that is always above every window, so it can only be kept\nout of the way by hiding it. They come back as soon as you hide this window,\nand while XIUI\'s own settings window (/xiui) is open.')
-        end
-        imgui.Unindent(20)
+    -- On its own: works with Always on top on or off.
+    local hide = { WS().hideOverlays == true }
+    if (imgui.Checkbox('Hide XIUI and other overlays while the window is open##sethideov', hide)) then
+        info.windowSettings = info.windowSettings or {}
+        info.windowSettings.hideOverlays = hide[1] or nil
+        info.SaveWindowSettings()
+    end
+    if (imgui.IsItemHovered()) then
+        imgui.SetTooltip('XIUI draws on a layer that is always above every window, so it can only be kept\nout of the way by hiding it. They come back as soon as you hide this window,\nand while XIUI\'s own settings window (/xiui) is open.\nWorks with Always on top on or off.')
     end
     CheckRow('tips')
     if (pages['Wiki data'] ~= nil) then
@@ -7166,6 +7164,12 @@ function info.LoadWindowSettings()
     local ws = info.windowSettings
     if (info.skills) then pcall(info.skills.StartSaved) end
     ws.showX, ws.showY = nil, nil -- the old Show button's spot
+    -- Hiding the overlays used to be part of Always on top (on unless turned off). It is its own setting
+    -- now: whoever had it working keeps it. hideOwn = already carried over.
+    if (not ws.hideOwn) then
+        ws.hideOverlays = (ws.onTop == true and ws.hideOverlays ~= false) or nil
+        ws.hideOwn = true
+    end
     info.windowApplied = false
 end
 
@@ -9851,9 +9855,10 @@ ashita.events.register('key', 'infomanager_esc_cb', function(e)
 end)
 
 -- XIUI and similar addons draw on imgui's foreground layer, which is always drawn above every
--- window, so no window can be put in front of them. With Always on top and "Hide other overlays"
--- on, Ashita's on-screen objects are hidden while the Character Info window is showing (XIUI hides
--- itself when they are, the same way the autohide addon works) and shown again when it hides.
+-- window, so no window can be put in front of them. With "Hide XIUI and other overlays" on
+-- (Always on top doesn't matter), Ashita's on-screen objects are hidden while the Character Info
+-- window is showing (XIUI hides itself when they are, the same way the autohide addon works) and
+-- shown again when it hides.
 -- Only undoes what this addon did.
 function info.SetOverlaysHidden(hide)
     if (info.overlaysHidden == hide) then return end
@@ -9869,7 +9874,7 @@ function info.SetOverlaysHidden(hide)
 end
 ashita.events.register('d3d_present', 'infomanager_overlays_cb', function()
     local ws = info.windowSettings or {}
-    local want = (ws.onTop == true and ws.hideOverlays ~= false and not info.windowHidden and not info.XiuiUp()) or false
+    local want = (ws.hideOverlays == true and not info.windowHidden and not info.XiuiUp()) or false
     if (want or info.overlaysHidden) then pcall(info.SetOverlaysHidden, want) end
     if (info.xiuiRetry ~= nil) then pcall(info.XiuiRetry) end
 end)

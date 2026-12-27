@@ -364,7 +364,7 @@ Every Up / Down list in the addon (tabs, combined tabs, order inside tabs, Show 
 **General and General > Checks**
 
 **Window:** **Always on top** keeps the Character Info window and the walkthrough and key item windows in front of other addon windows (XIUI and others). Other windows still come forward while you click or drag them. When another addon's window has its own always on top (xmacro, mapnotes, eventtracker), that one stays in front when it opens, instead of the two flashing. With xmacro, whichever of the two windows you click stays in front.
-XIUI (and similar overlays) draws on a layer that is always above every window, so the only way to keep it from covering the Character Info window is to hide it. With Always on top on, **Hide XIUI and other overlays while the window is open** (on by default) hides Ashita's on-screen text and overlays, which XIUI follows, while the window is showing, and brings them back as soon as you hide it. They also come back while XIUI's own settings window (`/xiui`) is open, because XIUI can't show it otherwise; that window opens in front.
+XIUI (and similar overlays) draws on a layer that is always above every window, so the only way to keep it from covering the Character Info window is to hide it. **Hide XIUI and other overlays while the window is open** is its own setting (it works with Always on top on or off) and hides Ashita's on-screen text and overlays, which XIUI follows, while the window is showing, and brings them back as soon as you hide it. They also come back while XIUI's own settings window (`/xiui`) is open, because XIUI can't show it otherwise; that window opens in front.
 
 **Tabs:** untick a tab to hide it, and use **Up** / **Down** to change the tab order (**Default tab order** puts it back). Hiding Items, History or Metrics also stops that tab's background work (saving bag contents, recording gil, EXP and items, or the damage parser).
 
@@ -380,7 +380,7 @@ XIUI (and similar overlays) draws on a layer that is always above every window, 
 
 **HP/MP ticks** (Settings > HP/MP ticks, off by default): a number on screen that counts down to the next HP/MP tick while you rest with `/heal`: 20 seconds for the first one, then every 10. It lines itself up with the HP and MP you actually gain. It only shows while resting unless **Keep it on screen when not resting** is on. Shift + drag moves it, and its text size, background and colors can be changed. Regen and Refresh ticks are not counted.
 
-**Mouse & quick logout** (at the bottom of the **Bindings** tab): **Draw a mouse pointer over addon windows** stops the pointer from disappearing over addon windows.
+**Mouse & quick logout** (at the bottom of the **Bindings** tab): **Draw a mouse pointer over addon windows** stops the pointer from disappearing over addon windows. It uses the normal Windows pointer when that is showing, and draws one otherwise. A drawn pointer only moves when the game draws a frame, so it trails behind the mouse; **Always use the drawn pointer** brings it back if the Windows one flickers or disappears.
 
 **Quick logout / shutdown** (off by default): press **LB** or **Ctrl three times quickly** for a "Log out?" prompt, or **RB** or **Alt three times quickly** for "Shut down?". Nothing is sent until you pick **Yes** (click it or press **Start**); **No**, B or Back cancels. A isn't used, because with xmacro the bumper presses leave its macro palette open and A would also run the highlighted macro. It works whether the game's gamepad setting uses XInput or DirectInput.
 

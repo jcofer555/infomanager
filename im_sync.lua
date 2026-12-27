@@ -40,7 +40,7 @@ local PARTS = {
     { id = 'effects', label = 'Effects Reminders (added to theirs)', file = 'misc_settings.lua', add = { 'effects' },
         clean = function(e) e.tid = nil end }, -- tid = its timer's id on this computer
     { id = 'misc', label = 'Mouse & quick logout, TrueFont, TrueFPS, Outpost warps and Ding! options', file = 'misc_settings.lua',
-        keys = { 'cursor', 'quit', 'tfont', 'tfps', 'outpost', 'outpostFollow', 'dingOff' } },
+        keys = { 'cursor', 'cursorDraw', 'quit', 'tfont', 'tfps', 'outpost', 'outpostFollow', 'dingOff' } },
     { id = 'clock', label = 'Clock look, and Highwind timer / share options (no kill times)', file = 'clock_settings.lua',
         keys = { 'clock', 'hwShare', 'hwWatchAuto', 'hwTimers' } },
     { id = 'ticks', label = 'HP/MP tick countdown options (not where it is)', file = 'ticks_settings.lua', keys = { 'on', 'always', 'label', 'bg', 'color', 'soon' } },
