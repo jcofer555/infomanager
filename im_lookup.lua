@@ -1,7 +1,8 @@
 -- InfoManager: item lookup (Lookup tab, "Items"). Search any item in the game by name and see its
 -- details from the game's own item data: description, level, jobs (your current job in green),
 -- equipment slot, stack size, Rare / Ex, weapon damage and delay, and how many you own (this
--- character live, per bag, and your other characters from the Items tab's saved bags).
+-- character live, per bag, and your other characters from the Items tab's saved bags). Share in chat
+-- sends the item as an auto-translate phrase.
 return function(info, ctx)
 local imgui = require('imgui')
 local C = info.C
@@ -67,6 +68,31 @@ local function DrawJobs(mask)
     if (not any) then imgui.SameLine(); imgui.TextDisabled('-') end
 end
 
+-- ----- Share an item in chat -----
+-- An item as an auto-translate phrase, the way the game writes it: 0xFD 0x07 0x02 <id high> <id low> 0xFD.
+-- A 0 byte would end the chat text early, so an id byte of 0 is sent as 0xFF and the type byte says
+-- which one it was: 0x09 = the high byte, 0x0A = the low byte. (0x02 = English.)
+local function ItemPhrase(id)
+    local kind, hi, lo = 0x07, math.floor(id / 256), id % 256
+    if (hi == 0) then kind, hi = 0x09, 0xFF elseif (lo == 0) then kind, lo = 0x0A, 0xFF end
+    return string.char(0xFD, kind, 0x02, hi, lo, 0xFD)
+end
+
+local SHARE_GAP = 2 -- seconds between shares, so a double click does not send twice
+local share = { last = nil, status = nil, id = nil }
+
+local function DrawShare(id, name)
+    C.ShareButton('Share in chat', 'lkshare', function(prefix)
+        share.id = id
+        if (not C.InGame()) then share.status = 'Log in (or finish zoning) first.'; return end
+        if (share.last ~= nil and os.time() - share.last < SHARE_GAP) then share.status = 'Wait a moment before sharing again.'; return end
+        share.last = os.time()
+        C.Queue(prefix .. ' ' .. ItemPhrase(id))
+        share.status = 'Sent ' .. name .. ' (' .. prefix .. ').'
+    end)
+    if (share.status ~= nil and share.id == id) then imgui.TextDisabled(share.status) end
+end
+
 local function DrawDetails(id)
     local it = C.Item(id)
     if (it == nil) then imgui.TextDisabled('Item #' .. id .. ' not found.'); return end
@@ -126,6 +152,7 @@ local function DrawDetails(id)
     local charges = tonumber(it.MaxCharges) or 0
     if (charges > 0) then imgui.SameLine(); imgui.TextDisabled('  Charges:'); imgui.SameLine(); imgui.Text(tostring(charges)) end
     if (imgui.SmallButton('Copy name##lkcopy')) then pcall(imgui.SetClipboardText, name) end
+    imgui.SameLine(); DrawShare(id, name)
 end
 
 function M.Draw()
