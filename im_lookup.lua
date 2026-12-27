@@ -7,9 +7,9 @@ return function(info, ctx)
 local imgui = require('imgui')
 local C = info.C
 local M = {}
-local MAX_ID = 30000
+local MAX_ID = 30719 -- the last id in the game's item files
 
-local L = { index = nil, next = 1, search = { '' }, sel = nil, ownedOnly = { false }, equipOnly = { false }, jobOnly = { false } }
+local L = { index = nil, dots = {}, dotSearch = { '' }, dotPage = 1, dotSel = nil, next = 1, search = { '' }, sel = nil, ownedOnly = { false }, equipOnly = { false }, jobOnly = { false } }
 local SLOTS = { 'Main', 'Sub', 'Ranged', 'Ammo', 'Head', 'Body', 'Hands', 'Legs', 'Feet', 'Neck', 'Waist', 'Ear', 'Ear', 'Ring', 'Ring', 'Back' }
 local GREEN = { 0.45, 1.0, 0.45, 1 }
 
@@ -33,12 +33,9 @@ local function BuildStep()
         if (ok and it ~= nil) then
             local n = Str(it.Name)
             if (n == '.') then
-                -- The game's thousands of unused item slots are all named ".". One is listed (user's ask, to
-                -- share it in chat): the first with no 0 byte in its id.
-                if (not L.dot and id > 255 and id % 256 ~= 0) then
-                    L.dot = true
-                    L.index[#L.index + 1] = { id = id, n = '. (placeholder)', l = '. (placeholder)', slots = 0, jobs = 0 }
-                end
+                -- The game's thousands of unused item slots are all named ".": they have their own section
+                -- (user's ask). Id 0 means "no item" and can't be sent as a phrase.
+                if (id > 0) then L.dots[#L.dots + 1] = id end
             elseif (n ~= nil and n ~= '') then
                 L.index[#L.index + 1] = { id = id, n = n, l = n:lower(), slots = tonumber(it.Slots) or 0, jobs = tonumber(it.Jobs) or 0 }
             end
@@ -217,6 +214,50 @@ function M.Draw()
     imgui.SameLine()
     if (info.BeginChild('##lkdetail', { 0, -4 }, true)) then
         if (L.sel ~= nil) then DrawDetails(L.sel) else imgui.TextDisabled('Click an item to see its details.') end
+    end
+    imgui.EndChild()
+end
+
+-- The Placeholders section: every unused item slot (all named "."), told apart by item number.
+local DOTS_PER_PAGE = 250
+function M.DrawPlaceholders()
+    local done = BuildStep()
+    imgui.Text('Item number:'); imgui.SameLine(info.Px(110))
+    imgui.SetNextItemWidth(info.Px(100))
+    imgui.InputText('##lkdotsearch', L.dotSearch, 8)
+    imgui.SameLine(); imgui.TextDisabled('The game\'s unused items. They are all named "."')
+    if (not done) then imgui.TextDisabled(string.format('Reading the item list... %d%%', math.floor(L.next / MAX_ID * 100))) end
+    imgui.Separator()
+
+    local q = L.dotSearch[1]:gsub('%D', '')
+    local rows = L.dots
+    if (q ~= '') then
+        rows = {}
+        for _, id in ipairs(L.dots) do if (tostring(id):find(q, 1, true)) then rows[#rows + 1] = id end end
+    end
+    local pages = math.max(1, math.ceil(#rows / DOTS_PER_PAGE))
+    L.dotPage = math.max(1, math.min(pages, L.dotPage))
+    imgui.Text(#rows .. ' found')
+    if (pages > 1) then
+        imgui.SameLine()
+        if (imgui.SmallButton('< Previous##lkdotprev')) then L.dotPage = math.max(1, L.dotPage - 1) end
+        imgui.SameLine(); imgui.Text(string.format('Page %d of %d', L.dotPage, pages)); imgui.SameLine()
+        if (imgui.SmallButton('Next >##lkdotnext')) then L.dotPage = math.min(pages, L.dotPage + 1) end
+    end
+
+    local avail = imgui.GetContentRegionAvail()
+    local aw = (type(avail) == 'table') and (avail.x or avail[1]) or avail or 600
+    if (info.BeginChild('##lkdotlist', { math.floor(aw * 0.4), -4 }, true)) then
+        local first = (L.dotPage - 1) * DOTS_PER_PAGE
+        for i = first + 1, math.min(first + DOTS_PER_PAGE, #rows) do
+            local id = rows[i]
+            if (imgui.Selectable('.   (id ' .. id .. ')##lkdot' .. id, L.dotSel == id)) then L.dotSel = id end
+        end
+    end
+    imgui.EndChild()
+    imgui.SameLine()
+    if (info.BeginChild('##lkdotdetail', { 0, -4 }, true)) then
+        if (L.dotSel ~= nil) then DrawDetails(L.dotSel) else imgui.TextDisabled('Click an item to see its details and share it.') end
     end
     imgui.EndChild()
 end

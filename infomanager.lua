@@ -6717,13 +6717,15 @@ info.lookupKind = 'Items'
 function info.DrawLookup()
     if (info.itemLookup == nil) then info.abilities.Draw(); return end
     imgui.Text('Look up:'); imgui.SameLine(info.Px(110))
-    for _, k in ipairs({ 'Items', 'Abilities and spells' }) do
+    for _, k in ipairs({ 'Items', 'Placeholders', 'Abilities and spells' }) do
         if (imgui.RadioButton(k .. '##lk', info.lookupKind == k)) then info.lookupKind = k end
         imgui.SameLine()
     end
     imgui.NewLine()
     imgui.Separator()
-    if (info.lookupKind == 'Items') then info.itemLookup.Draw() else info.abilities.Draw() end
+    if (info.lookupKind == 'Items') then info.itemLookup.Draw()
+    elseif (info.lookupKind == 'Placeholders') then info.itemLookup.DrawPlaceholders()
+    else info.abilities.Draw() end
 end
 -- ===== end Lookup tab =====
 
