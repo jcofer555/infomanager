@@ -97,6 +97,36 @@ local function DrawShare(id, name)
     if (share.status ~= nil and share.id == id) then imgui.TextDisabled(share.status) end
 end
 
+-- ----- Copy an item to paste into the chat line -----
+-- The clipboard holds text, which can't keep the phrase's bytes, so it gets the item's name. When Ctrl+V
+-- (Ashita's /paste) is used in the open chat line while that name is still on the clipboard, the phrase is
+-- added instead, the way /paste adds text: at the end of the line.
+local copied = nil -- { id, name } of the last Copy for chat
+
+local function CopyForChat(id, name)
+    share.id = id
+    if (pcall(imgui.SetClipboardText, name)) then
+        copied = { id = id, name = name }
+        share.status = 'Copied ' .. name .. '. Press Ctrl+V in the chat line to add it.'
+    else
+        share.status = 'Could not use the clipboard.'
+    end
+end
+
+-- /paste: true when the copied item was added (or did not fit); anything else is left to Ashita.
+local function PasteItem()
+    if (copied == nil) then return false end
+    local ok, clip = pcall(imgui.GetClipboardText)
+    if (not ok or clip ~= copied.name) then return false end
+    local chat = AshitaCore:GetChatManager()
+    if ((tonumber(chat:IsInputOpen()) or 0) == 0) then return false end
+    local line, phrase = chat:GetInputTextParsed() or '', ItemPhrase(copied.id)
+    local max = tonumber(chat:GetInputTextParsedLengthMax()) or 0
+    if (max > 0 and #line + #phrase > max) then ctx.say('No room left in the chat line for ' .. copied.name .. '.'); return true end
+    chat:SetInputText(line .. phrase)
+    return true
+end
+
 local function DrawDetails(id)
     local it = C.Item(id)
     if (it == nil) then imgui.TextDisabled('Item #' .. id .. ' not found.'); return end
@@ -155,7 +185,10 @@ local function DrawDetails(id)
     imgui.TextDisabled('Stack:'); imgui.SameLine(); imgui.Text(tostring(stack))
     local charges = tonumber(it.MaxCharges) or 0
     if (charges > 0) then imgui.SameLine(); imgui.TextDisabled('  Charges:'); imgui.SameLine(); imgui.Text(tostring(charges)) end
-    if (imgui.SmallButton('Copy name##lkcopy')) then pcall(imgui.SetClipboardText, name) end
+    if (imgui.SmallButton('Copy name##lkcopy')) then copied = nil; pcall(imgui.SetClipboardText, name) end
+    imgui.SameLine()
+    if (imgui.SmallButton('Copy for chat##lkcopychat')) then CopyForChat(id, name) end
+    C.Tip('Copies this item so Ctrl+V adds it to the chat line you are typing, as an auto-translate phrase.\nPasted anywhere else it is just the name.')
     imgui.SameLine(); DrawShare(id, name)
 end
 
@@ -264,6 +297,10 @@ end
 
 -- Open the lookup on an item: /lookup <name>
 function M.command(cmd, args)
+    if (cmd == 'paste') then
+        local ok, done = pcall(PasteItem)
+        return ok and done
+    end
     if (cmd ~= 'lookup') then return false end
     if (not info.settings.Tab('Lookup')) then ctx.say('The Lookup tab is turned off.'); return true end
     local q = table.concat(args, ' ', 2)
