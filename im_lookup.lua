@@ -32,7 +32,14 @@ local function BuildStep()
         local ok, it = pcall(function() return res:GetItemById(id) end)
         if (ok and it ~= nil) then
             local n = Str(it.Name)
-            if (n ~= nil and n ~= '' and n ~= '.') then
+            if (n == '.') then
+                -- The game's thousands of unused item slots are all named ".". One is listed (user's ask, to
+                -- share it in chat): the first with no 0 byte in its id.
+                if (not L.dot and id > 255 and id % 256 ~= 0) then
+                    L.dot = true
+                    L.index[#L.index + 1] = { id = id, n = '. (placeholder)', l = '. (placeholder)', slots = 0, jobs = 0 }
+                end
+            elseif (n ~= nil and n ~= '') then
                 L.index[#L.index + 1] = { id = id, n = n, l = n:lower(), slots = tonumber(it.Slots) or 0, jobs = tonumber(it.Jobs) or 0 }
             end
         end
