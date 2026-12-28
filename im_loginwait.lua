@@ -2,8 +2,9 @@
 -- character online for a while, and the game won't let it back in until then (POL-3301 / 3305).
 -- A small window, on the character select screen only, counts down to when it's worth trying again.
 -- Settings > Login timer.
--- HorizonXI wiki (POL - 3301/3305): wait 10 minutes; trying sooner will likely start the wait over;
--- past 20 minutes it takes a GM. The server never says how long is left, so this is an estimate.
+-- The wait is 65 seconds unless changed (user's pick). The HorizonXI wiki (POL - 3301/3305) says 10
+-- minutes, that trying sooner will likely start the wait over, and that past 20 minutes it takes a GM.
+-- The server never says how long is left, so this is an estimate.
 -- While you play, the time is written to login_last.lua every few seconds, so it survives a crash.
 return function(info, ctx)
 local imgui = require('imgui')
@@ -11,17 +12,18 @@ local C = info.C
 local M = {}
 
 local FILE, LAST = 'login_wait.lua', 'login_last.lua'
-local EVERY = 5            -- seconds between saves while playing
+local EVERY = 2            -- seconds between saves while playing
 local GM_AFTER = 20 * 60   -- the wiki's "ask a GM" point
 local KEEP = 60 * 60       -- the window goes away by itself this long after the crash
-local MIN_WAIT, MAX_WAIT = 1, 20
+local MIN_WAIT, MAX_WAIT = 10, 1200 -- seconds
 -- 0x00B logout states sent for /logout and /shutdown (the others are zoning, timeouts and the like).
 local CLEAN = { [1] = true, [5] = true, [7] = true }
 
-local DEF = { on = true, normal = false, wait = 10, bg = 0.75 }
+local DEF = { on = true, normal = false, secs = 65, bg = 0.75 }
 local S = C.Load(FILE) or {}
 for k, v in pairs(DEF) do if (type(S[k]) ~= type(v)) then S[k] = v end end
-S.wait = math.max(MIN_WAIT, math.min(MAX_WAIT, math.floor(S.wait)))
+S.secs = math.max(MIN_WAIT, math.min(MAX_WAIT, math.floor(S.secs)))
+S.wait = nil -- the first version's setting, in minutes
 local function Save() C.Save(FILE, S) end
 
 -- L.at = os.time() last seen in the world, L.name = who, L.clean = left with /logout or /shutdown
@@ -71,7 +73,7 @@ local function Left()
     if (L.at == nil or (L.clean and not S.normal) or hidden == L.at) then return nil end
     local gone = os.time() - L.at
     if (gone < 0 or gone > KEEP) then return nil end
-    return S.wait * 60 - gone, gone
+    return S.secs - gone, gone
 end
 
 -- ----- the window -----
@@ -131,7 +133,7 @@ function M.present()
         local sec, gone = Left()
         if (sec ~= nil) then Window(sec, gone) else place = true end
     elseif (preview) then
-        Window(S.wait * 60, 0)
+        Window(S.secs, 0)
     else
         place = true
     end
@@ -151,11 +153,12 @@ local function DrawSettings()
     Check('Show a login countdown on the character select screen', 'on',
         'After a crash or a lost connection, counts down to when the server should let you back in.\nIt never shows while you are in the game.')
     if (not S.on) then return end
-    imgui.TextDisabled('An estimate: the server doesn\'t say how long is left. The HorizonXI wiki says to wait 10 minutes.')
-    local w = { S.wait }
+    imgui.TextDisabled('An estimate: the server doesn\'t say how long is left. If you still get turned away, raise it:')
+    imgui.TextDisabled('the HorizonXI wiki says to wait 10 minutes (600 seconds).')
+    local w = { S.secs }
     imgui.SetNextItemWidth(info.Px(220))
-    if (imgui.SliderInt('Minutes to wait##lwwait', w, MIN_WAIT, MAX_WAIT)) then
-        S.wait = math.max(MIN_WAIT, math.min(MAX_WAIT, w[1]))
+    if (imgui.SliderInt('Seconds to wait##lwwait', w, MIN_WAIT, MAX_WAIT)) then
+        S.secs = math.max(MIN_WAIT, math.min(MAX_WAIT, w[1]))
         Save()
     end
     Check('Count down after a normal /logout or /shutdown too', 'normal', 'Off: only after a crash or a lost connection.')
