@@ -325,7 +325,7 @@ The details come from horizonxi.com, so they can be a little behind the game. Th
 
 ## Settings tab
 
-The Settings tab has these pages: **General** (at the top: the color **Theme**, Always on top and Hide overlays, **Help tooltips** and **Update wiki data** (the **?** button explains it); then its own tabs: **Checks**, **Windows** and **Arrange tabs**), **Show / Hide bar**, **Exp**, Bags, **Gil**, Clock, **HP/MP ticks**, TrueFont, TrueFPS, Helpers, **Aggro warning**, **Outpost warps**, Credits and Sync settings. Reminders (Items and Effects) has its own tab on the main row. The keyboard Esc x3 and controller shortcuts are on the **Bindings** tab (Built-in shortcuts), and the ENM chat message options are on the **Resets** tab under the ENM key items.
+The Settings tab has these pages: **General** (at the top: the color **Theme**, Always on top and Hide overlays, **Help tooltips** and **Update wiki data** (the **?** button explains it); then its own tabs: **Checks**, **Windows** and **Arrange tabs**), **Show / Hide bar**, **Exp**, Bags, **Gil**, Clock, **HP/MP ticks**, **Login timer**, TrueFont, TrueFPS, Helpers, **Aggro warning**, **Outpost warps**, Credits and Sync settings. Reminders (Items and Effects) has its own tab on the main row. The keyboard Esc x3 and controller shortcuts are on the **Bindings** tab (Built-in shortcuts), and the ENM chat message options are on the **Resets** tab under the ENM key items.
 
 **Show / Hide bar** (Settings > Show / Hide bar): turn the bar on or off, **Keep it in the middle at the top of the screen** (on by default; it stays centered as buttons come and go, and turning it off lets you drag the bar anywhere), pick and order its buttons, and set the **text size of each window** on its own (Character Info, Bags, Timers, Synthesis, Recipe finder, Clock, Exp Bar, Gil, Items, Cooldowns, the popups and so on). Metrics' own windows are sized in the Metrics settings.
 
@@ -382,6 +382,8 @@ XIUI (and similar overlays) draws on a layer that is always above every window, 
 
 **HP/MP ticks** (Settings > HP/MP ticks, off by default): a number on screen that counts down to the next HP/MP tick while you rest with `/heal`: 20 seconds for the first one, then every 10. It lines itself up with the HP and MP you actually gain. It only shows while resting unless **Keep it on screen when not resting** is on. Shift + drag moves it, and its text size, background and colors can be changed. Regen and Refresh ticks are not counted.
 
+**Login timer** (Settings > Login timer, on by default): after a game crash or a lost connection the server keeps your character online for a while and turns you away (POL-3301 / 3305). A small window, only on the character select screen, counts down to when it's worth trying again, then says you can try. It counts from the last moment you were in the world, which is saved every 5 seconds so a crash can't lose it. The server never says how long is left, so it's an estimate: 10 minutes, per the [HorizonXI wiki](https://horizonffxi.wiki/POL_-_3301/3305), and you can set 1 to 20. The wiki also says trying too soon will likely start the wait over; press **Restart** if that happens. **Hide** puts it away until the next time. A normal `/logout` or `/shutdown` doesn't start it unless you tick that option. Drag it to move it; **Show it now** in its settings lets you place it while in the game.
+
 **Mouse & quick logout** (at the bottom of the **Bindings** tab): **Draw a mouse pointer over addon windows** stops the pointer from disappearing over addon windows. It uses the normal Windows pointer when that is showing, and draws one otherwise. A drawn pointer only moves when the game draws a frame, so it trails behind the mouse; **Always use the drawn pointer** brings it back if the Windows one flickers or disappears.
 
 **Quick logout / shutdown** (off by default): press **LB** or **Ctrl three times quickly** for a "Log out?" prompt, or **RB** or **Alt three times quickly** for "Shut down?". Nothing is sent until you pick **Yes** (click it or press **Start**); **No**, B or Back cancels. A isn't used, because with xmacro the bumper presses leave its macro palette open and A would also run the highlighted macro. It works whether the game's gamepad setting uses XInput or DirectInput.
@@ -431,6 +433,7 @@ These files are saved in `config\addons\infomanager\`:
 | `trials_window.lua` | Trial counter window: on or off, and its spot |
 | `gear\` | Text files made by **Copy equipped gear** or `/gearcopy`, one per copy |
 | `ticks_settings.lua` | HP/MP tick countdown options and its spot |
+| `login_wait.lua`, `login_last.lua` | Login timer options and its spot, and when you were last in the world |
 | `clock_settings.lua` | Clock window settings and Highwind kill times |
 | `misc_settings.lua` | Mouse pointer, quick logout / shutdown and TrueFPS settings |
 | `log_names.lua` (optional) | Quest and mission names |
