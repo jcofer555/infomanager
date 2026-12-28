@@ -379,7 +379,7 @@ local function Draw()
     DrawList()
     imgui.Spacing()
     if (imgui.CollapsingHeader('Synthesis window##synopts', ImGuiTreeNodeFlags_DefaultOpen or 32)) then
-        Check('Show the Synthesis window', 'on', 'Your recipes in a small window of their own. Shift + drag it anywhere.')
+        Check('Show the Synthesis window', 'on', 'Your recipes in a small window of their own. It only shows while there is a recipe to list. Shift + drag it anywhere.')
         Check('Ingredients', 'ing', 'A line for the crystal and each ingredient: how many are in your inventory / how many one synth takes.')
         imgui.SameLine()
         Check('Craft and level', 'info')
@@ -415,6 +415,21 @@ local function IngLine(name, have, all, need)
 end
 local function DrawWindow()
     if (not info.synthWin.IsShown() or not C.InGame()) then return end
+    local b
+    local rows, names = {}, {}
+    local okR, errR = pcall(function()
+        if (#S.list == 0) then return end
+        b = Bags()
+        for i, r in ipairs(S.list) do
+            local can = CanMake(r, b.inv)
+            if (can > 0 or not S.win.have) then
+                rows[#rows + 1] = { i = i, r = r, can = can }
+                names[#names + 1] = Title(r) .. '  x' .. can
+            end
+        end
+    end)
+    if (not okR) then info.modErrors['im_synth.lua:window'] = tostring(errR); return end
+    if (#rows == 0) then moving = false; return end -- nothing to list: no window
     -- Shift + drag to move it (like the other windows); a drag started with Shift keeps going.
     local okS, shift = pcall(function() return imgui.GetIO().KeyShift end)
     moving = (okS and shift == true) or (moving and imgui.IsMouseDown(0))
@@ -431,17 +446,6 @@ local function DrawWindow()
         pcall(info.snap.After, 'infomanager:synth')
         -- An error in a row must not skip End and the pops below.
         local ok, err = pcall(function()
-            local b = Bags()
-            local rows, names = {}, {}
-            for i, r in ipairs(S.list) do
-                local can = CanMake(r, b.inv)
-                if (can > 0 or not S.win.have) then
-                    rows[#rows + 1] = { i = i, r = r, can = can }
-                    names[#names + 1] = Title(r) .. '  x' .. can
-                end
-            end
-            if (#S.list == 0) then imgui.TextDisabled('No recipes yet: add them on the Synthesis tab.')
-            elseif (#rows == 0) then imgui.TextDisabled('No ingredients for any recipe on your list.') end
             for k, x in ipairs(rows) do
                 local r = x.r
                 if (k > 1 and S.win.ing) then imgui.Separator() end

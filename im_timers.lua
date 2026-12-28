@@ -230,7 +230,7 @@ function M.DrawOverlay()
             rows[#rows + 1] = { t = t, st = st, left = Left(t, now) }
         end
     end
-    -- With nothing running the window still shows (you turned it on), with one line saying so.
+    if (#rows == 0) then ovMoving = false; return end -- nothing to list: no window
     table.sort(rows, function(a, b) return a.left < b.left end)
     -- Shift + drag to move it; a drag started with Shift keeps going. Without Shift it is pinned
     -- to its spot every frame, so a plain drag can't move it.
@@ -248,7 +248,6 @@ function M.DrawOverlay()
     if (imgui.Begin('Timers##imtimersov', { true }, flags)) then
         pcall(info.snap.After, 'infomanager:timers')
         -- Each row's text first, so the Share buttons can line up in one column on the right.
-        if (#rows == 0) then imgui.TextDisabled('No timers running.') end
         local texts = {}
         for i, r in ipairs(rows) do
             local txt = string.format('%s  %s', Fmt(math.max(0, r.left)), r.t.name)
@@ -522,7 +521,7 @@ local function Draw()
     if (imgui.CollapsingHeader('On-screen timers##tmopts')) then
         local ov = { S.overlay.on == true }
         if (imgui.Checkbox('Show running timers on screen##tmov', ov)) then S.overlay.on = ov[1]; Save() end
-        C.Tip('A small window listing every running timer, soonest first. Shift + drag it anywhere.')
+        C.Tip('A small window listing every running timer, soonest first. It only shows while there is one to list. Shift + drag it anywhere.')
         imgui.SameLine()
         local ovp = { S.overlay.paused == true }
         if (imgui.Checkbox('Paused ones too##tmovp', ovp)) then S.overlay.paused = ovp[1]; Save() end
