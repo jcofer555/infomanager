@@ -113,49 +113,77 @@ local function CopyForChat(id, name)
     end
 end
 
--- /paste: true when the copied item was added (or did not fit); anything else is left to Ashita.
-local function PasteItem()
-    if (copied == nil) then return false end
-    local ok, clip = pcall(imgui.GetClipboardText)
-    if (not ok or clip ~= copied.name) then return false end
+-- Adds an item to the end of the open chat line. Returns true, or nil and why not.
+local function AddToChatLine(id, name)
     local chat = AshitaCore:GetChatManager()
-    if ((tonumber(chat:IsInputOpen()) or 0) == 0) then return false end
-    local line, phrase = chat:GetInputTextParsed() or '', ItemPhrase(copied.id)
+    if ((tonumber(chat:IsInputOpen()) or 0) == 0) then return nil, 'Open the chat line first, then add ' .. name .. '.' end
+    local line, phrase = chat:GetInputTextParsed() or '', ItemPhrase(id)
     local max = tonumber(chat:GetInputTextParsedLengthMax()) or 0
-    if (max > 0 and #line + #phrase > max) then ctx.say('No room left in the chat line for ' .. copied.name .. '.'); return true end
+    if (max > 0 and #line + #phrase > max) then return nil, 'No room left in the chat line for ' .. name .. '.' end
     chat:SetInputText(line .. phrase)
     return true
 end
 
--- Ctrl+V in the open chat line. Ashita's own "/bind ^v /paste" does nothing there while its
--- keyboard.blockbindsduringinput setting is on (it turns every bind off as you type), so /paste is sent
--- from here then. That makes Ctrl+V paste plain text too.
-local CtrlDown = function() return false end
+-- Is the item from Copy for chat still what's on the clipboard?
+local function CopiedItem()
+    if (copied == nil) then return false end
+    local ok, clip = pcall(imgui.GetClipboardText)
+    return ok and clip == copied.name
+end
+-- True when the paste was for the copied item, whether or not it could be added. With the chat line closed
+-- one Ctrl+V can get here twice (Ashita's bind works then), so the reason is said once.
+local saidAt = -1
+local function PasteItem()
+    if (not CopiedItem()) then return false end
+    local ok, done, why = pcall(AddToChatLine, copied.id, copied.name)
+    if (ok and done) then return true end
+    if (os.clock() - saidAt > 0.5) then
+        saidAt = os.clock()
+        ctx.say(ok and why or ('Could not paste the item: ' .. tostring(done)))
+    end
+    return true
+end
+
+-- Ctrl+V in the chat line. Ashita's own "/bind ^v /paste" does nothing while you type when its
+-- keyboard.blockbindsduringinput setting is on, and key events may not reach addons while an addon window
+-- has the keyboard (it does right after clicking Copy for chat), so the keys are read directly each frame.
+local KeyDown, GameInFront = nil, nil
 do
     local okF, ffi = pcall(require, 'ffi')
     if (okF) then
         pcall(ffi.cdef, 'short __stdcall GetAsyncKeyState(int vKey);')
+        pcall(ffi.cdef, 'uint32_t GetCurrentProcessId(void);')
+        pcall(ffi.cdef, 'void* __stdcall GetForegroundWindow(void);')
+        pcall(ffi.cdef, 'uint32_t __stdcall GetWindowThreadProcessId(void* hWnd, uint32_t* pid);')
         local okU, user32 = pcall(ffi.load, 'user32')
         if (okU) then
-            CtrlDown = function()
-                local ok, ctrl = pcall(user32.GetAsyncKeyState, 0x11)
-                local ok2, alt = pcall(user32.GetAsyncKeyState, 0x12)
-                return ok and ok2 and bit.band(ctrl, 0x8000) ~= 0 and bit.band(alt, 0x8000) == 0
+            KeyDown = function(vk) return bit.band(user32.GetAsyncKeyState(vk), 0x8000) ~= 0 end
+            GameInFront = function()
+                local hwnd = user32.GetForegroundWindow()
+                if (hwnd == nil) then return false end
+                local pid = ffi.new('uint32_t[1]')
+                user32.GetWindowThreadProcessId(hwnd, pid)
+                return pid[0] == ffi.C.GetCurrentProcessId()
             end
         end
     end
 end
-function M.key(e)
-    if (e.wparam ~= 0x56) then return end -- V
-    local lp = tonumber(e.lparam) or 0
-    if (lp < 0) then lp = lp + 4294967296 end
-    if (lp >= 1073741824) then return end -- released, or held down and repeating
-    if (not CtrlDown()) then return end
-    if ((tonumber(AshitaCore:GetChatManager():IsInputOpen()) or 0) == 0) then return end
-    if (not AshitaCore:GetInputManager():GetKeyboard():GetBlockBindsDuringInput()) then return end -- the bind works
+local vWasDown = false
+function M.present()
+    if (KeyDown == nil) then return end
+    local v = KeyDown(0x56)
+    local pressed = v and not vWasDown
+    vWasDown = v
+    if (not pressed or not KeyDown(0x11) or KeyDown(0x12) or not GameInFront()) then return end -- Ctrl, not Alt
     local ok, typing = pcall(function() return imgui.GetIO().WantTextInput end)
     if (ok and typing == true) then return end -- a text box in an addon window has the keyboard
-    C.Queue('/paste')
+    local open = (tonumber(AshitaCore:GetChatManager():IsInputOpen()) or 0) ~= 0
+    if (open) then
+        local okB, off = pcall(function() return AshitaCore:GetInputManager():GetKeyboard():GetBlockBindsDuringInput() end)
+        if (okB and off == false) then return end -- Ashita's own bind works
+    end
+    if (PasteItem()) then return end
+    if (open) then C.Queue('/paste') end -- ordinary text: Ashita's paste
 end
 
 local function DrawDetails(id)
@@ -220,6 +248,13 @@ local function DrawDetails(id)
     imgui.SameLine()
     if (imgui.SmallButton('Copy for chat##lkcopychat')) then CopyForChat(id, name) end
     C.Tip('Copies this item so Ctrl+V adds it to the chat line you are typing, as an auto-translate phrase.\nPasted anywhere else it is just the name.')
+    imgui.SameLine()
+    if (imgui.SmallButton('Add to chat line##lkaddchat')) then
+        local ok, done, why = pcall(AddToChatLine, id, name)
+        share.id = id
+        share.status = (ok and done and 'Added ' .. name .. ' to the chat line.') or (ok and why) or ('Could not add it: ' .. tostring(done))
+    end
+    C.Tip('Adds this item to the end of the chat line you have open. No keys needed.')
     imgui.SameLine(); DrawShare(id, name)
 end
 
@@ -329,8 +364,7 @@ end
 -- Open the lookup on an item: /lookup <name>
 function M.command(cmd, args)
     if (cmd == 'paste') then
-        local ok, done = pcall(PasteItem)
-        return ok and done
+        return PasteItem()
     end
     if (cmd ~= 'lookup') then return false end
     if (not info.settings.Tab('Lookup')) then ctx.say('The Lookup tab is turned off.'); return true end
