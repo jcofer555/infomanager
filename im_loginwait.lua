@@ -5,14 +5,15 @@
 -- The wait is 65 seconds unless changed (user's pick). The HorizonXI wiki (POL - 3301/3305) says 10
 -- minutes, that trying sooner will likely start the wait over, and that past 20 minutes it takes a GM.
 -- The server never says how long is left, so this is an estimate.
--- While you play, the time is written to login_last.lua every few seconds, so it survives a crash.
+-- While you play, login_timer.txt is rewritten every second with the full wait and the time of writing
+-- (user's ask). After a crash, how long ago it was last written tells how much of the wait is left.
 return function(info, ctx)
 local imgui = require('imgui')
 local C = info.C
 local M = {}
 
-local FILE, LAST = 'login_wait.lua', 'login_last.lua'
-local EVERY = 2            -- seconds between saves while playing
+local FILE, LAST = 'login_wait.lua', 'login_timer.txt'
+local EVERY = 1            -- seconds between writes while playing
 local GM_AFTER = 20 * 60   -- the wiki's "ask a GM" point
 local KEEP = 60 * 60       -- the window goes away by itself this long after the crash
 local MIN_WAIT, MAX_WAIT = 10, 1200 -- seconds
@@ -27,9 +28,36 @@ S.wait = nil -- the first version's setting, in minutes
 local function Save() C.Save(FILE, S) end
 
 -- L.at = os.time() last seen in the world, L.name = who, L.clean = left with /logout or /shutdown
-local L = C.Load(LAST) or {}
-if (type(L.at) ~= 'number') then L = {} end
-local function SaveLast() pcall(C.Save, LAST, L) end
+local L = {}
+local function ReadLast(path)
+    local f = io.open(path, 'r')
+    if (f == nil) then return nil end
+    local s = f:read('*a') or ''
+    f:close()
+    local at, out = tonumber(s:match('written=(%d+)')), s:match('logged_out=(%a+)') -- the last line: the file is whole
+    if (at == nil or (out ~= 'yes' and out ~= 'no')) then return nil end
+    return { at = at, name = s:match('character=(%S+)'), clean = out == 'yes' }
+end
+local function SaveLast()
+    pcall(function()
+        if (L.at == nil) then return end
+        ashita.fs.create_dir(ctx.dir)
+        local p = C.Path(LAST)
+        -- Written to a new file and swapped in, so a crash halfway through can't lose it.
+        local f = io.open(p .. '.tmp', 'w')
+        if (f == nil) then return end
+        f:write(string.format('seconds=%d\nwritten=%d\ntime=%s\ncharacter=%s\nlogged_out=%s\n', S.secs, L.at,
+            os.date('%Y-%m-%d %H:%M:%S', L.at), L.name or '', L.clean and 'yes' or 'no'))
+        f:close()
+        os.remove(p)
+        os.rename(p .. '.tmp', p)
+    end)
+end
+pcall(function() -- the first version's file
+    os.remove(C.Path('login_last.lua'))
+    os.remove(C.Path('login_last.lua.bak'))
+end)
+L = ReadLast(C.Path(LAST)) or ReadLast(C.Path(LAST) .. '.tmp') or L
 
 local session = false   -- a character is in the world, or zoning
 local left = false      -- logged out normally; the client still says "in the world" for a moment
