@@ -248,13 +248,6 @@ local function DrawDetails(id)
     imgui.SameLine()
     if (imgui.SmallButton('Copy for chat##lkcopychat')) then CopyForChat(id, name) end
     C.Tip('Copies this item so Ctrl+V adds it to the chat line you are typing, as an auto-translate phrase.\nPasted anywhere else it is just the name.')
-    imgui.SameLine()
-    if (imgui.SmallButton('Add to chat line##lkaddchat')) then
-        local ok, done, why = pcall(AddToChatLine, id, name)
-        share.id = id
-        share.status = (ok and done and 'Added ' .. name .. ' to the chat line.') or (ok and why) or ('Could not add it: ' .. tostring(done))
-    end
-    C.Tip('Adds this item to the end of the chat line you have open. No keys needed.')
     imgui.SameLine(); DrawShare(id, name)
 end
 
