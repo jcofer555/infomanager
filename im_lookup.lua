@@ -127,6 +127,37 @@ local function PasteItem()
     return true
 end
 
+-- Ctrl+V in the open chat line. Ashita's own "/bind ^v /paste" does nothing there while its
+-- keyboard.blockbindsduringinput setting is on (it turns every bind off as you type), so /paste is sent
+-- from here then. That makes Ctrl+V paste plain text too.
+local CtrlDown = function() return false end
+do
+    local okF, ffi = pcall(require, 'ffi')
+    if (okF) then
+        pcall(ffi.cdef, 'short __stdcall GetAsyncKeyState(int vKey);')
+        local okU, user32 = pcall(ffi.load, 'user32')
+        if (okU) then
+            CtrlDown = function()
+                local ok, ctrl = pcall(user32.GetAsyncKeyState, 0x11)
+                local ok2, alt = pcall(user32.GetAsyncKeyState, 0x12)
+                return ok and ok2 and bit.band(ctrl, 0x8000) ~= 0 and bit.band(alt, 0x8000) == 0
+            end
+        end
+    end
+end
+function M.key(e)
+    if (e.wparam ~= 0x56) then return end -- V
+    local lp = tonumber(e.lparam) or 0
+    if (lp < 0) then lp = lp + 4294967296 end
+    if (lp >= 1073741824) then return end -- released, or held down and repeating
+    if (not CtrlDown()) then return end
+    if ((tonumber(AshitaCore:GetChatManager():IsInputOpen()) or 0) == 0) then return end
+    if (not AshitaCore:GetInputManager():GetKeyboard():GetBlockBindsDuringInput()) then return end -- the bind works
+    local ok, typing = pcall(function() return imgui.GetIO().WantTextInput end)
+    if (ok and typing == true) then return end -- a text box in an addon window has the keyboard
+    C.Queue('/paste')
+end
+
 local function DrawDetails(id)
     local it = C.Item(id)
     if (it == nil) then imgui.TextDisabled('Item #' .. id .. ' not found.'); return end
