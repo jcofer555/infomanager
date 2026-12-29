@@ -44,6 +44,7 @@ Use the **Character** box at the top to pick which saved character to look at. T
 | Vana Time | Vana'diel date and time, moon phase, next full and new moon, the next 16 days, guild hours, and airship / ferry times |
 | Weather | The weather forecast for any zone (normal, common and rare), or search every zone for an element |
 | Guides | Crafting, fishing, clamming and equipment guides from the wiki. Items they name that you own are marked in green |
+| Nation Missions | Every San d'Oria, Bastok and Windurst mission in order from 1-1 to 9-2, with the full walkthrough for each, what each rank gives, and your progress: completed missions in green, the one you are on in orange (see [Walkthroughs and key items](#walkthroughs-and-key-items)) |
 | Skillchains | Skillchain calculator: pick an opener to see every closer and the skillchain it makes, or pick a skillchain to see every pair. Covers weapon skills and the avatars' Blood Pacts (pick **Blood Pact** as the weapon, or search an avatar's name). Level 70 Blood Pacts are left out because HorizonXI removed their skillchain properties. The ones you know are green |
 | Exp Camps | EXP camps from the HorizonXI wiki (party, mana burn, undead/cure burn, BST burn and BST solo), with camp type, section and zone pickers, search, a level range box (like `30-35`), and an "only my level" filter |
 | LFP | Builds a looking-for-party message from your jobs and sends it to the channels you pick (see below). The default template is `{Looking for Party} {jobs} send me a /tell!` (`{Looking for Party}` goes out as auto-translate) |
@@ -186,6 +187,7 @@ Metrics commands such as `/met reset` and `/met nano` still work. If the tab sho
 ## Walkthroughs and key items
 
 - In the **Quests** and **Missions** tabs, double-click a quest or mission to open its walkthrough: start NPC, requirements, rewards and the steps, taken from the HorizonXI wiki (`log_guides.lua`, text under CC BY-SA 4.0). Any key items the page names are listed with **[You have it]** or **[Not owned]** (rewards are marked).
+- The **Nation Missions** tab is the same walkthroughs laid out as a guide: pick San d'Oria, Bastok or Windurst and read its missions start to finish. It opens on your own nation and the mission you are on (**Show it** goes back there); **How missions work** covers gate guards, Rank Points and what each rank gives. The search looks in mission names and steps. New tabs go at the end: move it in Settings > General > Arrange tabs.
 - The **Status** filter in Quests / Missions has **Not started**: everything with a HorizonXI wiki page that isn't in your log yet. Search it and double-click for the walkthrough.
 - The **Key Items** tab has a checkbox to also list key items you don't have (every key item in the game, plus the ones quests and missions name). Conquest "... supplies" key items and the clamming kit count as temporary.
 - There is one Walkthrough window and one Key item window; opening another quest or key item shows it in the same window. Both can be resized by dragging an edge or the bottom-right corner.

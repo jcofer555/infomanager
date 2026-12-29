@@ -3586,6 +3586,28 @@ function info.LogStatusMap(d, kind)
     return out, cop
 end
 
+-- One nation's missions by their number in the game's log, for the Nation Missions tab (im_missions.lua):
+-- done[id], the current id (home nation only), known = the log has been received, home = your nation's key.
+function info.NationMissions(d, key)
+    local raw = (d and d.logFlags) or {}
+    local r = { done = {}, cur = nil, known = false, home = nil }
+    local nation = raw[0xFFFF] and LogU32(raw[0xFFFF], 0x04) or (d and d.rank and d.rank.nation)
+    for _, a in ipairs(MissionAreas) do
+        if (a.nation ~= nil and a.nation == nation) then r.home = a.key end
+        if (a.nation ~= nil and a.key == key) then
+            r.known = raw[a.doneType] ~= nil
+            for _, b in ipairs(r.known and LogBits(raw[a.doneType], 0) or {}) do
+                if (b >= a.base and b < a.base + 64) then r.done[b - a.base] = true end
+            end
+            local marks = d and d.logManual and d.logManual.missions and d.logManual.missions[key] or {}
+            for id, n in pairs(logNames.missions[key] or {}) do if (marks[n]) then r.done[id] = true end end
+            r.cur = CurrentMission(raw, a, false)
+            if (r.cur ~= nil and r.done[r.cur]) then r.cur = nil end
+        end
+    end
+    return r
+end
+
 local function DrawLog(d, kind, areas)
     info.guides.TakeJump(kind)
     local raw = {}
@@ -3771,18 +3793,22 @@ info.guides = (function()
     -- One walkthrough window and one key item window: opening another quest / key item replaces
     -- what the window shows. Both can be resized (drag an edge or the corner).
     G.wins, G.kiWins, G.nextId = {}, {}, 0
+    -- A page's walkthrough text as a list of lines.
+    local function PageLines(title)
+        local g, out = Load(), {}
+        local p = g and title and g.pages[title]
+        if (p and p.b) then
+            for line in (p.b .. '\n'):gmatch('(.-)\n') do out[#out + 1] = line end
+        end
+        return out
+    end
     local MAX_WINDOWS = 1
     local function Open(title, wantedName)
         local missing = (title == nil) and wantedName or nil
         for _, w in ipairs(G.wins) do
             if (w.title == title and w.missing == missing) then w.focus = true; return end
         end
-        local w = { id = 1, title = title, missing = missing, lines = {}, focus = true }
-        local g = Load()
-        local p = g and title and g.pages[title]
-        if (p and p.b) then
-            for line in (p.b .. '\n'):gmatch('(.-)\n') do w.lines[#w.lines + 1] = line end
-        end
+        local w = { id = 1, title = title, missing = missing, lines = PageLines(title), focus = true }
         table.insert(G.wins, w)
         if (#G.wins > MAX_WINDOWS) then table.remove(G.wins, 1) end
     end
@@ -3885,6 +3911,76 @@ info.guides = (function()
         return imgui.IsItemHovered() and imgui.IsMouseDoubleClicked(0)
     end
 
+    -- One page: header fields, key items and the steps (the Walkthrough window and the Nation Missions
+    -- tab). onGo(title) opens the page picked at Previous / Next.
+    local function DrawPage(d, title, lines, onGo)
+        local g = Load()
+        if (not g) then return end
+        local p = g.pages[title] or {}
+        imgui.TextColored({ 1.0, 0.85, 0.4, 1.0 }, title .. (p.n and (': ' .. p.n) or ''))
+        imgui.TextDisabled('horizonffxi.wiki/' .. title:gsub(' ', '_'))
+        imgui.Separator()
+        if (p.h and #p.h > 0 and imgui.BeginTable('guidehdr', 2, ImGuiTableFlags_RowBg)) then
+            imgui.TableSetupColumn('Field', ImGuiTableColumnFlags_WidthFixed or 16, info.Px(110))
+            imgui.TableSetupColumn('Value')
+            local goTo = nil
+            for fi, f in ipairs(p.h) do
+                imgui.TableNextRow()
+                imgui.TableSetColumnIndex(0); imgui.TextDisabled(f[1])
+                imgui.TableSetColumnIndex(1)
+                -- Previous / Next: each linked page is a button-like row that opens it.
+                local links = (f[1] == 'Previous' and p.pv) or (f[1] == 'Next' and p.nx) or nil
+                local shown = false
+                if (links ~= nil) then
+                    for li, name in ipairs(links) do
+                        local t = Resolve(name)
+                        if (t ~= nil) then
+                            local lp = g.pages[t]
+                            local label = t .. ((lp and lp.n) and (': ' .. lp.n) or '')
+                            if (DoubleClickRow(label .. '  >', 'gl' .. fi .. '_' .. li)) then goTo = t end
+                            if (imgui.IsItemHovered()) then imgui.SetTooltip('Double-click to open this walkthrough') end
+                            shown = true
+                        end
+                    end
+                end
+                if (not shown) then imgui.TextWrapped(f[2]) end
+            end
+            imgui.EndTable()
+            if (goTo ~= nil) then onGo(goTo) end
+        end
+        if (p.k and #p.k > 0) then
+            imgui.Spacing()
+            imgui.Text('Key items')
+            imgui.Separator()
+            local have = Owned(d)
+            for i, k in ipairs(p.k) do
+                imgui.Bullet()
+                imgui.SameLine()
+                if (DoubleClickRow(k[1], 'gki' .. i)) then OpenKI(k[1]) end
+                if (imgui.IsItemHovered()) then imgui.SetTooltip('Double-click for every quest and mission that names this key item.') end
+                imgui.SameLine()
+                if (have[SquashKI(k[1])]) then Green('[You have it]') else imgui.TextDisabled('[Not owned]') end
+                if (k[2]) then imgui.SameLine(); imgui.TextDisabled('(reward)') end
+            end
+        end
+        imgui.Spacing()
+        for _, line in ipairs(lines) do
+            if (line:sub(1, 1) == '#') then
+                imgui.Spacing()
+                imgui.TextColored({ 0.55, 0.8, 1.0, 1.0 }, line:sub(2))
+                imgui.Separator()
+            else
+                local sp = #(line:match('^( *)') or '')
+                local depth = math.floor(sp / 2)
+                if (depth > 0) then imgui.Indent(depth * 14) end
+                imgui.TextWrapped(line:sub(sp + 1))
+                if (depth > 0) then imgui.Unindent(depth * 14) end
+            end
+        end
+        imgui.Spacing()
+        imgui.TextDisabled('Text from the HorizonXI wiki (CC BY-SA 4.0).')
+    end
+
     local function DrawOneGuide(d, w)
         G.title, G.missing, G.lines = w.title, w.missing, w.lines
         PlaceNext(w, 560, 520)
@@ -3903,69 +3999,7 @@ info.guides = (function()
             elseif (G.title == nil) then
                 imgui.TextWrapped('No HorizonXI wiki walkthrough found for "' .. tostring(G.missing) .. '".')
             else
-                local p = g.pages[G.title] or {}
-                imgui.TextColored({ 1.0, 0.85, 0.4, 1.0 }, G.title .. (p.n and (': ' .. p.n) or ''))
-                imgui.TextDisabled('horizonffxi.wiki/' .. G.title:gsub(' ', '_'))
-                imgui.Separator()
-                if (p.h and #p.h > 0 and imgui.BeginTable('guidehdr', 2, ImGuiTableFlags_RowBg)) then
-                    imgui.TableSetupColumn('Field', ImGuiTableColumnFlags_WidthFixed or 16, info.Px(110))
-                    imgui.TableSetupColumn('Value')
-                    local goTo = nil
-                    for fi, f in ipairs(p.h) do
-                        imgui.TableNextRow()
-                        imgui.TableSetColumnIndex(0); imgui.TextDisabled(f[1])
-                        imgui.TableSetColumnIndex(1)
-                        -- Previous / Next: each linked page is a button-like row that opens it.
-                        local links = (f[1] == 'Previous' and p.pv) or (f[1] == 'Next' and p.nx) or nil
-                        local shown = false
-                        if (links ~= nil) then
-                            for li, name in ipairs(links) do
-                                local t = Resolve(name)
-                                if (t ~= nil) then
-                                    local lp = g.pages[t]
-                                    local label = t .. ((lp and lp.n) and (': ' .. lp.n) or '')
-                                    if (DoubleClickRow(label .. '  >', 'gl' .. fi .. '_' .. li)) then goTo = t end
-                                    if (imgui.IsItemHovered()) then imgui.SetTooltip('Double-click to open this walkthrough') end
-                                    shown = true
-                                end
-                            end
-                        end
-                        if (not shown) then imgui.TextWrapped(f[2]) end
-                    end
-                    imgui.EndTable()
-                    if (goTo ~= nil) then Open(goTo, goTo) end
-                end
-                if (p.k and #p.k > 0) then
-                    imgui.Spacing()
-                    imgui.Text('Key items')
-                    imgui.Separator()
-                    local have = Owned(d)
-                    for i, k in ipairs(p.k) do
-                        imgui.Bullet()
-                        imgui.SameLine()
-                        if (DoubleClickRow(k[1], 'gki' .. i)) then OpenKI(k[1]) end
-                        if (imgui.IsItemHovered()) then imgui.SetTooltip('Double-click for every quest and mission that names this key item.') end
-                        imgui.SameLine()
-                        if (have[SquashKI(k[1])]) then Green('[You have it]') else imgui.TextDisabled('[Not owned]') end
-                        if (k[2]) then imgui.SameLine(); imgui.TextDisabled('(reward)') end
-                    end
-                end
-                imgui.Spacing()
-                for _, line in ipairs(G.lines) do
-                    if (line:sub(1, 1) == '#') then
-                        imgui.Spacing()
-                        imgui.TextColored({ 0.55, 0.8, 1.0, 1.0 }, line:sub(2))
-                        imgui.Separator()
-                    else
-                        local sp = #(line:match('^( *)') or '')
-                        local depth = math.floor(sp / 2)
-                        if (depth > 0) then imgui.Indent(depth * 14) end
-                        imgui.TextWrapped(line:sub(sp + 1))
-                        if (depth > 0) then imgui.Unindent(depth * 14) end
-                    end
-                end
-                imgui.Spacing()
-                imgui.TextDisabled('Text from the HorizonXI wiki (CC BY-SA 4.0).')
+                DrawPage(d, G.title, G.lines, function(t) Open(t, t) end)
             end
           end)
           if (not okB) then imgui.TextWrapped('Error: ' .. tostring(errB)) end
@@ -4081,6 +4115,9 @@ info.guides = (function()
     return { OpenEntry = OpenEntry, DrawGuideWindow = DrawGuideWindow, DrawKIWindow = DrawKIWindow,
         OpenKI = OpenKI, TabFlags = TabFlags, TakeJump = TakeJump,
         IsHighlighted = IsHighlighted, DoubleClickRow = DoubleClickRow, Find = Find,
+        -- For the Nation Missions tab: one page's data (nil if missing), its lines, drawing it, opening it in the window.
+        Page = function(title) local g = Load(); return g and g.pages[title] or nil end,
+        PageLines = PageLines, DrawPage = DrawPage, Open = Open,
         Has = function(name) return Load() and KIIndex()[SquashKI(name)] ~= nil end,
         -- The quest / mission pages naming a key item: { { title, reward }, ... }.
         KIUses = function(name) return (Load() and KIIndex()[SquashKI(name)]) or {} end,
@@ -6189,8 +6226,8 @@ local TAB_WORK = {
     ['Metrics'] = 'the damage parser running in the background',
     ['Currencies'] = 'saving currencies from the Currencies menus',
     ['Key Items'] = 'saving key items (unless Resets, To-Do, Trials or Battlefields is still on)',
-    ['Quests'] = 'saving the quest log (unless Missions, Jobs, Trials or Battlefields is still on)',
-    ['Missions'] = 'saving the mission log (unless Quests, Jobs, Trials or Battlefields is still on)',
+    ['Quests'] = 'saving the quest log (unless Missions, Nation Missions, Jobs, Trials or Battlefields is still on)',
+    ['Missions'] = 'saving the mission log (unless Quests, Nation Missions, Jobs, Trials or Battlefields is still on)',
     ['Skills'] = 'reading skill-ups from chat',
     ['Rank'] = 'reading fame from chat (unless Skills is still on)',
     ['Status'] = 'the auto /checkparam and last-mob tracking',
@@ -6258,7 +6295,7 @@ end
 local CHECK_TABS = {
     currency = { 'Currencies' },
     keyitems = { 'Key Items', 'Resets', 'To-Do', 'Trials', 'Battlefields' },
-    log = { 'Quests', 'Missions', 'Jobs', 'Trials', 'Battlefields' },
+    log = { 'Quests', 'Missions', 'Nation Missions', 'Jobs', 'Trials', 'Battlefields' },
     fame = { 'Rank', 'Skills' },
     skillups = { 'Skills' },
     cpauto = { 'Status' },
@@ -9524,7 +9561,7 @@ function info.DrawModTab(t, d)
 end
 function info.LoadMods()
     local files = { 'im_common.lua', 'im_items.lua', 'im_fame.lua', 'im_combat.lua', 'im_history.lua', 'im_social.lua', 'im_events.lua', 'im_chathist.lua', 'im_parties.lua', 'im_combatlog.lua', 'im_abilitylog.lua',
-        'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_timers.lua', 'im_lists.lua', 'im_synthmenu.lua', 'im_synth.lua', 'im_charcheck.lua', 'im_dbox.lua', 'im_enm.lua', 'im_warps.lua', 'im_binds.lua', 'im_misc.lua', 'im_ticks.lua', 'im_loginwait.lua', 'im_gearcopy.lua', 'im_arrange.lua', 'im_sync.lua', 'im_seek.lua', 'im_winpos.lua' }
+        'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_missions.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_timers.lua', 'im_lists.lua', 'im_synthmenu.lua', 'im_synth.lua', 'im_charcheck.lua', 'im_dbox.lua', 'im_enm.lua', 'im_warps.lua', 'im_binds.lua', 'im_misc.lua', 'im_ticks.lua', 'im_loginwait.lua', 'im_gearcopy.lua', 'im_arrange.lua', 'im_sync.lua', 'im_seek.lua', 'im_winpos.lua' }
     local base = (addon ~= nil and type(addon.path) == 'string') and addon.path or (AshitaCore:GetInstallPath() .. 'addons\\infomanager\\')
     for _, f in ipairs(files) do
         local chunk, err = loadfile(base .. f)

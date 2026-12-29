@@ -51,16 +51,55 @@ function dropBlocks(string $t): string
     return $out;
 }
 
+// Puts in the text of pages shown inside other pages: {{:Page}} (all of it) and {{#section:Page|name}}
+// (one part). Missions 4-1 and 5-1 keep their shared steps on such a page.
+function expandPages(array $texts): array
+{
+    $whole = '~\{\{\s*:\s*([^{}|]+?)\s*(?:\|[^{}]*)?\}\}~';
+    $part = '~\{\{\s*#(?:section|lst)\s*:\s*([^{}|]+?)\s*\|\s*([^{}|]+?)\s*\}\}~i';
+    $have = [];
+    for ($pass = 0; $pass < 3; $pass++) {
+        $want = [];
+        foreach ($texts as $t) foreach ([$whole, $part] as $re) if (preg_match_all($re, $t, $m)) foreach ($m[1] as $n) $want[$n] = true;
+        if (!$want) break;
+        $have += wiki_texts(array_map('strval', array_keys(array_diff_key($want, $have))));
+        foreach ($texts as $k => $t) {
+            $t = preg_replace_callback($whole, function ($m) use ($have) {
+                $x = preg_replace('~<noinclude>.*?</noinclude>~s', '', $have[$m[1]] ?? '');
+                if (preg_match_all('~<onlyinclude>(.*?)</onlyinclude>~s', $x, $o)) $x = implode('', $o[1]);
+                return preg_replace('~</?includeonly>~', '', $x);
+            }, $t);
+            $texts[$k] = preg_replace_callback($part, function ($m) use ($have) {
+                if (!isset($have[$m[1]])) return $m[0]; // fetched in the next pass
+                $n = '\s*=\s*"?' . preg_quote($m[2], '~') . '"?\s*/>';
+                return preg_match_all('~<section\s+begin' . $n . '(.*?)<section\s+end' . $n . '~s', $have[$m[1]] ?? '', $o) ? trim(implode("\n", $o[1])) : '';
+            }, $t);
+        }
+    }
+    return $texts;
+}
+
 // One line of wiki markup -> plain text (locations as "Zone (H-8)", key items as "KI: ").
 function conv(string $s): string
 {
     $s = str_replace('{{!}}', '|', $s);
-    $s = preg_replace_callback('~\{\{\s*[Ll]ocation\s*\|([^|}]*)\|([^|}]*)[^}]*\}\}~', fn($m) => trim($m[1]) . ' (' . trim($m[2]) . ')', $s);
-    $s = preg_replace_callback('~\{\{\s*Location Tooltip([^}]*)\}\}~', function ($m) {
-        $f = wiki_fields('x' . $m[1]);
-        return trim(($f['area'] ?? '') . (isset($f['pos']) ? ' (' . $f['pos'] . ')' : ''));
+    // {{Location|area|H-8|map=Map 2}} and {{Location Tooltip|area=..|pos=..|map=..}} -> "area (Map 2, H-8)".
+    $s = preg_replace_callback('~\{\{\s*Location(?:\s+Tooltip)?\s*\|([^{}]*)\}\}~i', function ($m) {
+        $f = wiki_fields('x|' . $m[1]);
+        $pos = trim($f['pos'] ?? ($f['2'] ?? ''), ' ()');
+        if ($pos === '' && ($f['text'] ?? '') !== '') return $f['text'];
+        $in = array_filter([$f['map'] ?? '', $pos]);
+        return str_replace('_', ' ', $f['area'] ?? ($f['1'] ?? '')) . ($in ? ' (' . implode(', ', $in) . ')' : '');
+    }, $s);
+    // {{Position|area|H-8|Map 2|pos 2=H-9}} -> "(area, Map 2, H-8 / H-9)".
+    $s = preg_replace_callback('~\{\{\s*Position\s*\|([^{}]*)\}\}~i', function ($m) {
+        $f = wiki_fields('x|' . $m[1]);
+        $at = array_filter([$f['2'] ?? '', $f['pos 2'] ?? '', $f['pos 3'] ?? '', $f['pos 4'] ?? '']);
+        return '(' . implode(', ', array_filter([$f['1'] ?? '', $f['map'] ?? ($f['3'] ?? ''), implode(' / ', $at)])) . ')';
     }, $s);
     $s = preg_replace('~\{\{\s*[Kk]ey[Ii]tem\s*\}\}~', 'KI: ', $s);
+    $s = preg_replace('~\{\{\s*color\s*\|(?:\s*style\s*=[^|{}]*\|)?[^|{}]*\|([^{}]*)\}\}~i', '$1', $s);
+    $s = preg_replace('~\{\{\s*changes\s*\|\s*(?:HorizonXI\s+)?([^{}|=]+)[^{}]*\}\}~i', ' (HorizonXI: $1)', $s);
     $s = preg_replace('~\{\{\s*Item Tooltip\s*\|([^|}]*)[^}]*\}\}~', '$1', $s);
     $s = preg_replace('~<br\s*/?>~i', ', ', $s);
     return trim(preg_replace('~\s*,\s*(,\s*)+~', ', ', wiki_plain($s)), " ,");
@@ -85,9 +124,10 @@ $isM = array_flip($mTitles);
 $pages = [];
 $keysQ = [];
 $keysM = [];
-foreach (wiki_texts(array_unique(array_merge($qTitles, $mTitles))) as $title => $text) {
+foreach (expandPages(wiki_texts(array_unique(array_merge($qTitles, $mTitles)))) as $title => $text) {
     if (preg_match('~^\s*#redirect~i', $text) || preg_match('~\{\{\s*delete~i', $text)) continue;
     $text = preg_replace('~<!--.*?-->~s', '', $text);
+    $text = preg_replace('~<(s|strike|del)>.*?</\1>~s', '', $text); // struck out: no longer true
     $p = ['h' => [], 'pv' => [], 'nx' => [], 'k' => [], 'n' => ''];
     $hdrBody = null;
     foreach (HEADERS as $hn) { $hdrBody = wiki_template($text, $hn); if ($hdrBody !== null) break; }
