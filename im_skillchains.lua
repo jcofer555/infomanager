@@ -4,7 +4,8 @@
 --  * "After a weapon skill": pick the opener, see every weapon skill that closes a skillchain off
 --    it, the skillchain made and its level, and what could continue it.
 --  * "Make a skillchain": pick a skillchain (Light, Fusion, ...) and see every opener / closer pair.
--- Filters: weapon type (or Blood Pact) for each side, and only the ones this character knows.
+-- Filters: weapon type (or Blood Pact) for each side, the skillchain made, and only the ones this
+-- character knows.
 return function(info, ctx)
 local imgui = require('imgui')
 local C = info.C
@@ -35,7 +36,7 @@ local ELEM = { Light = 'Fire Wind Thunder Light', Darkness = 'Earth Water Ice Da
     Detonation = 'Wind', Induration = 'Ice', Impaction = 'Thunder', Transfixion = 'Light', Compression = 'Dark' }
 
 local WS, TYPES = nil, nil
-local UI = { mode = 1, opener = nil, result = 'Light', tOpen = nil, tClose = nil, known = { false }, search = { '' } }
+local UI = { mode = 1, opener = nil, result = 'Light', only = nil, tOpen = nil, tClose = nil, known = { false }, search = { '' } }
 
 local function Cap(s) return (s:gsub('^%l', string.upper)) end
 local function Load()
@@ -122,9 +123,39 @@ local function TypeCombo(id, cur, label)
     return pick
 end
 
+-- The openers that some closer (of the picked closer weapon) turns into the skillchain in UI.only.
+-- Worked out again only when a choice changes.
+local function OpenersFor()
+    local key = table.concat({ UI.only, UI.tClose or '', UI.known[1] and math.floor(os.clock() / 10) or 'all' }, '|')
+    if (UI.onlyKey ~= key) then
+        local set, closers = {}, {}
+        for _, b in ipairs(WS) do
+            if (Pass(b, UI.tClose)) then closers[#closers + 1] = b end
+        end
+        for _, a in ipairs(WS) do
+            for _, b in ipairs(closers) do
+                if (Chain(a.p, b.p) == UI.only) then set[a] = true; break end
+            end
+        end
+        UI.onlyKey, UI.onlySet = key, set
+    end
+    return UI.onlySet
+end
+
 local function DrawAfter()
     UI.tOpen = TypeCombo('##scto', UI.tOpen, 'Opener weapon:')
     UI.tClose = TypeCombo('##sctc', UI.tClose, 'Closer weapon:')
+    imgui.Text('Skillchain:'); imgui.SameLine(info.Px(130))
+    imgui.SetNextItemWidth(info.Px(170))
+    if (imgui.BeginCombo('##sconly', UI.only and (UI.only .. ' ' .. LevelText(UI.only)) or 'Any')) then
+        if (imgui.Selectable('Any##sconlyany', UI.only == nil)) then UI.only = nil end
+        for _, r in ipairs(RESULTS) do
+            if (imgui.Selectable(r .. ' ' .. LevelText(r) .. '##scon' .. r, UI.only == r)) then UI.only = r end
+        end
+        imgui.EndCombo()
+    end
+    C.Tip('Shows only the openers that can make this skillchain, and only the closers that make it.')
+    local can = UI.only and OpenersFor() or nil
     imgui.Text('Search:'); imgui.SameLine(info.Px(130))
     imgui.SetNextItemWidth(info.Px(170))
     imgui.InputText('##scsearch', UI.search, 48)
@@ -133,7 +164,7 @@ local function DrawAfter()
     local aw = (type(avail) == 'table') and (avail.x or avail[1]) or avail or 600
     if (info.BeginChild('##scopen', { math.floor(aw * 0.33), -4 }, true)) then
         for i, w in ipairs(WS) do
-            if (Pass(w, UI.tOpen) and (q == '' or w.n:lower():find(q, 1, true) or (w.a and w.a:lower():find(q, 1, true)))) then
+            if (Pass(w, UI.tOpen) and (can == nil or can[w]) and (q == '' or w.n:lower():find(q, 1, true) or (w.a and w.a:lower():find(q, 1, true)))) then
                 if (imgui.Selectable(w.n .. '##sco' .. i, UI.opener == w)) then UI.opener = w end
                 C.Tip(TypeName(w) .. (w.a and ' SMN Lv.' or ' ') .. (w.l ~= '' and w.l or '?') .. '\n' .. Props(w.p))
             end
@@ -152,7 +183,7 @@ local function DrawAfter()
             for _, w in ipairs(WS) do
                 if (Pass(w, UI.tClose)) then
                     local r = Chain(o.p, w.p)
-                    if (r) then rows[#rows + 1] = { w = w, r = r } end
+                    if (r and (UI.only == nil or r == UI.only)) then rows[#rows + 1] = { w = w, r = r } end
                 end
             end
             table.sort(rows, function(a, b)
