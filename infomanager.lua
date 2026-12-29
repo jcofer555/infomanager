@@ -3586,11 +3586,12 @@ function info.LogStatusMap(d, kind)
     return out, cop
 end
 
--- One mission line by its numbers in the game's log, for the Mission Guide tab (im_missions.lua): done[id]
--- (Promathia has no completed list), the current id, known = the log has been received, home = your nation's key.
+-- One mission line by its numbers in the game's log, for the Missions tab (im_missions.lua): done[id]
+-- (Promathia has no completed list), marks[id] = only done because of Mark done, the current id, known = the log
+-- has been received, home = your nation's key.
 function info.MissionLog(d, key)
     local raw = (d and d.logFlags) or {}
-    local r = { done = {}, cur = nil, known = false, home = nil }
+    local r = { done = {}, marks = {}, cur = nil, known = false, home = nil }
     local nation = raw[0xFFFF] and LogU32(raw[0xFFFF], 0x04) or (d and d.rank and d.rank.nation)
     for _, a in ipairs(MissionAreas) do
         if (a.nation ~= nil and a.nation == nation) then r.home = a.key end
@@ -3603,26 +3604,41 @@ function info.MissionLog(d, key)
             -- Promathia: 4 bits for each path of a mission with several (3rd-5th = Louverance, Tenzen, Ulmia in 5-3).
             if (key == 'cop' and raw[0xFFFF]) then r.status = LogU32(raw[0xFFFF], 0x14) end
             local marks = d and d.logManual and d.logManual.missions and d.logManual.missions[key] or {}
-            for id, n in pairs(logNames.missions[key] or {}) do if (marks[n]) then r.done[id] = true end end
+            for id, n in pairs(logNames.missions[key] or {}) do
+                if (marks[n] and not r.done[id]) then r.done[id], r.marks[id] = true, true end
+            end
             if (a.doneType and r.cur ~= nil and r.done[r.cur]) then r.cur = nil end
         end
     end
     return r
 end
--- One quest in the saved log: 'done', 'current' or nil.
+-- One quest in the saved log: 'done', 'current' or nil, then true if it is only done because of Mark done.
 function info.QuestState(d, key, id)
     local raw = (d and d.logFlags) or {}
     for _, a in ipairs(QuestAreas) do
         if (a.key == key) then
             local marks = d and d.logManual and d.logManual.quests and d.logManual.quests[key] or {}
             local name = logNames.quests[key] and logNames.quests[key][id]
-            if (name ~= nil and marks[name]) then return 'done' end
+            local state = nil
             for _, x in ipairs({ { a.done, 'done' }, { a.cur, 'current' } }) do
-                for _, b in ipairs(raw[x[1]] and LogBits(raw[x[1]], 0) or {}) do if (b == id) then return x[2] end end
+                for _, b in ipairs(raw[x[1]] and LogBits(raw[x[1]], 0) or {}) do if (b == id) then state = state or x[2] end end
             end
+            if (state ~= 'done' and name ~= nil and marks[name]) then return 'done', true end
+            return state
         end
     end
     return nil
+end
+-- Mark done / Unmark for the Missions tab. ids: the mission's (or quest's) numbers in the log; the first is marked.
+function info.MarkLog(d, kind, key, ids, on)
+    local names = logNames[kind][key] or {}
+    d.logManual = d.logManual or {}
+    d.logManual[kind] = d.logManual[kind] or {}
+    local marks = d.logManual[kind][key] or {}
+    d.logManual[kind][key] = marks
+    for _, id in ipairs(ids) do if (names[id]) then marks[names[id]] = nil end end
+    if (on and names[ids[1]]) then marks[names[ids[1]]] = true end
+    SaveInfo()
 end
 
 local function DrawLog(d, kind, areas)
@@ -3928,7 +3944,7 @@ info.guides = (function()
         return imgui.IsItemHovered() and imgui.IsMouseDoubleClicked(0)
     end
 
-    -- One page: header fields, key items and the steps (the Walkthrough window and the Mission Guide
+    -- One page: header fields, key items and the steps (the Walkthrough window and the Missions
     -- tab). onGo(title) opens the page picked at Previous / Next.
     local function DrawPage(d, title, lines, onGo)
         local g = Load()
@@ -4079,7 +4095,7 @@ info.guides = (function()
                         imgui.TableSetColumnIndex(0)
                         if (imgui.Selectable(label .. (e.reward and '  (reward)' or '') .. '##kiq' .. i)) then
                             if (m ~= nil) then
-                                G.jump = { kind = m.kind, name = m.name }
+                                G.jump = { kind = m.kind, name = m.name, title = e.title }
                                 G.highlight = { kind = m.kind, name = m.name }
                             end
                             Open(e.title, e.title) -- show its walkthrough too
@@ -4125,14 +4141,21 @@ info.guides = (function()
         LogFilter[kind].status, LogFilter[kind].area = 1, 1
         G.jump = nil
     end
+    -- The Missions tab's version: the page title to show, or nil.
+    local function TakeMissionJump()
+        if (G.jump == nil or G.jump.kind ~= 'missions') then return nil end
+        local t = G.jump.title
+        G.jump = nil
+        return t
+    end
     local function IsHighlighted(kind, name)
         return G.highlight ~= nil and G.highlight.kind == kind and G.highlight.name == name
     end
 
     return { OpenEntry = OpenEntry, DrawGuideWindow = DrawGuideWindow, DrawKIWindow = DrawKIWindow,
-        OpenKI = OpenKI, TabFlags = TabFlags, TakeJump = TakeJump,
+        OpenKI = OpenKI, TabFlags = TabFlags, TakeJump = TakeJump, TakeMissionJump = TakeMissionJump,
         IsHighlighted = IsHighlighted, DoubleClickRow = DoubleClickRow, Find = Find,
-        -- For the Mission Guide tab: one page's data (nil if missing), its lines, drawing it, opening it in the window.
+        -- For the Missions tab: one page's data (nil if missing), its lines, drawing it, opening it in the window.
         Page = function(title) local g = Load(); return g and g.pages[title] or nil end,
         PageLines = PageLines, DrawPage = DrawPage, Open = Open,
         Has = function(name) return Load() and KIIndex()[SquashKI(name)] ~= nil end,
@@ -6243,8 +6266,8 @@ local TAB_WORK = {
     ['Metrics'] = 'the damage parser running in the background',
     ['Currencies'] = 'saving currencies from the Currencies menus',
     ['Key Items'] = 'saving key items (unless Resets, To-Do, Trials or Battlefields is still on)',
-    ['Quests'] = 'saving the quest log (unless Missions, Mission Guide, Jobs, Trials or Battlefields is still on)',
-    ['Missions'] = 'saving the mission log (unless Quests, Mission Guide, Jobs, Trials or Battlefields is still on)',
+    ['Quests'] = 'saving the quest log (unless Missions, Jobs, Trials or Battlefields is still on)',
+    ['Missions'] = 'saving the mission log (unless Quests, Jobs, Trials or Battlefields is still on)',
     ['Skills'] = 'reading skill-ups from chat',
     ['Rank'] = 'reading fame from chat (unless Skills is still on)',
     ['Status'] = 'the auto /checkparam and last-mob tracking',
@@ -6312,7 +6335,7 @@ end
 local CHECK_TABS = {
     currency = { 'Currencies' },
     keyitems = { 'Key Items', 'Resets', 'To-Do', 'Trials', 'Battlefields' },
-    log = { 'Quests', 'Missions', 'Nation Missions', 'Jobs', 'Trials', 'Battlefields' },
+    log = { 'Quests', 'Missions', 'Jobs', 'Trials', 'Battlefields' },
     fame = { 'Rank', 'Skills' },
     skillups = { 'Skills' },
     cpauto = { 'Status' },
@@ -7365,7 +7388,11 @@ local function DrawInfoWindow()
                         end
                     end
                     local function LogTab(name, kind, areas)
-                        info.tabContent[name] = function(dd) DrawLog(dd, kind, areas) end
+                        -- Missions is drawn by im_missions.lua (the plain list is only for when that file is missing).
+                        local function Body(dd)
+                            if (kind == 'missions' and info.DrawMissions) then info.DrawMissions(dd) else DrawLog(dd, kind, areas) end
+                        end
+                        info.tabContent[name] = Body
                         return function(dd)
                             local fl = info.guides.TabFlags(kind)
                             if (info.selectTab == name) then info.selectTab = nil; fl = bit.bor(fl, ImGuiTabItemFlags_SetSelected or 2) end
@@ -7373,7 +7400,7 @@ local function DrawInfoWindow()
                             if (fl ~= 0) then open = imgui.BeginTabItem(info.TabLabel(name) .. '###' .. name, nil, fl) else open = imgui.BeginTabItem(info.TabLabel(name) .. '###' .. name) end
                             if (open) then
                                 info.subTab = name
-                                DrawLog(dd, kind, areas)
+                                Body(dd)
                                 imgui.EndTabItem()
                             end
                         end
@@ -9358,7 +9385,7 @@ function info.ModCommand(cmd, args, e)
 end
 -- ----- Arrange tabs (Settings > General > Arrange tabs, im_arrange.lua) -----
 -- Names shown for tabs whose saved name differs (the old Items tab is Owned inside Items).
-info.TAB_LABELS = { ['Items'] = 'Owned', ['Nation Missions'] = 'Mission Guide' }
+info.TAB_LABELS = { ['Items'] = 'Owned' }
 -- Your own names for tabs (Settings > General > Arrange tabs > Rename): window_settings tabLabels[name].
 function info.TabLabel(n)
     local own = (info.windowSettings or {}).tabLabels
