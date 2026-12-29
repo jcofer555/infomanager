@@ -2,7 +2,7 @@
 -- character online for a while, and the game won't let it back in until then (POL-3301 / 3305).
 -- A small window, on the character select screen only, counts down to when it's worth trying again.
 -- Settings > Login timer.
--- The wait is 65 seconds unless changed (user's pick). The HorizonXI wiki (POL - 3301/3305) says 10
+-- The wait is 75 seconds unless changed (user's pick). The HorizonXI wiki (POL - 3301/3305) says 10
 -- minutes, that trying sooner will likely start the wait over, and that past 20 minutes it takes a GM.
 -- The server never says how long is left, so this is an estimate.
 -- While you play, login_timer.txt is rewritten every second with the full wait and the time of writing
@@ -20,11 +20,13 @@ local MIN_WAIT, MAX_WAIT = 10, 1200 -- seconds
 -- 0x00B logout states sent for /logout and /shutdown (the others are zoning, timeouts and the like).
 local CLEAN = { [1] = true, [5] = true, [7] = true }
 
-local DEF = { on = true, normal = false, secs = 65, bg = 0.75 }
+local DEF = { on = true, normal = false, secs = 75, bg = 0.75 }
 local S = C.Load(FILE) or {}
 for k, v in pairs(DEF) do if (type(S[k]) ~= type(v)) then S[k] = v end end
 S.secs = math.max(MIN_WAIT, math.min(MAX_WAIT, math.floor(S.secs)))
 S.wait = nil -- the first version's setting, in minutes
+if (S.v == nil and S.secs == 65) then S.secs = DEF.secs end -- 65 was the default before; picked again later, it stays
+S.v = 2
 local function Save() C.Save(FILE, S) end
 
 -- L.at = os.time() last seen in the world, L.name = who, L.clean = left with /logout or /shutdown
