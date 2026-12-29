@@ -171,7 +171,8 @@ foreach (expandPages(wiki_texts(array_unique(array_merge($qTitles, $mTitles)))) 
     $body = unwrap($body);
     $body = preg_replace('~\[\[\s*Category:[^\]]*\]\]~i', '', $body);
     $body = preg_replace('~</?(div|span|center|small|big)[^>]*>~i', "\n", $body);
-    $body = preg_replace('~\[\[\s*(File|Image):[^\]]*\]\]~i', '', $body);
+    $body = preg_replace('~\[\[\s*(File|Image):(?:[^\[\]]|\[\[[^\[\]]*\]\])*\]\]~i', '', $body); // captions can hold links
+    $body = preg_replace('~^\{\|[^\n]*\bcopmissions\b.*?^\|\}~ms', '', $body); // the links between the paths of Promathia 5-3
     $body = dropBlocks($body); // other infoboxes (NPC, key item...)
     $lines = [];
     foreach (preg_split('~\n~', $body) as $ln) {
@@ -189,7 +190,8 @@ foreach (expandPages(wiki_texts(array_unique(array_merge($qTitles, $mTitles)))) 
             if ($t !== '') $lines[] = '- ' . $t;
             continue;
         }
-        if (preg_match('~^([*#](?:\s*[*#])*)\s*(.*)$~', $ln, $m)) {
+        if (preg_match('~^-{4,}$~', $ln)) continue; // rule
+        if (preg_match('~^(:*\s*[*#](?:\s*[*#:])*)\s*(.*)$~', $ln, $m)) { // "*", "**", ":*" ...
             $t = conv($m[2]);
             $depth = strlen(preg_replace('~\s~', '', $m[1]));
             if ($t !== '') $lines[] = str_repeat('  ', $depth - 1) . '- ' . $t;

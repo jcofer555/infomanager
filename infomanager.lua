@@ -3600,6 +3600,8 @@ function info.MissionLog(d, key)
                 if (b >= a.base and b < a.base + 64) then r.done[b - a.base] = true end
             end
             r.cur = CurrentMission(raw, a, next(r.done) ~= nil)
+            -- Promathia: 4 bits for each path of a mission with several (3rd-5th = Louverance, Tenzen, Ulmia in 5-3).
+            if (key == 'cop' and raw[0xFFFF]) then r.status = LogU32(raw[0xFFFF], 0x14) end
             local marks = d and d.logManual and d.logManual.missions and d.logManual.missions[key] or {}
             for id, n in pairs(logNames.missions[key] or {}) do if (marks[n]) then r.done[id] = true end end
             if (a.doneType and r.cur ~= nil and r.done[r.cur]) then r.cur = nil end

@@ -78,7 +78,7 @@ end
 AddEpilogue(cop, '8-5', 850)
 LINES[#LINES + 1] = { key = 'cop', label = 'Chains of Promathia', linear = true, items = cop, intro = {
     'Open to every nation. It starts when you enter Lower Delkfutt\'s Tower.',
-    'The missions are done in order. In 5-3 (Three Paths) you finish all three paths, in any order.',
+    'The missions are done in order. In 5-3 (Three Paths) you finish all three paths, in any order; its page ticks off the steps you have done.',
     'Many fights have a level cap: check Level and the steps on each page. 7-5 opens Al\'Taieu (Sea) and Limbus.',
     'The epilogue quests need both this story and Rise of the Zilart finished.',
 } }
@@ -106,6 +106,54 @@ LINES[#LINES + 1] = { key = 'toau', label = 'Treasures of Aht Urhgan', linear = 
     'HorizonXI released this expansion on August 7th, 2026 and its wiki pages are still being filled in, so some steps may change.',
 } }
 
+-- The steps of each 5-3 path. The game keeps a number from 0 to 14 for each path (slot = which one in the log's
+-- status word): a step is done once the number reaches its first value, and 14 is the whole path.
+local PATHS = {
+    { name = 'Louverance\'s Path', slot = 2, steps = {
+        { 2, 'Talk to Despachiaire in Tavnazian Safehold (top floor, K-10).' },
+        { 3, 'Talk to Perih Vashai in Windurst Woods (K-7).' },
+        { 6, 'Take the Manaclipper from Bibiki Bay (H-7) to Purgonorgo Isle and examine the ??? Warmachine (H-11).' },
+        { 8, 'Zone into Oldton Movalpolos for a cutscene.' },
+        { 9, 'Win A Century of Hardship at Mine Shaft #2716 (level 60 cap).', {
+            'Easiest way there: trade a Snow Lily to Tarnotik in Oldton Movalpolos (K-10). It works once you are on 5-3.',
+            'Or trade 2,000 gil to Twinkbrix in Oldton Movalpolos (E-13). You need the key item Shaft Gate Operating Dial, won by gambling with him (10,000 gil is about a 1 in 2 chance).',
+            'Or walk through Newton Movalpolos to L-8: it takes 4 people for the rusty levers, and Firesand for the furnaces.',
+            'A Shaft 2716 Operating Lever key item is lost if Twinkbrix or Tarnotik teleports you.' } },
+        { 11, 'Talk to Cid in the Metalworks (H-8).' },
+        { 12, 'Trade a Gold Key to the Mine Shaft #2716 entrance for a cutscene.', {
+            'Gold Keys drop from the lower level Moblins in Newton Movalpolos. Each person needs one, and another way back to the entrance.' } },
+        { 14, 'Talk to Cid again to finish this path.' },
+    } },
+    { name = 'Tenzen\'s Path', slot = 3, steps = {
+        { 2, 'Check the ??? in La Theine Plateau (G-6) until you see the cutscene with Tenzen.' },
+        { 3, 'Enter Pso\'Xja from the Beaucedine Glacier tower at J-8 (level 50 cap), pass the 16 stone doors and check the Avatar Gate (H-8).' },
+        { 5, 'Talk to Monberaux in Upper Jeuno (G-10) for the Envelope from Monberaux.' },
+        { 6, 'Talk to Pherimociel in Ru\'Lude Gardens (G-6).' },
+        { 8, 'Check the ??? just outside Upper Jeuno in Batallia Downs twice, for the Delkfutt Recognition Device.' },
+        { 9, 'Lower Delkfutt\'s Tower, first floor: touch the north Cermet Door (H-5), beat Disaster Idol, then check the door again.' },
+        { 11, 'Enter Pso\'Xja from the Beaucedine Glacier tower at H-10 (no level cap) for a cutscene.' },
+        { 12, 'Take the elevator in the middle of the maze down and check the Avatar Gate.' },
+        { 14, 'Talk to Cid in the Metalworks (H-8) to finish this path.' },
+    } },
+    { name = 'Ulmia\'s Path', slot = 4, steps = {
+        { 2, 'Talk to Hinaree in Southern San d\'Oria (B-6, upstairs in the manor, door on the right).' },
+        { 3, 'Zone into Port San d\'Oria for a cutscene.' },
+        { 4, 'Talk to Chasalvige in Northern San d\'Oria (L-6, first door on the left in the cathedral).' },
+        { 6, 'Talk to Kerutoto in Windurst Waters (south map, J-8).' },
+        { 7, 'Talk to Yoran-Oran in Windurst Walls (E-5) until he mentions Attohwa Chasm.' },
+        { 8, 'Win Head Wind in Boneyard Gully, from Attohwa Chasm (level 50 cap).' },
+        { 9, 'Win Flames for the Dead in Bearclaw Pinnacle, from Uleguerand Range J-9 (level 60 cap).' },
+        { 14, 'Talk to Cid in the Metalworks (H-8) to finish this path.' },
+    } },
+}
+-- A path's number: 14 once 6-1 is reached, 0 before 5-3, nil when the log doesn't say.
+local function PathStatus(log, p)
+    if (log.cur == nil) then return nil end
+    if (log.cur ~= 530) then return log.cur >= 578 and 14 or 0 end
+    if (log.status == nil) then return nil end
+    return math.floor(log.status / 16 ^ p.slot) % 16
+end
+
 local START = 0 -- the "How these missions work" page at the top of the list
 -- S.sel is an index in the line's items (or START); S.auto is the character and line it was picked for.
 local S = { line = nil, char = nil, sel = START, auto = nil, search = { '' }, page = nil, lines = {}, toTop = false }
@@ -130,7 +178,10 @@ local function Progress(d, n)
     for i, m in ipairs(line.items) do
         if (m.quest) then st[i] = info.QuestState(d, m.quest[1], m.quest[2])
         elseif (m.side) then
-            if (top >= 578) then st[i] = 'done' end -- a path of 5-3: only sure once 6-1 is reached
+            for _, p in ipairs(PATHS) do
+                local v = (p.name == m.name) and PathStatus(log, p) or 0
+                if (v >= 14) then st[i] = 'done' elseif (v > 0) then st[i] = 'current' end
+            end
         else
             total = total + 1
             local first, last = m.ids[1], m.ids[#m.ids]
@@ -207,13 +258,55 @@ local function DrawList(n, st)
             if (col) then imgui.PushStyleColor(ImGuiCol_Text, col) end
             if (imgui.Selectable((m.side and '    ' or '') .. Name(n, i) .. '##nm' .. i, S.sel == i)) then Select(i) end
             if (col) then imgui.PopStyleColor(1) end
-            if (st[i] and imgui.IsItemHovered()) then imgui.SetTooltip(st[i] == 'done' and 'Completed' or (m.quest and 'You are on this quest' or 'You are on this mission')) end
+            if (st[i] and imgui.IsItemHovered()) then imgui.SetTooltip(st[i] == 'done' and 'Completed' or (m.quest and 'You are on this quest' or m.side and 'You have started this path' or 'You are on this mission')) end
         end
     end
     if (shown == 0) then imgui.TextDisabled('No matches.') end
 end
 
-local function DrawMission(d, n)
+local function Wrapped(col, text)
+    imgui.PushTextWrapPos(0)
+    if (col) then imgui.TextColored(col, text) else imgui.Text(text) end
+    imgui.PopTextWrapPos()
+end
+
+-- Above the wiki page of 5-3 and its paths: every step, with the ones the game says you have done.
+local function DrawPaths(n, log)
+    local item = LINES[n].items[S.sel]
+    if (LINES[n].key ~= 'cop' or item.no ~= '5-3') then return end
+    for _, p in ipairs(PATHS) do
+        if (not item.side or item.name == p.name) then
+            local v = PathStatus(log, p)
+            local on = log.cur == 530 and v ~= nil
+            local word = (v == nil and 'progress not known yet') or (v >= 14 and 'done') or (v > 0 and 'started') or 'not started'
+            imgui.TextColored((v or 0) >= 14 and GREEN or (v or 0) > 0 and ORANGE or GOLD, p.name .. ': ' .. word)
+            if (not item.side) then
+                imgui.SameLine()
+                if (imgui.SmallButton('Open##nmpath' .. p.slot)) then
+                    for i, m in ipairs(LINES[n].items) do if (m.name == p.name) then Select(i) end end
+                end
+            end
+            imgui.Separator()
+            local nextShown = false
+            for _, s in ipairs(p.steps) do
+                local done = (v or 0) >= s[1]
+                local isNext = on and not done and not nextShown
+                if (isNext) then nextShown = true end
+                Wrapped(done and GREEN or isNext and ORANGE or nil, (done and '[x] ' or '[  ] ') .. s[2] .. (isNext and '  (next)' or ''))
+                if (s[3] and item.side) then
+                    imgui.Indent(info.Px(24))
+                    for _, t in ipairs(s[3]) do Line(t) end
+                    imgui.Unindent(info.Px(24))
+                end
+            end
+            imgui.Spacing()
+        end
+    end
+    imgui.TextDisabled('Steps are ticked from the game\'s mission log.')
+    imgui.Spacing(); imgui.Separator()
+end
+
+local function DrawMission(d, n, log)
     if (S.toTop) then S.toTop = false; imgui.SetScrollY(0) end
     if (S.sel == START) then DrawStart(n); return end
     local title = Title(n, S.sel)
@@ -222,6 +315,8 @@ local function DrawMission(d, n)
         return
     end
     if (S.page ~= title) then S.page, S.lines = title, info.guides.PageLines(title) end
+    DrawPaths(n, log)
+    if (Title(n, S.sel) ~= title) then return end -- Open was pressed: the path is drawn next frame
     info.guides.DrawPage(d, title, S.lines, GoTo)
 end
 
@@ -270,7 +365,7 @@ local function Draw(d)
     if (info.BeginChild('##nmlist', wide and { info.Px(250), 0 } or { 0, info.Px(170) }, true)) then DrawList(n, st) end
     imgui.EndChild()
     if (wide) then imgui.SameLine() end
-    if (info.BeginChild('##nmpage', { 0, 0 }, true)) then DrawMission(d, S.line) end
+    if (info.BeginChild('##nmpage', { 0, 0 }, true)) then DrawMission(d, S.line, log) end
     imgui.EndChild()
 end
 
