@@ -425,7 +425,8 @@ local function BagRows()
     end
     return rows
 end
--- The window keeps its bottom edge where you put it (S.bags.b) and grows or shrinks upward.
+-- The window keeps its bottom edge where you put it (S.bags.b) and grows or shrinks upward, or its
+-- top edge (S.bags.y) and grows downward (C.GrowsDown, picked in Settings).
 -- It follows the window while you drag it (so letting go never snaps it back) and writes the
 -- file once the mouse is up.
 local bagsDirty = false
@@ -442,9 +443,16 @@ local function SavePos()
     -- a reload could be saved as a new spot, so the window crept between reloads.)
     bagsFrames = bagsFrames + 1
     if (S.bags.b == nil and not bagsMoving and bagsFrames > 3) then S.bags.b = b; bagsDirty = true end
-    if (bagsMoving and (math.abs(wx - (S.bags.x or 0)) > 0.5 or math.abs(b - (S.bags.b or 0)) > 0.5)) then
-        S.bags.x, S.bags.y, S.bags.b = wx, wy, b
-        bagsDirty = true
+    local down = C.GrowsDown('bags')
+    local edge, saved = down and wy or b, down and S.bags.y or S.bags.b
+    if (bagsMoving) then
+        if (math.abs(wx - (S.bags.x or 0)) > 0.5 or math.abs(edge - (saved or 0)) > 0.5) then
+            S.bags.x, S.bags.y, S.bags.b = wx, wy, b
+            bagsDirty = true
+        end
+    elseif (bagsFrames > 3) then
+        -- The edge that moves is kept current, so changing the direction leaves the window in place.
+        if (down) then S.bags.b = b else S.bags.y = wy end
     end
     if (bagsDirty and not imgui.IsMouseDown(0)) then bagsDirty = false; Save() end
 end
@@ -455,8 +463,9 @@ local function DrawBags()
     -- Without Shift it is pinned to its spot every frame, so a plain drag can't move it.
     local okS, shift = pcall(function() return imgui.GetIO().KeyShift end)
     bagsMoving = (okS and shift == true) or (bagsMoving and imgui.IsMouseDown(0))
-    if (S.bags.b == nil) then
-        -- Older saves have the top edge: place it once, then its bottom edge is remembered.
+    if (S.bags.b == nil or C.GrowsDown('bags')) then
+        -- Growing down: the top edge stays put. (Older saves only have the top edge too: placed by
+        -- it once, then the bottom edge is remembered.)
         if (bagsFirst or not bagsMoving) then imgui.SetNextWindowPos({ S.bags.x, S.bags.y }, ImGuiCond_Always) end
     elseif (bagsFirst or not bagsMoving) then
         imgui.SetNextWindowPos({ S.bags.x, S.bags.b }, ImGuiCond_Always, { 0, 1 })
@@ -643,6 +652,8 @@ local function DrawSettings()
     imgui.SameLine()
     if (imgui.SmallButton('Reset position##bagspos')) then S.bags.x, S.bags.y, S.bags.b = 420, 300, nil; bagsFirst = true; bagsFrames = 0; Save() end
     Check('Show free slots instead of used / max', S.bags, 'free')
+    C.GrowCombo('bags', 'Grow direction')
+    C.Tip('Up: the bottom edge stays where you put it. Down: the top edge does.\nThe other windows are in Settings > General > Windows.')
     imgui.Text('Bags to show:')
     imgui.SameLine(); imgui.TextDisabled('(a bag you haven\'t unlocked is left out; Safe 2 shows only when something is in it)')
     for i, b in ipairs(C.BAGS) do
@@ -826,6 +837,7 @@ local function DrawBagsR()
         local b = S.bags
         b.on, b.show, b.t1, b.t2, b.free, b.order = true, { [0] = true, [5] = true, [6] = true, [7] = true, [8] = true }, 75, 90, false, nil
         b.c0, b.c1, b.c2 = { 1, 1, 1, 1 }, { 1.0, 0.75, 0.3, 1 }, { 1.0, 0.35, 0.35, 1 }
+        C.SetGrow('bags', false)
         Save()
     end, 'the Bags window options')
 end

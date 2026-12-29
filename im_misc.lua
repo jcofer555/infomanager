@@ -1856,9 +1856,12 @@ M.settings = {
         imgui.Separator()
         imgui.Text('Layers')
         C.LayerSettings()
+        imgui.Separator()
+        imgui.Text('Grow direction')
+        C.GrowSettings()
         C.ResetButton('layers', function()
             local ws = info.windowSettings or {}
-            ws.layer, ws.onTop = nil, nil
+            ws.layer, ws.onTop, ws.grow = nil, nil, nil
             info.windowSettings = ws
             info.SaveWindowSettings()
         end)

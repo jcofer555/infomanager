@@ -8775,9 +8775,11 @@ local function DrawTallyWindow()
         local w, h = 0, 0
         for _, l in ipairs(rows) do w = math.max(w, LW(l)); h = h + LH(l) end
         w = w + (extraW or 0)
-        -- The bottom edge stays put (gb / ib): rows coming and going grow or shrink it upward.
+        -- The bottom edge stays put (gb / ib / kb): rows coming and going grow or shrink it upward.
+        -- Set to grow down (Settings > General > Windows), the top edge (gy / iy / ky) stays put instead.
         local posB = (which == 'gil') and 'gb' or ((which == 'cool') and 'kb' or 'ib')
         if (tallyPos[posB] == nil) then tallyPos[posB] = tallyPos[posY] + h; SaveTallyPos() end
+        if (info.C and info.C.GrowsDown and info.C.GrowsDown(lk)) then tallyPos[posB] = tallyPos[posY] + h end
         local x, y = tallyPos[posX], tallyPos[posB] - h
         tallyPos[posY] = y
         if (tallyDrag ~= nil and tallyDrag.which == which) then

@@ -889,6 +889,37 @@ function C.LayerSettings()
         end
     end
 end
+-- Which way a list window grows as rows come and go (Settings > General > Windows): up (the default,
+-- its bottom edge stays put) or down (its top edge stays put). Saved in window_settings.lua as
+-- grow[key] = 'down'; the keys are the same as in C.LAYER_WINDOWS.
+C.GROW_WINDOWS = {
+    { 'bags', 'Bags window' }, { 'gilwin', 'Gil window' }, { 'itemswin', 'Items window' }, { 'coolwin', 'Cooldowns window' },
+}
+function C.GrowsDown(key)
+    local g = (info.windowSettings or {}).grow
+    return type(g) == 'table' and g[key] == 'down'
+end
+function C.SetGrow(key, down)
+    info.windowSettings = info.windowSettings or {}
+    local ws = info.windowSettings
+    ws.grow = type(ws.grow) == 'table' and ws.grow or {}
+    ws.grow[key] = down and 'down' or nil
+    if (info.SaveWindowSettings ~= nil) then pcall(info.SaveWindowSettings) end
+end
+function C.GrowCombo(key, label)
+    local down = C.GrowsDown(key)
+    imgui.SetNextItemWidth(info.Px(140))
+    if (imgui.BeginCombo(label .. '##grow' .. key, down and 'Down' or 'Up')) then
+        if (imgui.Selectable('Up##grow' .. key, not down)) then C.SetGrow(key, false) end
+        if (imgui.Selectable('Down##grow' .. key, down)) then C.SetGrow(key, true) end
+        imgui.EndCombo()
+    end
+end
+function C.GrowSettings()
+    imgui.TextDisabled('Which way each window grows when its list gets longer.')
+    imgui.TextDisabled('Up: the bottom edge stays where you put it. Down: the top edge does.')
+    for _, w in ipairs(C.GROW_WINDOWS) do C.GrowCombo(w[1], w[2]) end
+end
 function C.Green(text) imgui.TextColored({ 0.45, 1.0, 0.45, 1.0 }, text) end
 function C.Red(text) imgui.TextColored({ 1.0, 0.45, 0.45, 1.0 }, text) end
 function C.Orange(text) imgui.TextColored({ 1.0, 0.75, 0.3, 1.0 }, text) end
