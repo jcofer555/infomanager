@@ -388,7 +388,7 @@ local function Draw(d)
         for i, x in ipairs(LINES) do if (x.key == home) then S.line = i end end
     end
     -- A mission clicked in the Key item window.
-    local jump = info.guides.TakeMissionJump()
+    local jump = info.guides.TakePage('missions')
     if (jump ~= nil and Show(jump)) then S.status, S.search[1] = 1, '' end
     -- The same three boxes as the Quests tab.
     local LX = 110

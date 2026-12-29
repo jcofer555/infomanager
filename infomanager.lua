@@ -3629,15 +3629,58 @@ function info.QuestState(d, key, id)
     end
     return nil
 end
--- Mark done / Unmark for the Missions tab. ids: the mission's (or quest's) numbers in the log; the first is marked.
+-- The Quests tab's data (im_quests.lua): { known = the log has been received, { key, label, done = how many are
+-- completed, quests = { { id, name, label, title = wiki page or nil, current, done, marked } } A-Z } }. Quests that
+-- are neither in the log nor on the HorizonXI wiki (expansions that aren't out) are left out.
+function info.QuestList(d)
+    local raw = (d and d.logFlags) or {}
+    local out = { known = false }
+    info.questTitles = info.questTitles or {} -- wiki page (or false) of each quest: the wiki data doesn't change while loaded
+    for _, a in ipairs(QuestAreas) do
+        if (raw[a.cur] or raw[a.done]) then out.known = true end
+        local cur, done, ids = {}, {}, {}
+        for _, x in ipairs({ { a.cur, cur }, { a.done, done } }) do
+            for _, b in ipairs(raw[x[1]] and LogBits(raw[x[1]], 0) or {}) do
+                if (a.maxId == nil or b <= a.maxId) then x[2][b] = true; ids[b] = true end
+            end
+        end
+        local names = logNames.quests[a.key] or {}
+        for id, n in pairs(names) do if (n ~= 'None') then ids[id] = true end end
+        local marks = d and d.logManual and d.logManual.quests and d.logManual.quests[a.key] or {}
+        local titles = info.questTitles[a.key] or {}
+        info.questTitles[a.key] = titles
+        local g = { key = a.key, label = a.label, done = 0, quests = {} }
+        for id in pairs(ids) do
+            local n = names[id] or ('Quest #' .. id)
+            if (titles[id] == nil) then titles[id] = info.guides.Find('quests', a.key, n) or false end
+            local t = titles[id] or nil
+            if (t or cur[id] or done[id] or marks[n]) then
+                local q = { id = id, name = n, label = t or n, title = t, current = cur[id], done = done[id] or marks[n],
+                    marked = marks[n] and not done[id] }
+                if (q.marked) then q.current = nil end
+                if (q.done) then g.done = g.done + 1 end
+                g.quests[#g.quests + 1] = q
+            end
+        end
+        table.sort(g.quests, function(x, y)
+            local lx, ly = x.label:lower(), y.label:lower()
+            if (lx ~= ly) then return lx < ly end
+            return x.id < y.id
+        end)
+        if (#g.quests > 0) then out[#out + 1] = g end
+    end
+    return out
+end
+-- Mark done / Unmark for the Quests and Missions tabs. ids: the mission's (or quest's) numbers in the log; the first is marked.
 function info.MarkLog(d, kind, key, ids, on)
     local names = logNames[kind][key] or {}
+    local function N(id) return names[id] or ((kind == 'quests' and 'Quest #' or 'Mission #') .. id) end
     d.logManual = d.logManual or {}
     d.logManual[kind] = d.logManual[kind] or {}
     local marks = d.logManual[kind][key] or {}
     d.logManual[kind][key] = marks
-    for _, id in ipairs(ids) do if (names[id]) then marks[names[id]] = nil end end
-    if (on and names[ids[1]]) then marks[names[ids[1]]] = true end
+    for _, id in ipairs(ids) do marks[N(id)] = nil end
+    if (on) then marks[N(ids[1])] = true end
     SaveInfo()
 end
 
@@ -3793,12 +3836,15 @@ info.guides = (function()
 
     -- Wiki page title for a log entry, or nil.
     local NATIONS = { sandoria = true, bastok = true, windurst = true }
+    -- Quests whose name in the log doesn't lead to their own page.
+    local PAGES = { cursesfoiledagain1 = 'Curses, Foiled Again!', themooglepicnic = 'The Moogle\'s Picnic!' }
     local function Find(kind, areaKey, name)
         local g = Load()
         if (not g) then return nil end
         local n = Squash(name)
+        if (kind == 'quests' and PAGES[n] and g.pages[PAGES[n]]) then return PAGES[n] end
         local cands = {}
-        if (kind == 'quests' and NATIONS[areaKey]) then cands[#cands + 1] = n .. areaKey end
+        if (kind == 'quests') then cands[#cands + 1] = n .. areaKey end
         cands[#cands + 1] = n
         cands[#cands + 1] = (n:gsub('%d+$', ''))
         for nat in pairs(NATIONS) do cands[#cands + 1] = (n:gsub(nat .. '%d*$', '')) end
@@ -3944,8 +3990,8 @@ info.guides = (function()
         return imgui.IsItemHovered() and imgui.IsMouseDoubleClicked(0)
     end
 
-    -- One page: header fields, key items and the steps (the Walkthrough window and the Missions
-    -- tab). onGo(title) opens the page picked at Previous / Next.
+    -- One page: header fields, key items and the steps (the Walkthrough window and the Quests
+    -- and Missions tabs). onGo(title) opens the page picked at Previous / Next.
     local function DrawPage(d, title, lines, onGo)
         local g = Load()
         if (not g) then return end
@@ -4141,9 +4187,9 @@ info.guides = (function()
         LogFilter[kind].status, LogFilter[kind].area = 1, 1
         G.jump = nil
     end
-    -- The Missions tab's version: the page title to show, or nil.
-    local function TakeMissionJump()
-        if (G.jump == nil or G.jump.kind ~= 'missions') then return nil end
+    -- The version for the Quests and Missions tabs: the page title to show, or nil.
+    local function TakePage(kind)
+        if (G.jump == nil or G.jump.kind ~= kind) then return nil end
         local t = G.jump.title
         G.jump = nil
         return t
@@ -4153,9 +4199,9 @@ info.guides = (function()
     end
 
     return { OpenEntry = OpenEntry, DrawGuideWindow = DrawGuideWindow, DrawKIWindow = DrawKIWindow,
-        OpenKI = OpenKI, TabFlags = TabFlags, TakeJump = TakeJump, TakeMissionJump = TakeMissionJump,
+        OpenKI = OpenKI, TabFlags = TabFlags, TakeJump = TakeJump, TakePage = TakePage,
         IsHighlighted = IsHighlighted, DoubleClickRow = DoubleClickRow, Find = Find,
-        -- For the Missions tab: one page's data (nil if missing), its lines, drawing it, opening it in the window.
+        -- For the Quests and Missions tabs: one page's data (nil if missing), its lines, drawing it, opening it in the window.
         Page = function(title) local g = Load(); return g and g.pages[title] or nil end,
         PageLines = PageLines, DrawPage = DrawPage, Open = Open,
         Has = function(name) return Load() and KIIndex()[SquashKI(name)] ~= nil end,
@@ -7388,9 +7434,10 @@ local function DrawInfoWindow()
                         end
                     end
                     local function LogTab(name, kind, areas)
-                        -- Missions is drawn by im_missions.lua (the plain list is only for when that file is missing).
+                        -- Drawn by im_quests.lua / im_missions.lua (the plain list is only for when that file is missing).
                         local function Body(dd)
-                            if (kind == 'missions' and info.DrawMissions) then info.DrawMissions(dd) else DrawLog(dd, kind, areas) end
+                            local draw = (kind == 'missions') and info.DrawMissions or (kind == 'quests') and info.DrawQuests
+                            if (draw) then draw(dd) else DrawLog(dd, kind, areas) end
                         end
                         info.tabContent[name] = Body
                         return function(dd)
@@ -9605,7 +9652,7 @@ function info.DrawModTab(t, d)
 end
 function info.LoadMods()
     local files = { 'im_common.lua', 'im_items.lua', 'im_fame.lua', 'im_combat.lua', 'im_history.lua', 'im_social.lua', 'im_events.lua', 'im_chathist.lua', 'im_parties.lua', 'im_combatlog.lua', 'im_abilitylog.lua',
-        'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_missions.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_timers.lua', 'im_lists.lua', 'im_synthmenu.lua', 'im_synth.lua', 'im_charcheck.lua', 'im_dbox.lua', 'im_enm.lua', 'im_warps.lua', 'im_binds.lua', 'im_misc.lua', 'im_ticks.lua', 'im_loginwait.lua', 'im_gearcopy.lua', 'im_arrange.lua', 'im_sync.lua', 'im_seek.lua', 'im_winpos.lua' }
+        'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_missions.lua', 'im_quests.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_timers.lua', 'im_lists.lua', 'im_synthmenu.lua', 'im_synth.lua', 'im_charcheck.lua', 'im_dbox.lua', 'im_enm.lua', 'im_warps.lua', 'im_binds.lua', 'im_misc.lua', 'im_ticks.lua', 'im_loginwait.lua', 'im_gearcopy.lua', 'im_arrange.lua', 'im_sync.lua', 'im_seek.lua', 'im_winpos.lua' }
     local base = (addon ~= nil and type(addon.path) == 'string') and addon.path or (AshitaCore:GetInstallPath() .. 'addons\\infomanager\\')
     for _, f in ipairs(files) do
         local chunk, err = loadfile(base .. f)
