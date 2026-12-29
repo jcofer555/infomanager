@@ -3586,26 +3586,41 @@ function info.LogStatusMap(d, kind)
     return out, cop
 end
 
--- One nation's missions by their number in the game's log, for the Nation Missions tab (im_missions.lua):
--- done[id], the current id (home nation only), known = the log has been received, home = your nation's key.
-function info.NationMissions(d, key)
+-- One mission line by its numbers in the game's log, for the Mission Guide tab (im_missions.lua): done[id]
+-- (Promathia has no completed list), the current id, known = the log has been received, home = your nation's key.
+function info.MissionLog(d, key)
     local raw = (d and d.logFlags) or {}
     local r = { done = {}, cur = nil, known = false, home = nil }
     local nation = raw[0xFFFF] and LogU32(raw[0xFFFF], 0x04) or (d and d.rank and d.rank.nation)
     for _, a in ipairs(MissionAreas) do
         if (a.nation ~= nil and a.nation == nation) then r.home = a.key end
-        if (a.nation ~= nil and a.key == key) then
-            r.known = raw[a.doneType] ~= nil
-            for _, b in ipairs(r.known and LogBits(raw[a.doneType], 0) or {}) do
+        if (a.key == key) then
+            r.known = raw[a.doneType or 0xFFFF] ~= nil
+            for _, b in ipairs((a.doneType and r.known) and LogBits(raw[a.doneType], 0) or {}) do
                 if (b >= a.base and b < a.base + 64) then r.done[b - a.base] = true end
             end
+            r.cur = CurrentMission(raw, a, next(r.done) ~= nil)
             local marks = d and d.logManual and d.logManual.missions and d.logManual.missions[key] or {}
             for id, n in pairs(logNames.missions[key] or {}) do if (marks[n]) then r.done[id] = true end end
-            r.cur = CurrentMission(raw, a, false)
-            if (r.cur ~= nil and r.done[r.cur]) then r.cur = nil end
+            if (a.doneType and r.cur ~= nil and r.done[r.cur]) then r.cur = nil end
         end
     end
     return r
+end
+-- One quest in the saved log: 'done', 'current' or nil.
+function info.QuestState(d, key, id)
+    local raw = (d and d.logFlags) or {}
+    for _, a in ipairs(QuestAreas) do
+        if (a.key == key) then
+            local marks = d and d.logManual and d.logManual.quests and d.logManual.quests[key] or {}
+            local name = logNames.quests[key] and logNames.quests[key][id]
+            if (name ~= nil and marks[name]) then return 'done' end
+            for _, x in ipairs({ { a.done, 'done' }, { a.cur, 'current' } }) do
+                for _, b in ipairs(raw[x[1]] and LogBits(raw[x[1]], 0) or {}) do if (b == id) then return x[2] end end
+            end
+        end
+    end
+    return nil
 end
 
 local function DrawLog(d, kind, areas)
@@ -3911,7 +3926,7 @@ info.guides = (function()
         return imgui.IsItemHovered() and imgui.IsMouseDoubleClicked(0)
     end
 
-    -- One page: header fields, key items and the steps (the Walkthrough window and the Nation Missions
+    -- One page: header fields, key items and the steps (the Walkthrough window and the Mission Guide
     -- tab). onGo(title) opens the page picked at Previous / Next.
     local function DrawPage(d, title, lines, onGo)
         local g = Load()
@@ -4115,7 +4130,7 @@ info.guides = (function()
     return { OpenEntry = OpenEntry, DrawGuideWindow = DrawGuideWindow, DrawKIWindow = DrawKIWindow,
         OpenKI = OpenKI, TabFlags = TabFlags, TakeJump = TakeJump,
         IsHighlighted = IsHighlighted, DoubleClickRow = DoubleClickRow, Find = Find,
-        -- For the Nation Missions tab: one page's data (nil if missing), its lines, drawing it, opening it in the window.
+        -- For the Mission Guide tab: one page's data (nil if missing), its lines, drawing it, opening it in the window.
         Page = function(title) local g = Load(); return g and g.pages[title] or nil end,
         PageLines = PageLines, DrawPage = DrawPage, Open = Open,
         Has = function(name) return Load() and KIIndex()[SquashKI(name)] ~= nil end,
@@ -6226,8 +6241,8 @@ local TAB_WORK = {
     ['Metrics'] = 'the damage parser running in the background',
     ['Currencies'] = 'saving currencies from the Currencies menus',
     ['Key Items'] = 'saving key items (unless Resets, To-Do, Trials or Battlefields is still on)',
-    ['Quests'] = 'saving the quest log (unless Missions, Nation Missions, Jobs, Trials or Battlefields is still on)',
-    ['Missions'] = 'saving the mission log (unless Quests, Nation Missions, Jobs, Trials or Battlefields is still on)',
+    ['Quests'] = 'saving the quest log (unless Missions, Mission Guide, Jobs, Trials or Battlefields is still on)',
+    ['Missions'] = 'saving the mission log (unless Quests, Mission Guide, Jobs, Trials or Battlefields is still on)',
     ['Skills'] = 'reading skill-ups from chat',
     ['Rank'] = 'reading fame from chat (unless Skills is still on)',
     ['Status'] = 'the auto /checkparam and last-mob tracking',
@@ -9341,7 +9356,7 @@ function info.ModCommand(cmd, args, e)
 end
 -- ----- Arrange tabs (Settings > General > Arrange tabs, im_arrange.lua) -----
 -- Names shown for tabs whose saved name differs (the old Items tab is Owned inside Items).
-info.TAB_LABELS = { ['Items'] = 'Owned' }
+info.TAB_LABELS = { ['Items'] = 'Owned', ['Nation Missions'] = 'Mission Guide' }
 -- Your own names for tabs (Settings > General > Arrange tabs > Rename): window_settings tabLabels[name].
 function info.TabLabel(n)
     local own = (info.windowSettings or {}).tabLabels

@@ -128,6 +128,7 @@ foreach (expandPages(wiki_texts(array_unique(array_merge($qTitles, $mTitles)))) 
     if (preg_match('~^\s*#redirect~i', $text) || preg_match('~\{\{\s*delete~i', $text)) continue;
     $text = preg_replace('~<!--.*?-->~s', '', $text);
     $text = preg_replace('~<(s|strike|del)>.*?</\1>~s', '', $text); // struck out: no longer true
+    $text = preg_replace('~<(div|span)\s+class="toaulive">.*?</\1>~s', '', $text); // "Coming soon" notes the wiki hides since Aht Urhgan opened
     $p = ['h' => [], 'pv' => [], 'nx' => [], 'k' => [], 'n' => ''];
     $hdrBody = null;
     foreach (HEADERS as $hn) { $hdrBody = wiki_template($text, $hn); if ($hdrBody !== null) break; }
