@@ -104,7 +104,12 @@ info.timers = {
     end,
     Remove = function(id)
         for i, t in ipairs(S.list) do
-            if (t.auto == id) then table.remove(S.list, i); Save(); return end
+            if (t.auto == id) then
+                table.remove(S.list, i)
+                if (F.edit == i) then F.edit = nil elseif (F.edit and F.edit > i) then F.edit = F.edit - 1 end
+                Save()
+                return
+            end
         end
     end,
     -- A repeating timer owned by the Reminders tab (Effects Reminders set to "Use as a timer"). Call it

@@ -784,11 +784,12 @@ function M.ShareHighwind(a, ch, toName)
         for _, n in ipairs(order) do parts[#parts + 1] = '{' .. n .. '} ' .. When(n) end
         msg = 'HW ' .. table.concat(parts, ', ')
     end
+    msg = msg:gsub('%s+', ' ') -- before converting: an auto-translate phrase can hold bytes that look like spaces
     if (info.autotrans ~= nil) then
         local ok, conv = pcall(info.autotrans.Convert, msg)
         if (ok and type(conv) == 'string') then msg = conv end
     end
-    C.Queue(pre .. ' ' .. msg:gsub('%s+', ' '))
+    C.Queue(pre .. ' ' .. msg)
     return true
 end
 -- A Share button for one airship that pops up where to send it (Party, Linkshell, ... or a tell).
@@ -1086,6 +1087,7 @@ M.text_in = function(e)
     if (not info.settings.Tab('Resets')) then return end
     local msg = e.message_modified or e.message
     if (type(msg) ~= 'string' or not msg:find('defeats the Highwind', 1, true)) then return end
+    if (info.ChatModes[(e.mode or 0) % 256]) then return end -- players talking
     local low = msg:gsub('[\30\31].', '')
     if (not low:find('defeats the Highwind%.')) then return end
     if (os.time() - hwSeen < 60) then return end -- one kill can print more than once

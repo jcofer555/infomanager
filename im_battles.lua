@@ -239,6 +239,7 @@ end
 
 M.text_in = function(e)
     if (not info.settings.Tab('HAAP')) then return end
+    if (info.ChatModes[(e.mode or 0) % 256]) then return end -- players talking
     local line = C.CleanText(e.message_modified or e.message or '')
     -- Talking to HAAP.I in Selbina: "HAAP.I : You currently have 4 Points!" is your total.
     local total = line:find('HAAP', 1, true) and line:match('[Yy]ou currently have%s+(%d[%d,]*)%s+[Pp]oints?')

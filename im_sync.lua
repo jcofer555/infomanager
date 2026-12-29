@@ -128,9 +128,13 @@ local function Read(text)
     return data
 end
 
+local lastImport = nil -- read once (importing and undoing both reload the addon); false = none
 local function Backups()
-    local last = C.Load('sync_last.lua')
-    return (type(last) == 'table' and type(last.stamp) == 'string') and last or nil
+    if (lastImport == nil) then
+        local last = C.Load('sync_last.lua')
+        lastImport = (type(last) == 'table' and type(last.stamp) == 'string') and last or false
+    end
+    return lastImport or nil
 end
 
 local function Reload() AshitaCore:GetChatManager():QueueCommand(1, '/addon reload infomanager') end

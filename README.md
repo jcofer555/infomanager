@@ -60,7 +60,7 @@ These are **mock-ups**, not in-game screenshots: they are drawn in HTML to show 
 
 | | |
 |---|---|
-| ![Main window: header with Total gil (click to switch to the character's gil), the tab bar and the Status tab](docs/screenshots/example_main.png) | ![Show / Hide bar](docs/screenshots/example_bar.png) |
+| ![Main window: header with the game and local time, Total gil (click to switch to the character's gil), the rows of tabs and the Status tab](docs/screenshots/example_main.png) | ![Show / Hide bar](docs/screenshots/example_bar.png) |
 | ![Items tab with its Owned and Lookup subtabs](docs/screenshots/example_items.png) | ![Lists tab with To-Do, Friends and Blacklist subtabs](docs/screenshots/example_lists.png) |
 | ![Settings > General > Arrange tabs: tab order, combined tabs, order inside tabs](docs/screenshots/example_arrange.png) | ![Settings > Gil: gil session and the above / below alerts](docs/screenshots/example_gil.png) |
 | ![Reminders > Effects: Only tell me when it wears off, Counts as on, Ding! option, the wore-off popup and the Ding! button](docs/screenshots/example_effects.png) | ![Resets tab: Eco nations with the Yell LFP choice, ENM key items with their chat options, Highwind](docs/screenshots/example_resets.png) |
@@ -68,7 +68,8 @@ These are **mock-ups**, not in-game screenshots: they are drawn in HTML to show 
 | ![Clock with the map grid square and the ring compass](docs/screenshots/example_clock.png) | ![Item reminder popup and the Bags window](docs/screenshots/example_reminder.png) |
 | ![Timers tab](docs/screenshots/example_timers.png) | ![Trials tab with finished trials](docs/screenshots/example_trials.png) |
 | ![Rank tab: nation and rank bar, reputation bars, Settings popup and the fame NPC hover](docs/screenshots/example_rank.png) | ![History tab, Chat: each channel and speaker name in its color](docs/screenshots/example_history.png) |
-| ![Warps tab: teleports and outpost warps, ticked for you from key items, supply runs and gate guards](docs/screenshots/example_warps.png) | |
+| ![Warps tab: teleports and outpost warps, ticked for you from key items, supply runs and gate guards](docs/screenshots/example_warps.png) | ![Missions tab: the list on the left and the walkthrough on the right (the Quests tab looks the same)](docs/screenshots/example_missions.png) |
+| ![Skillchains tab: every closer for an opener and the skillchain it makes](docs/screenshots/example_skillchains.png) | |
 
 ### Show and Hide
 
@@ -88,18 +89,18 @@ These are two small windows drawn behind other windows: the **Gil window** (Gil,
 - Shihei and Shinobi-Tabi (green above 20, orange from 6 to 20, red at 5 or fewer)
 - Instant Warp and Instant Reraise
 - Chariot Band (3 charges), Emperor Band (5 charges) and Empress Band (10 charges). A ring only shows if you own it.
-
-**Synthesis window:** the recipes you added on the Synthesis tab, each with how many you can make and, for the crystal and every ingredient, how many are in your inventory out of how many one synth takes (green = enough, orange = enough counting your other bags, red = short). It turns on when you add your first recipe, and only appears while there is a recipe to list (with **Only what I can make now** on, that means one you have the ingredients for). Show or hide it with the **Synthesis** button on the Show / Hide bar, a Bindings shortcut, or `/info synth`; Shift + drag to move it (saved per character); its layer and text size are set like every other window's.
-
-**Recipe finder:** opens beside the game's own synthesis menu when you open it, and closes with it. It lists the recipes that use the items you put in (and the crystal), with what you have and still need, and narrows down with every item you add. The same filters as the Synthesis tab are at the top, and **Add an item you have** picks items by hand. **+** puts a recipe in your Synthesis window. Drag it anywhere and pull its edges to size it. The game doesn't document where that menu keeps its items, so the addon learns it from the first synth you make with 2 or more items; until then add them by hand. **Learn the synthesis menu again** on the Synthesis tab starts that over. Open it yourself with the button on the Synthesis tab, `/info recipes`, a Bindings shortcut, or its button on the Show / Hide bar (add it under Settings > Show / Hide bar). It only shows recipes: it never puts items in or starts a synth.
-
-**Cooldowns window:** the recast countdowns of your Chariot / Emperor / Empress Band, Warp Cudgel and Reraise Earring / Hairpin have their own small window (a row only while it counts down). Show or hide it with the **Cooldowns** button on the Show / Hide bar, a Bindings shortcut, or `/info cooldowns`; Shift + drag to move it (saved per character).
 - Warp Cudgel, Reraise Earring and Reraise Hairpin uses (added up across every copy you own)
 - Food rows for your current main job, always at the bottom:
   - **BST:** Tuna Sushi, with the Silent Oil colors.
   - **PLD:** Ikra Gunkan, with the Silent Oil colors.
   - **WHM and SMN:** Wizard Cookie, with the Shihei colors.
   - **NIN:** Meat Jerky and Selbina Milk, with the Silent Oil colors, and Garlic Cracker, with the Shihei colors.
+
+**Synthesis window:** the recipes you added on the Synthesis tab, each with how many you can make and, for the crystal and every ingredient, how many are in your inventory out of how many one synth takes (green = enough, orange = enough counting your other bags, red = short). It turns on when you add your first recipe, and only appears while there is a recipe to list (with **Only what I can make now** on, that means one you have the ingredients for). Show or hide it with the **Synthesis** button on the Show / Hide bar, a Bindings shortcut, or `/info synth`; Shift + drag to move it (saved per character); its layer and text size are set like every other window's.
+
+**Recipe finder:** opens beside the game's own synthesis menu when you open it, and closes with it. It lists the recipes that use the items you put in (and the crystal), with what you have and still need, and narrows down with every item you add. The same filters as the Synthesis tab are at the top, and **Add an item you have** picks items by hand. **+** puts a recipe in your Synthesis window. Drag it anywhere and pull its edges to size it. The game doesn't document where that menu keeps its items, so the addon learns it from the first synth you make with 2 or more items; until then add them by hand. **Learn the synthesis menu again** on the Synthesis tab starts that over. Open it yourself with the button on the Synthesis tab, `/info recipes`, a Bindings shortcut, or its button on the Show / Hide bar (add it under Settings > Show / Hide bar). It only shows recipes: it never puts items in or starts a synth.
+
+**Cooldowns window:** the recast countdowns of your Chariot / Emperor / Empress Band, Warp Cudgel and Reraise Earring / Hairpin have their own small window (a row only while it counts down). Show or hide it with the **Cooldowns** button on the Show / Hide bar, a Bindings shortcut, or `/info cooldowns`; Shift + drag to move it (saved per character).
 
 **Controls:**
 

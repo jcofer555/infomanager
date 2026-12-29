@@ -236,6 +236,8 @@ function C.OwnedText(id)
 end
 
 -- ----- files -----
+local LUA_WORDS = {}
+for w in ('and break do else elseif end false for function goto if in local nil not or repeat return then true until while'):gmatch('%a+') do LUA_WORDS[w] = true end
 local function ser(v, ind)
     ind = ind or ''
     local t = type(v)
@@ -255,7 +257,7 @@ local function ser(v, ind)
     local out = { '{\n' }
     local ni = ind .. '    '
     for _, k in ipairs(keys) do
-        local ks = (type(k) == 'string' and k:match('^[%a_][%w_]*$')) and k or ('[' .. ser(k) .. ']')
+        local ks = (type(k) == 'string' and k:match('^[%a_][%w_]*$') and not LUA_WORDS[k]) and k or ('[' .. ser(k) .. ']')
         out[#out + 1] = ni .. ks .. ' = ' .. ser(v[k], ni) .. ',\n'
     end
     out[#out + 1] = ind .. '}'
@@ -377,10 +379,21 @@ end
 -- imgui.SetTooltip in the addon goes through this; item tooltips (BeginTooltip) and C.DataTip don't.
 if (C.DataTip == nil) then
     local rawTip = imgui.SetTooltip
-    C.DataTip = rawTip
+    -- The game's imgui reads % in a tooltip as a format code, which shows garbage: write it as %%.
+    -- (Text that already has %% stays as it is.)
+    C.DataTip = function(s, ...)
+        if (type(s) == 'string' and select('#', ...) == 0) then s = s:gsub('%%%%', '%%'):gsub('%%', '%%%%') end
+        return rawTip(s, ...)
+    end
     imgui.SetTooltip = function(...)
         if (info.settings ~= nil and info.settings.On ~= nil and info.settings.On('tips') == false) then return end
-        return rawTip(...)
+        return C.DataTip(...)
+    end
+    -- The same for wrapped text (wiki pages have plenty of % in them).
+    imgui.TextWrapped = function(s)
+        imgui.PushTextWrapPos(0)
+        imgui.TextUnformatted(tostring(s))
+        imgui.PopTextWrapPos()
     end
 end
 -- Width of a piece of text in pixels (for lining up columns across several tables).

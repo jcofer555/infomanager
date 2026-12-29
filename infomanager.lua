@@ -352,6 +352,12 @@ end
 -- resets.lua, so they survive even if a character's entry in char_info.lua is rebuilt or lost.
 -- Each character's last known resets stay there until they change; on load any character whose
 -- entry has no resets gets them back from it.
+function info.DeepCopy(t)
+    if (type(t) ~= 'table') then return t end
+    local o = {}
+    for k, v in pairs(t) do o[k] = info.DeepCopy(v) end
+    return o
+end
 function info.ResetStore()
     if (info.resetStore == nil) then
         local t = ReadInfo(infoDir .. '\\resets.lua')
@@ -365,7 +371,8 @@ function info.SaveResetStore()
         if (type(d) == 'table' and (d.resets ~= nil or d.eco ~= nil)) then
             local old = store[name]
             local new = { resets = d.resets, eco = d.eco }
-            if (old == nil or Serialize(old) ~= Serialize(new)) then store[name] = new; changed = true end
+            -- A copy, so a later change to the character's own tables is seen as a change here.
+            if (old == nil or Serialize(old) ~= Serialize(new)) then store[name] = info.DeepCopy(new); changed = true end
         end
     end
     if (not changed) then return end
@@ -376,10 +383,10 @@ function info.RestoreResets()
     for name, r in pairs(info.ResetStore()) do
         local d = infoData[name]
         if (d == nil) then
-            infoData[name] = { jobs = {}, combat = {}, magic = {}, crafts = {}, updated = os.time(), resets = r.resets, eco = r.eco }
+            infoData[name] = { jobs = {}, combat = {}, magic = {}, crafts = {}, updated = os.time(), resets = info.DeepCopy(r.resets), eco = info.DeepCopy(r.eco) }
         else
-            if (d.resets == nil) then d.resets = r.resets end
-            if (d.eco == nil) then d.eco = r.eco end
+            if (d.resets == nil) then d.resets = info.DeepCopy(r.resets) end
+            if (d.eco == nil) then d.eco = info.DeepCopy(r.eco) end
         end
     end
 end
@@ -497,7 +504,8 @@ local captureUntil = 0
 local captureLines = {}
 local captureHide = false -- true while a periodic refresh capture is running: its lines are hidden from chat
 -- Player chat modes (say, shout, tell, party, linkshell, yell and their outgoing versions) are skipped.
-local ChatModes = { [1]=true,[2]=true,[3]=true,[4]=true,[5]=true,[9]=true,[10]=true,[11]=true,[12]=true,[13]=true,[15]=true,[27]=true,[28]=true }
+local ChatModes = { [1]=true,[2]=true,[3]=true,[4]=true,[5]=true,[6]=true,[9]=true,[10]=true,[11]=true,[12]=true,[13]=true,[14]=true,[15]=true,[27]=true,[28]=true,[213]=true,[214]=true }
+info.ChatModes = ChatModes -- for the other files
 -- Labels (lowercase) from /checkparam that are not captured or shown.
 local CheckparamSkip = { ['defense'] = true, ['average item level'] = true }
 
@@ -1165,8 +1173,8 @@ function info.CollectInfo()
     do
         local r = info.ResetStore()[name]
         if (r ~= nil) then
-            if (d.resets == nil) then d.resets = r.resets end
-            if (d.eco == nil) then d.eco = r.eco end
+            if (d.resets == nil) then d.resets = info.DeepCopy(r.resets) end
+            if (d.eco == nil) then d.eco = info.DeepCopy(r.eco) end
         end
     end
 
@@ -9114,6 +9122,10 @@ info.DrawWindowBar = DrawWindowBar
 -- Kept in the `info` table, not a new local, because the main chunk is near the 200 local limit.
 info.metrics = (function()
     local M = { ok = false, err = nil, dir = nil }
+    -- Used when Metrics can't be loaded: the tab says why, and nothing else runs. Replaced below.
+    M.Tick = function() end
+    M.OnPacket = function() end
+    M.Draw = function() require('imgui').TextWrapped(tostring(M.err or 'Metrics could not be loaded.')) end
 
     local install = AshitaCore:GetInstallPath()
     local own = (addon ~= nil and type(addon.path) == 'string') and (addon.path .. 'metrics\\') or nil

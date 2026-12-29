@@ -87,9 +87,12 @@ local function ReplyPass(name)
     local t = replyPass[Norm(name)]
     return t ~= nil and os.clock() < t
 end
-local function Blocked(name)
+local function BlockedIn(name) -- what they send you
     if (not info.settings.Tab('Blacklist')) then return false end -- Blacklist tab off: nothing is blocked
-    return InList(S.black, name) ~= nil and not ReplyPass(name)
+    return InList(S.black, name) ~= nil
+end
+local function Blocked(name) -- what you send them (the automatic reply may go out)
+    return BlockedIn(name) and not ReplyPass(name)
 end
 local function MaybeReply(from)
     if (not S.blackReply or from == nil or from == '') then return end
@@ -149,7 +152,7 @@ M.packet_in = function(e)
         -- Incoming chat: mode 3 = tell.
         local mode = data:byte(0x04 + 1)
         local from = PacketName(data, 0x08, 15)
-        if (mode == 3 and Blocked(from)) then
+        if (mode == 3 and BlockedIn(from)) then
             e.blocked = true
             pcall(LogBlocked, from, C.CleanText(data:sub(0x17 + 1):match('^[^%z]*') or ''))
             pcall(MaybeReply, from)
@@ -161,7 +164,7 @@ M.packet_in = function(e)
     elseif (e.id == 0x0DC) then
         -- Party / alliance invite.
         local from = PacketName(data, 0x0C, 16)
-        if (Blocked(from)) then
+        if (BlockedIn(from)) then
             local what = 'party invite'
             C.Queue('/decline')
             ctx.say('Declined a ' .. what .. ' from ' .. from .. ' (blacklisted).')
@@ -518,7 +521,7 @@ end
 M.text_in = function(e)
     local line = C.CleanText(e.message_modified or e.message or '')
     local from, msg = line:match('(%a+)>>%s*(.*)$')
-    if (from ~= nil and Blocked(from)) then
+    if (from ~= nil and BlockedIn(from)) then
         e.blocked = true
         pcall(LogBlocked, from, msg or '')
         pcall(MaybeReply, from)

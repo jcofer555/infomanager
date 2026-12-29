@@ -107,6 +107,7 @@ M.text_in = function(e)
     if (not info.settings.Tab('Resets')) then return end
     local msg = e.message_modified or e.message
     if (type(msg) ~= 'string' or not msg:find('defeats the ', 1, true)) then return end
+    if (info.ChatModes[(e.mode or 0) % 256]) then return end -- players talking
     local line = C.CleanText(msg)
     for _, en in ipairs(ENMS) do
         for _, b in ipairs(en.boss) do

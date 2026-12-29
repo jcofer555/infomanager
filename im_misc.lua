@@ -326,6 +326,7 @@ end
 info.dingTest = function() ding = { text = 'Ding! WAR75', send = 'Ding! WAR75/NIN37', at = os.clock(), test = true } end
 
 function M.text_in(e)
+    if (info.ChatModes[(e.mode or 0) % 256]) then return end -- players talking
     local msg = e.message_modified or e.message
     if (type(msg) == 'string' and msg:find('attains level', 1, true)) then pcall(DingCheck, msg) end
     if (not info.settings.Tab('Resets')) then return end -- Eco Warrior is on the Resets tab
