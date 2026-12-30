@@ -1198,7 +1198,8 @@ function C.HelperAlive(name)
     helperAt[name] = { at = os.clock(), alive = alive }
     return alive
 end
-function C.StartHelper(script, name)
+-- extra: more arguments for the script, already quoted.
+function C.StartHelper(script, name, extra)
     local ps = nil
     for _, d in ipairs({ (addon ~= nil and type(addon.path) == 'string') and addon.path or nil, AshitaCore:GetInstallPath() .. 'addons\\infomanager\\' }) do
         if (d ~= nil and ashita.fs.exists(d .. 'tools\\' .. script)) then ps = d .. 'tools\\' .. script; break end
@@ -1212,6 +1213,7 @@ function C.StartHelper(script, name)
         ]])
         local shell = ffi.load('shell32')
         local params = string.format('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "%s" -GamePid %d', ps, tonumber(ffi.C.GetCurrentProcessId()))
+        if (extra ~= nil) then params = params .. ' ' .. extra end
         os.remove(C.Path(name .. '.stop'))
         shell.ShellExecuteA(nil, 'open', 'powershell.exe', params, nil, 0)
     end)

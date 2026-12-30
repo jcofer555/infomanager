@@ -6503,10 +6503,14 @@ local function DrawGeneralTop(pages)
         local ok, err = pcall(pages['Wiki data'])
         if (not ok) then imgui.TextColored({ 1, 0.4, 0.4, 1 }, 'Error: ' .. tostring(err)) end
     end
+    if (pages['Addon updates'] ~= nil) then
+        local ok, err = pcall(pages['Addon updates'])
+        if (not ok) then imgui.TextColored({ 1, 0.4, 0.4, 1 }, 'Error: ' .. tostring(err)) end
+    end
     if (info.C ~= nil and info.C.ResetButton ~= nil) then
         info.C.ResetButton('generaltop', function()
             local ws = info.windowSettings or {}
-            ws.onTop, ws.hideOverlays = nil, nil
+            ws.onTop, ws.hideOverlays, ws.noUpdateCheck = nil, nil, nil
             if (type(ws.off) == 'table') then ws.off.tips = nil end
             info.windowSettings = ws
             info.SaveWindowSettings()
@@ -6617,7 +6621,7 @@ local function Draw()
         ['Exp'] = function() info.DrawExpPage() end }, {}
     for _, n in ipairs(GENERAL) do inGeneral[n] = true end
     -- Pages drawn somewhere else: on the Reminders main tab or on General itself.
-    local elsewhere = { ['Reminders'] = true, ['Effects Reminders'] = true, ['Wiki data'] = true, ['Window layers'] = true }
+    local elsewhere = { ['Reminders'] = true, ['Effects Reminders'] = true, ['Wiki data'] = true, ['Addon updates'] = true, ['Window layers'] = true }
     for _, m in ipairs(info.mods) do
         for _, pg in ipairs(m.settings or {}) do pages[pg.name] = pg.draw end
     end
@@ -6627,7 +6631,7 @@ local function Draw()
     if (jump == 'general' or jump == 'Window & checks') then jump = 'Checks' end
     if (jump == 'Window layers') then jump = 'Windows' end
     if (jump == 'Exp Bar') then jump = 'Exp' end
-    if (jump == 'Wiki data') then jump = 'General' end
+    if (jump == 'Wiki data' or jump == 'Addon updates') then jump = 'General' end
     if (jump ~= nil) then pendingSub = inGeneral[jump] and jump or nil end
     local function Page(name, fn)
         local pf = (jump == name or pendingSub == name) and (ImGuiTabItemFlags_SetSelected or 2) or 0
@@ -9680,7 +9684,7 @@ function info.DrawModTab(t, d)
 end
 function info.LoadMods()
     local files = { 'im_common.lua', 'im_items.lua', 'im_fame.lua', 'im_combat.lua', 'im_history.lua', 'im_social.lua', 'im_events.lua', 'im_chathist.lua', 'im_parties.lua', 'im_combatlog.lua', 'im_abilitylog.lua',
-        'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_missions.lua', 'im_quests.lua', 'im_steps.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_timers.lua', 'im_lists.lua', 'im_synthmenu.lua', 'im_synth.lua', 'im_charcheck.lua', 'im_dbox.lua', 'im_enm.lua', 'im_warps.lua', 'im_binds.lua', 'im_misc.lua', 'im_ticks.lua', 'im_loginwait.lua', 'im_gearcopy.lua', 'im_arrange.lua', 'im_sync.lua', 'im_seek.lua', 'im_winpos.lua' }
+        'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_missions.lua', 'im_quests.lua', 'im_steps.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_timers.lua', 'im_lists.lua', 'im_synthmenu.lua', 'im_synth.lua', 'im_charcheck.lua', 'im_dbox.lua', 'im_enm.lua', 'im_warps.lua', 'im_binds.lua', 'im_misc.lua', 'im_ticks.lua', 'im_loginwait.lua', 'im_gearcopy.lua', 'im_arrange.lua', 'im_sync.lua', 'im_seek.lua', 'im_winpos.lua', 'im_update.lua' }
     local base = (addon ~= nil and type(addon.path) == 'string') and addon.path or (AshitaCore:GetInstallPath() .. 'addons\\infomanager\\')
     for _, f in ipairs(files) do
         local chunk, err = loadfile(base .. f)

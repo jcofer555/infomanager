@@ -10,6 +10,8 @@ An Ashita v4 addon for HorizonXI. It keeps a record of every character you log i
 2. Optional: put `log_names.lua` next to it, or in `config\addons\infomanager\`. It holds the quest and mission names shown on the Quests and Missions tabs.
 3. In game, type `/addon load infomanager`.
 
+Later versions can be installed from inside the game: see [Updating the addon](#updating-the-addon).
+
 ## The Character Info window
 
 The window starts hidden. Type `/info`, or click **Main** on the Show / Hide bar, to open it.
@@ -153,6 +155,7 @@ The bottom bar shows your job, EXP, EXP/hr and TNL. While an EXP boost buff is o
 | `/gearcopy` | Copies the gear you are wearing, slot by slot, so you can paste it into Notepad, and saves it as a text file (same as **Copy equipped gear** on the Status tab) |
 | `/dbt` | Opens the Delivery Box tab. `/dbt help` lists the rest: `add` / `remove "Item Name"`, `list`, `export`, `import <file>`, `upload`, `webhook <url>`, `auto on\|off` and `reset` |
 | `/et` | Opens the Events tab, or hides the window when you are already on it. `/et help` lists the rest: `show`, `hide`, `add <name>`, `delay <seconds>`, `upload` (points) and `at <Tab phrase>` |
+| `/info update` | Installs the newest version from GitHub (see [Updating the addon](#updating-the-addon)). `/info update check` only looks |
 | `/info aggro` | Lists monsters within 25 yalms and why each one does or doesn't trigger the aggro tint |
 | `/info clamming <value>` | Sets your clamming skill by hand (it is also picked up from skill-up messages) |
 | `/info bar` | Shows or hides the bottom bar |
@@ -231,6 +234,14 @@ The eventtracker addon as a tab, without its delivery box part (that is the Deli
 - **Discord:** posts the points to your webhook. The webhook and bot token are never part of Settings > Sync settings.
 
 **Coming from eventtracker:** the tab keeps its own events and doesn't read the ones eventtracker saved. Unload eventtracker (`/addon unload eventtracker`), or both answer `/et` and both handle syncs. Hiding the tab stops its invites, drop recording and syncs.
+
+## Updating the addon
+
+`/info update`, or **Update** in Settings > General, installs the newest InfoManager from GitHub in the background. Only the files that differ are downloaded, and each one is checked before anything is replaced. When it says it is done, type `/addon reload infomanager` (or click **Reload the addon**) to start using it.
+
+- **Checking:** once you are logged in, the addon looks for a newer version by itself, at most every 6 hours, and tells you in chat. It never installs anything until you ask. Untick **Check for addon updates** in Settings > General to stop it; `/info update check` or **Check now** looks right away.
+- **Backups:** the files an update replaces are saved first in `config\addons\infomanager\update_backups\<date-time>`; the last 5 are kept. To go back, copy them over the addon folder and reload. Your settings and saved data are not touched. If you edited the addon's own files, an update replaces them too (your version is in the backup).
+- **Git clones:** if the addon folder is a git clone, it is updated with git (a fast-forward of `main`) instead. It is left alone when it has your own commits or unsaved changes to the same files.
 
 ## Guides updates
 
@@ -329,7 +340,7 @@ The details come from horizonxi.com, so they can be a little behind the game. Th
 
 ## Settings tab
 
-The Settings tab has these pages: **General** (at the top: the color **Theme**, Always on top and Hide overlays, **Help tooltips** and **Update wiki data** (the **?** button explains it); then its own tabs: **Checks**, **Windows** and **Arrange tabs**), **Show / Hide bar**, **Exp**, Bags, **Gil**, Clock, **HP/MP ticks**, **Login timer**, TrueFont, TrueFPS, Helpers, **Aggro warning**, **Outpost warps**, Credits and Sync settings. Reminders (Items and Effects) has its own tab on the main row. The keyboard Esc x3 and controller shortcuts are on the **Bindings** tab (Built-in shortcuts), and the ENM chat message options are on the **Resets** tab under the ENM key items.
+The Settings tab has these pages: **General** (at the top: the color **Theme**, Always on top and Hide overlays, **Help tooltips**, **Update wiki data** (the **?** button explains it) and **Check for addon updates**; then its own tabs: **Checks**, **Windows** and **Arrange tabs**), **Show / Hide bar**, **Exp**, Bags, **Gil**, Clock, **HP/MP ticks**, **Login timer**, TrueFont, TrueFPS, Helpers, **Aggro warning**, **Outpost warps**, Credits and Sync settings. Reminders (Items and Effects) has its own tab on the main row. The keyboard Esc x3 and controller shortcuts are on the **Bindings** tab (Built-in shortcuts), and the ENM chat message options are on the **Resets** tab under the ENM key items.
 
 **Show / Hide bar** (Settings > Show / Hide bar): turn the bar on or off, **Keep it in the middle at the top of the screen** (on by default; it stays centered as buttons come and go, and turning it off lets you drag the bar anywhere), pick and order its buttons, and set the **text size of each window** on its own (Character Info, Bags, Timers, Synthesis, Recipe finder, Clock, Exp Bar, Gil, Items, Cooldowns, the popups and so on). Metrics' own windows are sized in the Metrics settings.
 
@@ -442,6 +453,7 @@ These files are saved in `config\addons\infomanager\`:
 | `login_timer.txt` | Rewritten every second while you play: the login wait in seconds, when it was written and your character |
 | `clock_settings.lua` | Clock window settings and Highwind kill times |
 | `misc_settings.lua` | Mouse pointer, quick logout / shutdown and TrueFPS settings |
+| `update_check.lua`, `update_backups\` | When the addon last looked for an update, and the files the last 5 updates replaced |
 | `log_names.lua` (optional) | Quest and mission names |
 
 Metrics settings are stored in Ashita's per-character settings folders under `config\addons\infomanager\`.
