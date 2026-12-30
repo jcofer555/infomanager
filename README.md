@@ -16,7 +16,7 @@ Later versions can be installed from inside the game: see [Updating the addon](#
 
 The window starts hidden. Type `/info`, or click **Main** on the Show / Hide bar, to open it.
 
-Use the **Character** box at the top to pick which saved character to look at. Total gil across all your characters is shown under the job line. In the Jobs, Skills and Warps tabs you can click a column header to sort by it (click again to reverse). Under that, on every tab, are the Aggro warning tint and Always on top checkboxes, and your job, level, EXP, TNL and EXP boost.
+The first line shows the InfoManager version you are running, with **Check now** and **Update** (see [Updating the addon](#updating-the-addon)). Use the **Character** box under it to pick which saved character to look at. Total gil across all your characters is shown under the job line. In the Jobs, Skills and Warps tabs you can click a column header to sort by it (click again to reverse). Under that, on every tab, are the Aggro warning tint and Always on top checkboxes, and your job, level, EXP, TNL and EXP boost.
 
 | Tab | What it shows |
 |---|---|
@@ -237,9 +237,9 @@ The eventtracker addon as a tab, without its delivery box part (that is the Deli
 
 ## Updating the addon
 
-`/info update`, or **Update** in Settings > General, installs the newest InfoManager from GitHub in the background. Only the files that differ are downloaded, and each one is checked before anything is replaced. When it says it is done, type `/addon reload infomanager` (or click **Reload the addon**) to start using it.
+`/info update`, or **Update** at the top of the Character Info window, installs the newest InfoManager from GitHub in the background. Only the files that differ are downloaded, and each one is checked before anything is replaced. When it says it is done, type `/addon reload infomanager` (or click **Reload the addon**) to start using it.
 
-- **Checking:** once you are logged in, the addon looks for a newer version by itself, at most every 6 hours, and tells you in chat. It never installs anything until you ask. Untick **Check for addon updates** in Settings > General to stop it; `/info update check` or **Check now** looks right away.
+- **Checking:** once you are logged in, the addon looks for a newer version by itself, at most every 6 hours, and tells you in chat. It never installs anything until you ask. Untick **Check for addon updates** in Settings > General to stop it; `/info update check` or **Check now** (at the top of the window) looks right away.
 - **Backups:** the files an update replaces are saved first in `config\addons\infomanager\update_backups\<date-time>`; the last 5 are kept. To go back, copy them over the addon folder and reload. Your settings and saved data are not touched. If you edited the addon's own files, an update replaces them too (your version is in the backup).
 - **Git clones:** if the addon folder is a git clone, it is updated with git (a fast-forward of `main`) instead. It is left alone when it has your own commits or unsaved changes to the same files.
 

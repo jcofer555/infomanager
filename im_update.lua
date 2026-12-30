@@ -1,5 +1,5 @@
 -- InfoManager: updates the addon itself from GitHub (jcofer555/infomanager, main).
--- /info update, or the button in Settings > General, installs the newest version; /info update check only
+-- /info update, or the button at the top of the window, installs the newest version; /info update check only
 -- looks. The work is done by tools\update_addon.ps1, hidden and in the background: it backs up the files it
 -- replaces, and a copy that is a git clone is updated with git instead. The new version runs after a reload.
 -- Once logged in it also looks by itself, at most every 6 hours, and says so in chat when there is
@@ -14,13 +14,14 @@ local EVERY = 6 * 3600
 local FIRST = 30                    -- seconds in game before the first look
 local TIMEOUT = { check = 180, update = 600 }
 
-local U = { job = nil, msg = nil, available = false, reload = false, readyAt = nil, nextLook = 0 }
+local U = { job = nil, msg = nil, msgUntil = 0, available = false, reload = false, readyAt = nil, nextLook = 0 }
 
 local function Off() return (info.windowSettings or {}).noUpdateCheck == true end
 local function ResultFile(run) return C.Path('update_addon_' .. run .. '.result') end
 local function Say(msg, quiet)
-    U.msg = msg
-    if (not quiet) then ctx.say(msg) end
+    if (quiet) then return end
+    U.msg, U.msgUntil = msg, os.clock() + 20
+    ctx.say(msg)
 end
 local function Reload() AshitaCore:GetChatManager():QueueCommand(1, '/addon reload infomanager') end
 
@@ -114,21 +115,32 @@ local function DrawSettings()
         info.SaveWindowSettings()
     end
     C.Tip('Looks on GitHub at most every 6 hours and says in chat when there is a newer InfoManager.\nNothing is installed until you ask for it.')
-    imgui.SameLine()
+end
+
+-- The first line of the Character Info window, above the Character box: the version that is running and the
+-- update buttons. What the last check said shows under it for a while (until the reload or the install when
+-- there is something to do).
+function info.DrawUpdateRow()
+    imgui.AlignTextToFramePadding()
+    imgui.Text('InfoManager v' .. tostring(addon ~= nil and addon.version or '?'))
+    imgui.SameLine(0, 12)
     if (U.job ~= nil) then
         imgui.TextDisabled('Working...')
     else
-        if (imgui.SmallButton('Check now##updnow')) then Start('check') end
+        if (imgui.Button('Check now##updnow')) then Start('check') end
+        C.Tip('Looks on GitHub for a newer version. Nothing is installed.')
         imgui.SameLine()
-        if (imgui.SmallButton((U.available and 'Install the new version' or 'Update') .. '###updinstall')) then Start('update') end
+        if (imgui.Button((U.available and 'Install the new version' or 'Update') .. '###updinstall')) then Start('update') end
         C.Tip('Same as /info update. The files it replaces are backed up first\n(config\\addons\\infomanager\\update_backups). A git clone is updated with git.')
         if (U.reload) then
             imgui.SameLine()
-            if (imgui.SmallButton('Reload the addon##updreload')) then Reload() end
+            if (imgui.Button('Reload the addon##updreload')) then Reload() end
         end
     end
-    -- Commit titles can have a % in them, which imgui.Text would read as a format.
-    if (U.msg ~= nil) then imgui.TextDisabled((U.msg:gsub('%%', '%%%%'))) end
+    if (U.msg ~= nil and (U.job ~= nil or U.available or U.reload or os.clock() < U.msgUntil)) then
+        -- Commit titles can have a % in them, which imgui would read as a format.
+        imgui.TextWrapped((U.msg:gsub('%%', '%%%%')))
+    end
 end
 M.settings = { { name = 'Addon updates', draw = DrawSettings } }
 
