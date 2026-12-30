@@ -56,7 +56,7 @@ local function Finish(job, r)
         if (r.backup ~= nil) then ctx.say('Your old files are in ' .. r.backup) end
     elseif (r.status == 'current') then
         U.available = false
-        Say(U.reload and 'You have the newest version. Type /addon reload infomanager to start using it.' or 'You have the newest version (' .. newest .. ').', job.quiet)
+        Say(U.reload and 'You have the newest version. Type /addon reload infomanager to start using it.' or 'You have the newest version.', job.quiet)
     else
         Say('The update check gave no usable answer.', job.quiet)
     end
