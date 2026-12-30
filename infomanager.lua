@@ -1,6 +1,6 @@
 addon.name    = 'infomanager'
 addon.author  = 'jcofer555'
-addon.version = '1.1' -- raise this with every change that is pushed (1.1, 1.2, ... 1.9, 1.10); the window shows it at the top
+addon.version = '1.2' -- raise this with every change that is pushed (1.1, 1.2, ... 1.9, 1.10); the window shows it at the top
 addon.desc    = 'Character info window: status, skills, rank, currencies, reset timers and warps.'
 
 require('common')
@@ -7406,7 +7406,6 @@ local function DrawInfoWindow()
                 info.SaveWindowSettings()
             end
         end
-        if (info.DrawUpdateRow ~= nil) then pcall(info.DrawUpdateRow) end -- version and update buttons (im_update.lua)
         imgui.SetNextItemWidth(info.NameWidth(SortedKeys(infoData)))
         if (imgui.BeginCombo('Character', infoSelected or 'none')) then
             for _, p in ipairs(info.ABC(SortedKeys(infoData))) do local n = p[2]
@@ -7419,6 +7418,7 @@ local function DrawInfoWindow()
         do
             imgui.SameLine(0, 12)
             if (imgui.Button('Hide##infowindow')) then info.windowHidden = true end
+            if (info.DrawUpdateRow ~= nil) then pcall(info.DrawUpdateRow) end -- version and update buttons, at the right edge (im_update.lua)
             if (info.DrawHeaderTime ~= nil) then pcall(info.DrawHeaderTime) end
         end
 

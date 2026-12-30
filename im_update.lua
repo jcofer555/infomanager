@@ -117,26 +117,75 @@ local function DrawSettings()
     C.Tip('Looks on GitHub at most every 6 hours and says in chat when there is a newer InfoManager.\nNothing is installed until you ask for it.')
 end
 
--- The first line of the Character Info window, above the Character box: the version that is running and the
--- update buttons. What the last check said shows under it for a while (until the reload or the install when
--- there is something to do).
-function info.DrawUpdateRow()
-    imgui.AlignTextToFramePadding()
-    imgui.Text('InfoManager v' .. tostring(addon ~= nil and addon.version or '?'))
-    imgui.SameLine(0, 12)
-    if (U.job ~= nil) then
-        imgui.TextDisabled('Working...')
-    else
-        if (imgui.Button('Check now##updnow')) then Start('check') end
-        C.Tip('Looks on GitHub for a newer version. Nothing is installed.')
-        imgui.SameLine()
-        if (imgui.Button((U.available and 'Install the new version' or 'Update') .. '###updinstall')) then Start('update') end
-        C.Tip('Same as /info update. The files it replaces are backed up first\n(config\\addons\\infomanager\\update_backups). A git clone is updated with git.')
-        if (U.reload) then
-            imgui.SameLine()
-            if (imgui.Button('Reload the addon##updreload')) then Reload() end
-        end
+-- The version that is running and the update buttons, at the right edge of the Character box's row in the
+-- Character Info window. Called right after the last thing on that row (the Hide button). They follow the edge
+-- when the window is resized and are never cut off: with too little room the name goes first, then they
+-- move to a row of their own, and in a very narrow window they wrap.
+local GAP, SPACE = 8, 12 -- pixels between them, and at least this many after the Hide button
+local function X(fn)
+    local v = fn()
+    if (type(v) == 'table') then v = v.x or v[1] end
+    return tonumber(v) or 0
+end
+local function RowItems()
+    local ver = 'v' .. tostring(addon ~= nil and addon.version or '?')
+    local pad = 4
+    pcall(function() pad = tonumber(imgui.GetStyle().FramePadding.x) or pad end)
+    local list = {}
+    local function Text(t, dim, short)
+        list[#list + 1] = { w = math.ceil(C.TextW(t)), short = short, draw = function(it)
+            imgui.AlignTextToFramePadding()
+            if (dim) then imgui.TextDisabled(t) else imgui.Text(it.useShort and short or t) end
+        end }
     end
+    local function Button(label, id, tip, click)
+        list[#list + 1] = { w = math.ceil(C.TextW(label) + pad * 2), draw = function()
+            if (imgui.Button(label .. '###' .. id)) then click() end
+            if (tip ~= nil) then C.Tip(tip) end
+        end }
+    end
+    Text('InfoManager ' .. ver, false, ver)
+    if (U.job ~= nil) then
+        Text('Working...', true)
+    else
+        Button('Check now', 'updnow', 'Looks on GitHub for a newer version. Nothing is installed.', function() Start('check') end)
+        Button(U.available and 'Install the new version' or 'Update', 'updinstall',
+            'Same as /info update. The files it replaces are backed up first\n(config\\addons\\infomanager\\update_backups). A git clone is updated with git.', function() Start('update') end)
+        if (U.reload) then Button('Reload the addon', 'updreload', nil, Reload) end
+    end
+    return list
+end
+local function RowWidth(list)
+    local w = GAP * (#list - 1)
+    for _, it in ipairs(list) do w = w + it.w end
+    return w
+end
+function info.DrawUpdateRow()
+    local list = RowItems()
+    local width = X(imgui.GetContentRegionAvail) -- of a whole row
+    local left = width - (X(imgui.GetItemRectMax) - X(imgui.GetCursorScreenPos)) - SPACE -- after the Hide button
+    local total = RowWidth(list)
+    if (total > left) then
+        local first = list[1]
+        local full = first.w
+        first.w, first.useShort = math.ceil(C.TextW(first.short)), true
+        if (RowWidth(list) > left and total <= width) then first.w, first.useShort = full, false end -- a row of its own has room for the name
+        total = RowWidth(list)
+    end
+    if (total <= left) then
+        imgui.SameLine(0, SPACE + math.floor(left - total))
+    elseif (total < width) then
+        imgui.SetCursorPosX(imgui.GetCursorPosX() + math.floor(width - total))
+    end
+    local used = 0
+    for i, it in ipairs(list) do
+        if (i > 1) then
+            if (total <= width or used + GAP + it.w <= width) then imgui.SameLine(0, GAP); used = used + GAP else used = 0 end
+        end
+        it:draw()
+        used = used + it.w
+    end
+    -- What the last check said, for a while (until the reload or the install when there is something to do).
     if (U.msg ~= nil and (U.job ~= nil or U.available or U.reload or os.clock() < U.msgUntil)) then
         -- Commit titles can have a % in them, which imgui would read as a format.
         imgui.TextWrapped((U.msg:gsub('%%', '%%%%')))

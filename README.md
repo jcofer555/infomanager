@@ -16,7 +16,7 @@ Later versions can be installed from inside the game: see [Updating the addon](#
 
 The window starts hidden. Type `/info`, or click **Main** on the Show / Hide bar, to open it.
 
-The first line shows the InfoManager version you are running, with **Check now** and **Update** (see [Updating the addon](#updating-the-addon)). Use the **Character** box under it to pick which saved character to look at. Total gil across all your characters is shown under the job line. In the Jobs, Skills and Warps tabs you can click a column header to sort by it (click again to reverse). Under that, on every tab, are the Aggro warning tint and Always on top checkboxes, and your job, level, EXP, TNL and EXP boost.
+Use the **Character** box at the top to pick which saved character to look at. At the right edge of the same row are the InfoManager version you are running, **Check now** and **Update** (see [Updating the addon](#updating-the-addon)); in a narrow window they move to a row of their own. Total gil across all your characters is shown under the job line. In the Jobs, Skills and Warps tabs you can click a column header to sort by it (click again to reverse). Under that, on every tab, are the Aggro warning tint and Always on top checkboxes, and your job, level, EXP, TNL and EXP boost.
 
 | Tab | What it shows |
 |---|---|
