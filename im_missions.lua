@@ -213,6 +213,18 @@ local function Progress(d, n)
     return c[n]
 end
 
+-- For the walkthrough steps (im_steps.lua): wiki page -> { state = 'done' / 'current', marked } of every mission.
+function info.MissionStates(d)
+    local out = {}
+    for n, line in ipairs(LINES) do
+        local pr = ReadProgress(d, n)
+        for i, m in ipairs(line.items) do
+            if (pr.st[i] and not m.quest) then out[m.title] = { state = pr.st[i], marked = pr.marked[i] } end
+        end
+    end
+    return out
+end
+
 -- Opens item i of line n (the line being read when n is nil).
 local function Select(i, n)
     S.line = n or S.line
@@ -348,7 +360,9 @@ local function DrawPaths(n, log)
                 local done = (v or 0) >= s[1]
                 local isNext = on and not done and not nextShown
                 if (isNext) then nextShown = true end
-                Wrapped(done and GREEN or isNext and ORANGE or nil, (done and '[x] ' or '[  ] ') .. s[2] .. (isNext and '  (next)' or ''))
+                local col, text = done and GREEN or isNext and ORANGE or nil, s[2] .. (isNext and '  (next)' or '')
+                if (info.steps) then info.steps.Box('nmp' .. p.slot .. '_' .. s[1], done, col, text, 'Ticked from the game\'s mission log.')
+                else Wrapped(col, (done and '[x] ' or '[  ] ') .. text) end
                 if (s[3] and item.side) then
                     imgui.Indent(info.Px(24))
                     for _, t in ipairs(s[3]) do Line(t) end

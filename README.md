@@ -188,6 +188,7 @@ Metrics commands such as `/met reset` and `/met nano` still work. If the tab sho
 ## Walkthroughs and key items
 
 - In the **Quests** and **Missions** tabs, click a quest or mission to read its walkthrough next to the list: start NPC, requirements, rewards and the steps, taken from the HorizonXI wiki (`log_guides.lua`, text under CC BY-SA 4.0). Any key items the page names are listed with **[You have it]** or **[Not owned]** (rewards are marked).
+- The steps are a checklist. While you are on a quest or mission, a step turns green and gets its tick as you do it, and the next one is orange. The game only tells the addon about the quest log, so the rest is worked out from your key items, the items in your bags, the zone you are in, who you talk or trade to and what your party defeats. A step nothing can be seen of (waiting, a choice in a menu) is ticked when a later one is. **Click a box** to tick a step and the ones above it, or to untick one; **Clear** unticks them all. Quests you were already on when you installed this start with only the first steps ticked. Finished quests and missions are all green. Ticks are saved per character (`quest_steps.lua`).
 - The **Missions** tab is laid out as a guide: under **Nation / Area** pick San d'Oria, Bastok, Windurst, Rise of the Zilart, Chains of Promathia or Treasures of Aht Urhgan and read its missions start to finish, or **All** to list every line. It opens on your own nation and the mission you are on (**Show it** goes back there); **How these missions work** covers how to start and the rewards. Zilart and Promathia end with their epilogue quests, and Aht Urhgan starts with the Boarding Permit quest. The search looks in mission names and steps. For Promathia 5-3 (Three Paths) it lists the steps of each path and ticks the ones you have done, from the game's mission log. **Mark done** at the top of a page marks a mission completed by hand until the log shows it.
 - The **Status** filter in Quests and Missions has **Not started**: everything with a HorizonXI wiki page that isn't in your log yet.
 - The **Key Items** tab has a checkbox to also list key items you don't have (every key item in the game, plus the ones quests and missions name). Conquest "... supplies" key items and the clamming kit count as temporary.
@@ -430,6 +431,7 @@ These files are saved in `config\addons\infomanager\`:
 | `<character>\dbox.lua`, `<character>\dbox_data.lua` | Delivery Box tab options (with the Discord webhook) and counts, per character |
 | `<character>\events.lua` | Events tab: events, points, blacklist, templates and Discord settings (with the webhook and bot token), per character |
 | `events_autotranslate.txt`, `events_capture\` | Auto-translate phrases you added with `/et at`, and what the Search Results reader last read |
+| `quest_steps.lua` | Ticked walkthrough steps, per character |
 | `trials.lua`, `haap.lua` | Trials points and HAAP points, per character |
 | `synth.lua` | Synthesis recipes you added and the Synthesis window options, and the Recipe finder's place and size |
 | `synth_menu.lua` | Where the game's synthesis menu keeps its items, as learned from your synths |

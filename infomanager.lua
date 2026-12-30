@@ -3690,6 +3690,7 @@ function info.MarkLog(d, kind, key, ids, on)
     for _, id in ipairs(ids) do marks[N(id)] = nil end
     if (on) then marks[N(ids[1])] = true end
     SaveInfo()
+    if (info.steps) then info.steps.Changed() end
 end
 
 local function DrawLog(d, kind, areas)
@@ -3877,6 +3878,17 @@ info.guides = (function()
         return owned
     end
 
+    -- The same, read from the game now (for the logged-in character's walkthrough steps).
+    local function OwnedNow(d)
+        local ok, ids = pcall(ScanKeyItems, d and d.keyitems and d.keyitems.ids)
+        local out = {}
+        for _, id in ipairs(ok and ids or {}) do
+            local n = KeyItemName(id)
+            if (n ~= nil) then out[SquashKI(n)] = true end
+        end
+        return out
+    end
+
     -- One walkthrough window and one key item window: opening another quest / key item replaces
     -- what the window shows. Both can be resized (drag an edge or the corner).
     G.wins, G.kiWins, G.nextId = {}, {}, 0
@@ -4051,7 +4063,9 @@ info.guides = (function()
             end
         end
         imgui.Spacing()
-        for _, line in ipairs(lines) do
+        -- The steps with boxes (im_steps.lua); plain text for pages without any.
+        local boxes = info.steps ~= nil and info.steps.Draw(d, title)
+        for _, line in ipairs(boxes and {} or lines) do
             if (line:sub(1, 1) == '#') then
                 imgui.Spacing()
                 imgui.TextColored({ 0.55, 0.8, 1.0, 1.0 }, line:sub(2))
@@ -4211,7 +4225,7 @@ info.guides = (function()
         IsHighlighted = IsHighlighted, DoubleClickRow = DoubleClickRow, Find = Find,
         -- For the Quests and Missions tabs: one page's data (nil if missing), its lines, drawing it, opening it in the window.
         Page = function(title) local g = Load(); return g and g.pages[title] or nil end,
-        PageLines = PageLines, DrawPage = DrawPage, Open = Open,
+        PageLines = PageLines, OwnedNow = OwnedNow, DrawPage = DrawPage, Open = Open,
         Has = function(name) return Load() and KIIndex()[SquashKI(name)] ~= nil end,
         -- The quest / mission pages naming a key item: { { title, reward }, ... }.
         KIUses = function(name) return (Load() and KIIndex()[SquashKI(name)]) or {} end,
@@ -9666,7 +9680,7 @@ function info.DrawModTab(t, d)
 end
 function info.LoadMods()
     local files = { 'im_common.lua', 'im_items.lua', 'im_fame.lua', 'im_combat.lua', 'im_history.lua', 'im_social.lua', 'im_events.lua', 'im_chathist.lua', 'im_parties.lua', 'im_combatlog.lua', 'im_abilitylog.lua',
-        'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_missions.lua', 'im_quests.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_timers.lua', 'im_lists.lua', 'im_synthmenu.lua', 'im_synth.lua', 'im_charcheck.lua', 'im_dbox.lua', 'im_enm.lua', 'im_warps.lua', 'im_binds.lua', 'im_misc.lua', 'im_ticks.lua', 'im_loginwait.lua', 'im_gearcopy.lua', 'im_arrange.lua', 'im_sync.lua', 'im_seek.lua', 'im_winpos.lua' }
+        'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_missions.lua', 'im_quests.lua', 'im_steps.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_timers.lua', 'im_lists.lua', 'im_synthmenu.lua', 'im_synth.lua', 'im_charcheck.lua', 'im_dbox.lua', 'im_enm.lua', 'im_warps.lua', 'im_binds.lua', 'im_misc.lua', 'im_ticks.lua', 'im_loginwait.lua', 'im_gearcopy.lua', 'im_arrange.lua', 'im_sync.lua', 'im_seek.lua', 'im_winpos.lua' }
     local base = (addon ~= nil and type(addon.path) == 'string') and addon.path or (AshitaCore:GetInstallPath() .. 'addons\\infomanager\\')
     for _, f in ipairs(files) do
         local chunk, err = loadfile(base .. f)
