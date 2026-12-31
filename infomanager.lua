@@ -2,7 +2,7 @@ addon.name    = 'infomanager'
 addon.author  = 'jcofer555'
 -- Raise the last number with every change that is pushed (1.2.1, 1.2.2, ... 1.2.10) and start the commit's title with
 -- it ("v1.2.2: ..."): the updater's list of versions comes from those titles (tools\update_addon.ps1).
-addon.version = '1.2.1'
+addon.version = '1.2.2'
 addon.desc    = 'Character info window: status, skills, rank, currencies, reset timers and warps.'
 
 require('common')
@@ -7425,8 +7425,10 @@ local function DrawInfoWindow()
         end
 
         local d = infoSelected and infoData[infoSelected]
+        if (not d and info.DrawUpdateMsg ~= nil) then pcall(info.DrawUpdateMsg, false) end
         if (d) then
             imgui.TextDisabled('Last updated: ' .. os.date('%Y-%m-%d %H:%M', d.updated))
+            if (info.DrawUpdateMsg ~= nil) then pcall(info.DrawUpdateMsg, true) end -- what the update check said, at the right edge
             info.aggro.DrawOption()
             info.DrawJobHeader(d)
             if (info.DrawLastFood ~= nil) then pcall(info.DrawLastFood, infoSelected) end

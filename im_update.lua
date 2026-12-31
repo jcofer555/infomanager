@@ -18,9 +18,10 @@ local U = { job = nil, msg = nil, msgUntil = 0, versions = {}, pick = 1, reload 
 
 local function Off() return (info.windowSettings or {}).noUpdateCheck == true end
 local function ResultFile(run) return C.Path('update_addon_' .. run .. '.result') end
-local function Say(msg, quiet)
+-- short: a shorter text for the window; the whole one is then its tooltip.
+local function Say(msg, quiet, short)
     if (quiet) then return end
-    U.msg, U.msgUntil = msg, os.clock() + 20
+    U.msg, U.tip, U.msgUntil = short or msg, short ~= nil and msg or nil, os.clock() + 20
     ctx.say(msg)
 end
 local function Reload() AshitaCore:GetChatManager():QueueCommand(1, '/addon reload infomanager') end
@@ -66,7 +67,7 @@ local function Finish(job, r)
         local n = #U.versions
         if (n == 0) then Say('The update check gave no usable answer.', job.quiet); return end
         Say('InfoManager ' .. U.versions[1].name .. ' is available' .. (n > 1 and (' (' .. n .. ' newer versions to pick from)') or '') ..
-            '. Click Update at the top of the window, or type /info update.')
+            '. Click Update at the top of the window, or type /info update.', false, 'Version ' .. U.versions[1].name .. ' is available.')
     elseif (r.status == 'updated') then
         -- Versions newer than the installed one can still be picked.
         local left = {}
@@ -75,11 +76,13 @@ local function Finish(job, r)
             left[#left + 1] = v
         end
         U.versions, U.pick, U.reload = left, 1, true
-        Say('InfoManager was updated to ' .. (r.installed or '?') .. ' (files changed: ' .. (r.files or '?') .. '). Type /addon reload infomanager to start using it.')
+        Say('InfoManager was updated to ' .. (r.installed or '?') .. ' (files changed: ' .. (r.files or '?') .. '). Type /addon reload infomanager to start using it.', false,
+            'Updated to ' .. (r.installed or '?') .. '. Reload to use it.')
         if (r.backup ~= nil) then ctx.say('Your old files are in ' .. r.backup) end
     elseif (r.status == 'current') then
         U.versions, U.pick = {}, 1
-        Say(U.reload and 'You have the newest version. Type /addon reload infomanager to start using it.' or 'You have the newest version.', job.quiet)
+        Say(U.reload and 'You have the newest version. Type /addon reload infomanager to start using it.' or 'You have the newest version.', job.quiet,
+            U.reload and 'Reload to use the newest version.' or nil)
     else
         Say('The update check gave no usable answer.', job.quiet)
     end
@@ -230,10 +233,36 @@ function info.DrawUpdateRow()
         it:draw()
         used = used + it.w
     end
-    -- What the last check said, for a while (until the reload or the install when there is something to do).
-    if (U.msg ~= nil and (U.job ~= nil or #U.versions > 0 or U.reload or os.clock() < U.msgUntil)) then
-        -- Commit titles can have a % in them, which imgui would read as a format.
-        imgui.TextWrapped((U.msg:gsub('%%', '%%%%')))
+end
+-- What the last check said, for a while (until the reload or the install when there is something to do): at the
+-- right edge, under the buttons. sameRow: something was just drawn on that row (Last updated). A text that
+-- doesn't fit next to it goes under it, split over as many lines as it needs.
+function info.DrawUpdateMsg(sameRow)
+    if (U.msg == nil or not (U.job ~= nil or #U.versions > 0 or U.reload or os.clock() < U.msgUntil)) then return end
+    local width = X(imgui.GetContentRegionAvail)
+    -- An error text can have a % in it, which imgui would read as a format.
+    local function Line(t)
+        imgui.Text((t:gsub('%%', '%%%%')))
+        if (U.tip ~= nil) then C.Tip((U.tip:gsub('%%', '%%%%'))) end
+    end
+    local w = math.ceil(C.TextW(U.msg))
+    if (sameRow) then
+        local left = width - (X(imgui.GetItemRectMax) - X(imgui.GetCursorScreenPos)) - SPACE
+        if (w <= left) then
+            imgui.SameLine(0, SPACE + math.floor(left - w))
+            Line(U.msg)
+            return
+        end
+    end
+    local lines, cur = {}, nil
+    for word in U.msg:gmatch('%S+') do
+        local try = (cur ~= nil) and (cur .. ' ' .. word) or word
+        if (cur ~= nil and C.TextW(try) > width) then lines[#lines + 1] = cur; cur = word else cur = try end
+    end
+    lines[#lines + 1] = cur
+    for _, t in ipairs(lines) do
+        imgui.SetCursorPosX(imgui.GetCursorPosX() + math.max(math.floor(width - C.TextW(t)), 0))
+        Line(t)
     end
 end
 M.settings = { { name = 'Addon updates', draw = DrawSettings } }
