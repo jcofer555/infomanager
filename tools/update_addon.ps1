@@ -104,6 +104,20 @@ function Invoke-Git([string]$arguments, [switch]$MayFail) {
 }
 function Get-Lines([string]$text) { return @($text -split "`r?`n" | Where-Object { $_ -ne '' }) }
 
+# The tracked files that differ from the last commit: path -> hash ('' when the file is missing). By contents:
+# git status goes by size and time, and can miss a file that was copied back from a backup.
+function Get-EditedFiles {
+    $want = @{}
+    foreach ($l in (Get-Lines (Invoke-Git 'ls-tree -r HEAD'))) { if ($l -match '^100\d+ blob ([0-9a-f]+)\t(.+)$') { $want[$Matches[2]] = $Matches[1] } }
+    $edited = @{}
+    foreach ($f in $want.Keys) {
+        $full = Join-Path $Addon $f
+        if (Test-SameFile $full $want[$f]) { continue }
+        if (Test-Path -LiteralPath $full -PathType Leaf) { $edited[$f] = (Invoke-Git "hash-object -- `"$f`"") } else { $edited[$f] = '' }
+    }
+    return $edited
+}
+
 function Update-Clone {
     $answer.clone = 'yes'
     $cmd = Get-Command git.exe -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -113,38 +127,50 @@ function Update-Clone {
     $branch = Invoke-Git 'rev-parse --abbrev-ref HEAD'
     if ($branch -ne 'main') { throw "This copy is a git clone on '$branch', not main, so it was left alone." }
     $null = Invoke-Git 'fetch --quiet origin main'
-    $commits = foreach ($l in (Get-Lines (Invoke-Git 'log --first-parent --format=%H|%cs|%s HEAD..FETCH_HEAD'))) {
+    $commits = foreach ($l in (Get-Lines (Invoke-Git 'log --first-parent -n 200 --format=%H|%cs|%s FETCH_HEAD'))) {
         $part = $l -split '\|', 3
         @{ sha = $part[0]; date = $part[1]; subject = $part[2] }
     }
     $pick = Select-Version @($commits)
     if (-not $pick) { return }
     $new = $pick.sha
-    $changed = Get-Lines (Invoke-Git "diff --name-only HEAD...$new")
-    $answer.files = $changed.Count
-    if ([int](Invoke-Git "rev-list --count $new..HEAD") -gt 0) { throw 'This git clone has commits that are not on GitHub, so it was left alone.' }
+    if ([int](Invoke-Git 'rev-list --count FETCH_HEAD..HEAD') -gt 0) { throw 'This git clone has commits that are not on GitHub, so it was left alone.' }
+    $changed = Get-Lines (Invoke-Git "diff --name-only HEAD $new")
 
-    # Files changed here that the update changes too: only wiki data, or a file that already is the new one, may be replaced.
-    $edited = Get-Lines (Invoke-Git 'diff --name-only HEAD')
+    # Files that aren't as git has them. What may be replaced: an older version of the file (put back by hand), wiki
+    # data the update changes too, a file that already is the new one, and a missing file. Anything else is someone's own work.
+    $edited = Get-EditedFiles
     $extra = Get-Lines (Invoke-Git 'ls-files --others --exclude-standard')
+    # Went back to an older version by hand: git has a newer version than the files. Own work then can't be told from old files.
+    $wentBack = (Invoke-Git 'show HEAD:infomanager.lua') -match "addon\.version\s*=\s*'(\d+(\.\d+){1,3})'" -and [version]$Matches[1] -ne (Get-InstalledVersion)
     $replace = @(); $own = @()
-    foreach ($f in $changed) {
-        $isEdited = $edited -ccontains $f
-        if (-not $isEdited -and $extra -cnotcontains $f) { continue }
-        if (-not (Test-Path -LiteralPath (Join-Path $Addon $f))) { $own += $f; continue }
-        $same = (Invoke-Git "hash-object -- `"$f`"") -eq (Invoke-Git "rev-parse --verify --quiet `"${new}:$f`"" -MayFail)
-        if ($same -or $wikiFiles -ccontains $f) { $replace += @{ path = $f; tracked = $isEdited } } else { $own += $f }
+    foreach ($f in $edited.Keys) {
+        $hash = $edited[$f]
+        $inUpdate = $changed -ccontains $f
+        if ($hash -eq '') { $replace += @{ path = $f; tracked = $true; missing = $true }; continue }
+        $old = (Invoke-Git "log -n 300 --raw --no-abbrev --format= HEAD -- `"$f`"") -match "\b$hash\b"
+        $same = $inUpdate -and $hash -eq (Invoke-Git "rev-parse --verify --quiet `"${new}:$f`"" -MayFail)
+        if ($old -or $same -or ($inUpdate -and $wikiFiles -ccontains $f)) { $replace += @{ path = $f; tracked = $true } }
+        elseif ($inUpdate -or ($wentBack -and $wikiFiles -cnotcontains $f)) { $own += $f }
+    }
+    foreach ($f in $extra) {
+        if ($changed -cnotcontains $f) { continue }
+        if ((Invoke-Git "hash-object -- `"$f`"") -eq (Invoke-Git "rev-parse --verify --quiet `"${new}:$f`"" -MayFail)) { $replace += @{ path = $f; tracked = $false } } else { $own += $f }
     }
     if ($own.Count -gt 0) { throw ('This git clone has your own unsaved changes in: ' + ($own -join ', ') + '. Nothing was changed.') }
-    foreach ($r in $replace) { Backup-File $r.path }
+    $answer.files = @($changed + @($replace | ForEach-Object { $_.path }) | Sort-Object -Unique).Count
+    foreach ($r in $replace) { if (-not $r.missing) { Backup-File $r.path } }
     try {
         foreach ($r in $replace) {
+            # Removed first: git can take a file with the same size and time for unchanged, and would leave it.
+            if (-not $r.missing) { Remove-Item -LiteralPath (Join-Path $Addon $r.path) }
             if ($r.tracked) { $null = Invoke-Git "checkout --quiet HEAD -- `"$($r.path)`"" }
-            else { Remove-Item -LiteralPath (Join-Path $Addon $r.path) }
         }
-        $null = Invoke-Git "merge --quiet --ff-only $new"
+        # Forward as a rule; back when git has a newer version than the one picked. Neither touches other edited files.
+        if ($null -ne (Invoke-Git "merge-base --is-ancestor HEAD $new" -MayFail)) { $null = Invoke-Git "merge --quiet --ff-only $new" }
+        else { $null = Invoke-Git "reset --quiet --keep $new" }
     } catch {
-        foreach ($r in $replace) { [IO.File]::Copy((Join-Path $script:backup $r.path), (Join-Path $Addon $r.path), $true) }
+        foreach ($r in $replace) { if (-not $r.missing) { [IO.File]::Copy((Join-Path $script:backup $r.path), (Join-Path $Addon $r.path), $true) } }
         throw
     }
     $answer.status = 'updated'

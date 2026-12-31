@@ -242,7 +242,7 @@ Click **Check now** at the top of the Character Info window (or type `/info upda
 
 - **Checking:** once you are logged in, the addon looks for a newer version by itself, at most every 6 hours, and tells you in chat. It never installs anything until you ask. Untick **Check for addon updates** in Settings > General to stop it; **Check now** looks right away.
 - **Backups:** the files an update replaces are saved first in `config\addons\infomanager\update_backups\<date-time>`; the last 5 are kept. To go back, copy them over the addon folder and reload. Your settings and saved data are not touched. If you edited the addon's own files, an update replaces them too (your version is in the backup).
-- **Git clones:** if the addon folder is a git clone, it is updated with git (a fast-forward of `main`) instead. It is left alone when it has your own commits or unsaved changes to the same files.
+- **Git clones:** if the addon folder is a git clone, it is updated with git (a fast-forward of `main`) instead. It is left alone when it has your own commits or unsaved changes to the same files. Files you put back to an older version by hand are fine: they are backed up and replaced.
 
 ## Guides updates
 
