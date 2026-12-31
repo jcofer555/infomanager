@@ -155,7 +155,8 @@ The bottom bar shows your job, EXP, EXP/hr and TNL. While an EXP boost buff is o
 | `/gearcopy` | Copies the gear you are wearing, slot by slot, so you can paste it into Notepad, and saves it as a text file (same as **Copy equipped gear** on the Status tab) |
 | `/dbt` | Opens the Delivery Box tab. `/dbt help` lists the rest: `add` / `remove "Item Name"`, `list`, `export`, `import <file>`, `upload`, `webhook <url>`, `auto on\|off` and `reset` |
 | `/et` | Opens the Events tab, or hides the window when you are already on it. `/et help` lists the rest: `show`, `hide`, `add <name>`, `delay <seconds>`, `upload` (points) and `at <Tab phrase>` |
-| `/info update` | Installs the newest version from GitHub (see [Updating the addon](#updating-the-addon)). `/info update check` only looks |
+| `/info update check` | Looks on GitHub for newer versions (see [Updating the addon](#updating-the-addon)) |
+| `/info update [version]` | After a check found newer versions: installs the picked one, or the one you type |
 | `/info aggro` | Lists monsters within 25 yalms and why each one does or doesn't trigger the aggro tint |
 | `/info clamming <value>` | Sets your clamming skill by hand (it is also picked up from skill-up messages) |
 | `/info bar` | Shows or hides the bottom bar |
@@ -237,9 +238,9 @@ The eventtracker addon as a tab, without its delivery box part (that is the Deli
 
 ## Updating the addon
 
-`/info update`, or **Update** at the top of the Character Info window, installs the newest InfoManager from GitHub in the background. Only the files that differ are downloaded, and each one is checked before anything is replaced. When it says it is done, type `/addon reload infomanager` (or click **Reload the addon**) to start using it.
+Click **Check now** at the top of the Character Info window (or type `/info update check`). When there are newer versions on GitHub, a dropdown lists them with what each one changed, the newest picked. **Update** (or `/info update`) then installs the picked version in the background; until a check has found one it does nothing. Only the files that differ are downloaded, and each one is checked before anything is replaced. When it says it is done, type `/addon reload infomanager` (or click **Reload the addon**) to start using it.
 
-- **Checking:** once you are logged in, the addon looks for a newer version by itself, at most every 6 hours, and tells you in chat. It never installs anything until you ask. Untick **Check for addon updates** in Settings > General to stop it; `/info update check` or **Check now** (at the top of the window) looks right away.
+- **Checking:** once you are logged in, the addon looks for a newer version by itself, at most every 6 hours, and tells you in chat. It never installs anything until you ask. Untick **Check for addon updates** in Settings > General to stop it; **Check now** looks right away.
 - **Backups:** the files an update replaces are saved first in `config\addons\infomanager\update_backups\<date-time>`; the last 5 are kept. To go back, copy them over the addon folder and reload. Your settings and saved data are not touched. If you edited the addon's own files, an update replaces them too (your version is in the backup).
 - **Git clones:** if the addon folder is a git clone, it is updated with git (a fast-forward of `main`) instead. It is left alone when it has your own commits or unsaved changes to the same files.
 

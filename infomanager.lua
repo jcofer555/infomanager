@@ -1,6 +1,8 @@
 addon.name    = 'infomanager'
 addon.author  = 'jcofer555'
-addon.version = '1.2' -- raise this with every change that is pushed (1.1, 1.2, ... 1.9, 1.10); the window shows it at the top
+-- Raise the last number with every change that is pushed (1.2.1, 1.2.2, ... 1.2.10) and start the commit's title with
+-- it ("v1.2.2: ..."): the updater's list of versions comes from those titles (tools\update_addon.ps1).
+addon.version = '1.2.1'
 addon.desc    = 'Character info window: status, skills, rank, currencies, reset timers and warps.'
 
 require('common')

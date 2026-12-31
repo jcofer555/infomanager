@@ -1,13 +1,15 @@
-# InfoManager: checks GitHub (jcofer555/infomanager, main) for a newer version of the addon and installs it.
-# Started hidden by im_update.lua (/info update, or the button in Settings > General).
-#   -Mode check    only looks
-#   -Mode update   looks, backs up the files it replaces, then installs
+# InfoManager: checks GitHub (jcofer555/infomanager, main) for newer versions of the addon and installs one.
+# Started hidden by im_update.lua (Check now and Update at the top of the window, or /info update).
+#   -Mode check    lists the versions newer than the one in the addon folder
+#   -Mode update   backs up the files it replaces, then installs version -To
 #   -Config        the addon's config folder; backups go to update_backups\ in it
 #   -Run           name of this run; the answer is written to update_addon_<Run>.result in -Config
-# There is no version number to compare: GitHub's list of files has a fingerprint (git blob hash) of each
-# one, so only the files that differ are downloaded, and every download is checked against it.
+# The versions come from the commits on main: a commit whose title starts with "v1.2.3:" made version 1.2.3.
+# Commits after it without a version (the weekly wiki data) belong to it too.
+# GitHub's list of files has a fingerprint (git blob hash) of each one, so only the files that differ are
+# downloaded, and every download is checked against it.
 # A copy that is a git clone is updated with git (fetch, then a fast-forward), never by overwriting files.
-param([int]$GamePid = 0, [ValidateSet('check', 'update')][string]$Mode = 'check', [string]$Config = '', [string]$Run = '0', [string]$Addon = '')
+param([int]$GamePid = 0, [ValidateSet('check', 'update')][string]$Mode = 'check', [string]$Config = '', [string]$Run = '0', [string]$Addon = '', [string]$To = '')
 $ErrorActionPreference = 'Stop'
 $repo = 'jcofer555/infomanager'
 $skip = '^(\.github|docs)/'     # not used by the addon itself
@@ -27,6 +29,38 @@ function Write-Answer {
     $p = Join-Path $Config "update_addon_$Run.result"
     [IO.File]::WriteAllLines("$p.tmp", [string[]]$lines, (New-Object Text.UTF8Encoding $false))
     Move-Item -Force -LiteralPath "$p.tmp" -Destination $p
+}
+
+# ----- versions -----
+function Get-InstalledVersion {
+    $p = Join-Path $Addon 'infomanager.lua'
+    if ((Test-Path -LiteralPath $p) -and ([IO.File]::ReadAllText($p) -match "addon\.version\s*=\s*'(\d+(\.\d+){1,3})'")) { return [version]$Matches[1] }
+    return [version]'0.0'
+}
+# $commits: newest first, each with sha, date and subject. Puts the newer versions in the answer (newest first)
+# and returns the one to install (-To), or nothing when only looking or when there is none.
+function Select-Version($commits) {
+    $have = Get-InstalledVersion
+    $found = @{}; $last = $null
+    foreach ($c in $commits) {
+        if ($null -eq $last) { $last = $c }
+        if ($c.subject -match '^v(\d+(\.\d+){1,3}):\s*(.*)$') {
+            $name = $Matches[1]; $what = $Matches[3]
+            if ([version]$name -gt $have -and -not $found.ContainsKey($name)) {
+                $found[$name] = @{ name = $name; sha = $last.sha; date = $c.date; subject = $what }
+            }
+            $last = $null
+        }
+    }
+    $list = @($found.Values | Sort-Object { [version]$_.name } -Descending)
+    $n = 0
+    foreach ($v in $list) { $n++; $answer["version$n"] = "$($v.name)|$($v.date)|$($v.subject)" }
+    if ($n -eq 0) { $answer.status = 'current'; return }
+    if ($Mode -eq 'check') { $answer.status = 'available'; return }
+    $pick = $list | Where-Object { $_.name -eq $To } | Select-Object -First 1
+    if (-not $pick) { throw "Version $To was not found among the newer versions on GitHub." }
+    $answer.installed = $pick.name
+    return $pick
 }
 
 # ----- backups -----
@@ -79,15 +113,15 @@ function Update-Clone {
     $branch = Invoke-Git 'rev-parse --abbrev-ref HEAD'
     if ($branch -ne 'main') { throw "This copy is a git clone on '$branch', not main, so it was left alone." }
     $null = Invoke-Git 'fetch --quiet origin main'
-    $new = Invoke-Git 'rev-parse FETCH_HEAD'
-    $answer.newest = $new
-    $answer.date = (Invoke-Git "log -1 --format=%cs $new")
-    $answer.subject = (Invoke-Git "log -1 --format=%s $new")
-    $behind = [int](Invoke-Git "rev-list --count HEAD..$new")
-    if ($behind -eq 0) { $answer.status = 'current'; return }
+    $commits = foreach ($l in (Get-Lines (Invoke-Git 'log --first-parent --format=%H|%cs|%s HEAD..FETCH_HEAD'))) {
+        $part = $l -split '\|', 3
+        @{ sha = $part[0]; date = $part[1]; subject = $part[2] }
+    }
+    $pick = Select-Version @($commits)
+    if (-not $pick) { return }
+    $new = $pick.sha
     $changed = Get-Lines (Invoke-Git "diff --name-only HEAD...$new")
     $answer.files = $changed.Count
-    if ($Mode -eq 'check') { $answer.status = 'available'; return }
     if ([int](Invoke-Git "rev-list --count $new..HEAD") -gt 0) { throw 'This git clone has commits that are not on GitHub, so it was left alone.' }
 
     # Files changed here that the update changes too: only wiki data, or a file that already is the new one, may be replaced.
@@ -140,12 +174,14 @@ function New-Web {
     return $w
 }
 function Update-Copy {
-    $commit = (New-Web).DownloadString("https://api.github.com/repos/$repo/commits/main") | ConvertFrom-Json
-    $new = [string]$commit.sha
+    $page = (New-Web).DownloadString("https://api.github.com/repos/$repo/commits?sha=main&per_page=100") | ConvertFrom-Json
+    $commits = foreach ($c in $page) {
+        @{ sha = [string]$c.sha; date = ([datetime]$c.commit.committer.date).ToString('yyyy-MM-dd'); subject = ([string]$c.commit.message -split "`n")[0] }
+    }
+    $pick = Select-Version @($commits)
+    if (-not $pick) { return }
+    $new = $pick.sha
     if ($new -notmatch '^[0-9a-f]{40}$') { throw 'The answer from GitHub could not be read.' }
-    $answer.newest = $new
-    $answer.date = ([datetime]$commit.commit.committer.date).ToString('yyyy-MM-dd')
-    $answer.subject = ([string]$commit.commit.message -split "`n")[0]
     $tree = (New-Web).DownloadString("https://api.github.com/repos/$repo/git/trees/${new}?recursive=1") | ConvertFrom-Json
     $files = @($tree.tree | Where-Object { $_.type -eq 'blob' -and $_.mode -ne '120000' -and $_.path -notmatch $skip })
     if ($tree.truncated -or -not ($files | Where-Object { $_.path -ceq 'infomanager.lua' })) { throw 'The list of files from GitHub is not complete.' }
@@ -156,8 +192,6 @@ function Update-Copy {
         if (-not (Test-SameFile $full $f.sha)) { $todo += @{ path = $f.path.Replace('/', '\'); url = $f.path; sha = $f.sha } }
     }
     $answer.files = $todo.Count
-    if ($todo.Count -eq 0) { $answer.status = 'current'; return }
-    if ($Mode -eq 'check') { $answer.status = 'available'; return }
 
     # Everything is downloaded and checked before any file of the addon is touched.
     $script:staging = Join-Path $Config "update_download_$Run"

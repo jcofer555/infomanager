@@ -1,9 +1,9 @@
 -- InfoManager: updates the addon itself from GitHub (jcofer555/infomanager, main).
--- /info update, or the button at the top of the window, installs the newest version; /info update check only
--- looks. The work is done by tools\update_addon.ps1, hidden and in the background: it backs up the files it
+-- Check now (at the top of the window, or /info update check) lists the versions newer than yours; then a
+-- dropdown picks one of them and Update (or /info update [version]) installs it. The work is done by tools\update_addon.ps1, hidden and in the background: it backs up the files it
 -- replaces, and a copy that is a git clone is updated with git instead. The new version runs after a reload.
 -- Once logged in it also looks by itself, at most every 6 hours, and says so in chat when there is
--- a newer version (Settings > General > Check for addon updates turns that off).
+-- a newer version, like Check now does (Settings > General > Check for addon updates turns that off).
 return function(info, ctx)
 local imgui = require('imgui')
 local C = info.C
@@ -14,7 +14,7 @@ local EVERY = 6 * 3600
 local FIRST = 30                    -- seconds in game before the first look
 local TIMEOUT = { check = 180, update = 600 }
 
-local U = { job = nil, msg = nil, msgUntil = 0, available = false, reload = false, readyAt = nil, nextLook = 0 }
+local U = { job = nil, msg = nil, msgUntil = 0, versions = {}, pick = 1, reload = false, readyAt = nil, nextLook = 0 }
 
 local function Off() return (info.windowSettings or {}).noUpdateCheck == true end
 local function ResultFile(run) return C.Path('update_addon_' .. run .. '.result') end
@@ -25,38 +25,60 @@ local function Say(msg, quiet)
 end
 local function Reload() AshitaCore:GetChatManager():QueueCommand(1, '/addon reload infomanager') end
 
+-- mode 'check', or 'update' with the version to install (one that a check found).
 -- quiet: the look the addon does by itself; it only speaks up when there is something new.
-local function Start(mode, quiet)
+local function Start(mode, quiet, to)
     if (U.job ~= nil) then
-        -- Asked for while the addon's own look is running: done right after it.
-        if (not quiet and U.job.quiet) then U.job.after = mode; ctx.say('One moment...')
+        -- Check now while the addon's own look is running: that one's answer is shown.
+        if (mode == 'check' and not quiet and U.job.quiet) then U.job.quiet = false; Say('Looking for newer versions...')
         elseif (not quiet) then ctx.say('Still busy with the last update check.') end
         return
     end
     local run = string.format('%d_%d', os.time(), math.random(100000, 999999))
     local ok, err = C.StartHelper('update_addon.ps1', 'update_addon',
-        string.format('-Mode %s -Run %s -Config "%s"', mode, run, (ctx.dir:gsub('\\+$', ''))))
+        string.format('-Mode %s -Run %s -Config "%s"', mode, run, (ctx.dir:gsub('\\+$', ''))) .. (to ~= nil and (' -To ' .. to) or ''))
     if (not ok) then Say(err, quiet); return end
     U.job = { mode = mode, quiet = quiet, run = run, at = os.clock(), look = 0 }
-    Say(mode == 'update' and 'Getting the newest version from GitHub...' or 'Looking for a newer version...', quiet)
+    Say(mode == 'update' and ('Getting version ' .. to .. ' from GitHub...') or 'Looking for newer versions...', quiet)
+end
+-- Update only carries on from a check: without a version found by one it does nothing.
+local function Install(name)
+    for i, v in ipairs(U.versions) do
+        if (v.name == name or (name == nil and i == U.pick)) then Start('update', false, v.name); return end
+    end
+    if (#U.versions == 0) then ctx.say('Click Check now (or type /info update check) first, to see if there is a newer version.')
+    else ctx.say('Version ' .. name .. ' is not one of the newer versions that were found.') end
 end
 
 local function Finish(job, r)
-    local newest = (r.date or '?') .. ((r.subject or '') ~= '' and (': ' .. r.subject) or '')
     if (r.status == 'error') then
         Say('Could not ' .. (job.mode == 'update' and 'update' or 'look for updates') .. ': ' .. (r.error or 'unknown error'), job.quiet)
         return
     end
     pcall(C.Save, FILE, { at = os.time() })
     if (r.status == 'available') then
-        U.available = true
-        Say('A newer InfoManager is on GitHub (' .. newest .. '). Type /info update to install it.')
+        U.versions, U.pick = {}, 1 -- newest first
+        while (r['version' .. (#U.versions + 1)] ~= nil) do
+            local name, date, what = r['version' .. (#U.versions + 1)]:match('^([%d%.]+)|([^|]*)|(.*)$')
+            if (name == nil) then break end
+            U.versions[#U.versions + 1] = { name = name, date = date, what = what }
+        end
+        local n = #U.versions
+        if (n == 0) then Say('The update check gave no usable answer.', job.quiet); return end
+        Say('InfoManager ' .. U.versions[1].name .. ' is available' .. (n > 1 and (' (' .. n .. ' newer versions to pick from)') or '') ..
+            '. Click Update at the top of the window, or type /info update.')
     elseif (r.status == 'updated') then
-        U.available, U.reload = false, true
-        Say('InfoManager was updated (' .. newest .. '; files changed: ' .. (r.files or '?') .. '). Type /addon reload infomanager to start using it.')
+        -- Versions newer than the installed one can still be picked.
+        local left = {}
+        for _, v in ipairs(U.versions) do
+            if (v.name == r.installed) then break end
+            left[#left + 1] = v
+        end
+        U.versions, U.pick, U.reload = left, 1, true
+        Say('InfoManager was updated to ' .. (r.installed or '?') .. ' (files changed: ' .. (r.files or '?') .. '). Type /addon reload infomanager to start using it.')
         if (r.backup ~= nil) then ctx.say('Your old files are in ' .. r.backup) end
     elseif (r.status == 'current') then
-        U.available = false
+        U.versions, U.pick = {}, 1
         Say(U.reload and 'You have the newest version. Type /addon reload infomanager to start using it.' or 'You have the newest version.', job.quiet)
     else
         Say('The update check gave no usable answer.', job.quiet)
@@ -72,7 +94,7 @@ local function Poll()
     if (f == nil) then
         if (os.clock() - job.at > TIMEOUT[job.mode]) then
             U.job = nil
-            Say('The update check did not answer. Try again later.', job.quiet and job.after == nil)
+            Say('The update check did not answer. Try again later.', job.quiet)
         end
         return
     end
@@ -83,7 +105,6 @@ local function Poll()
     local r = {}
     for k, v in text:gmatch('([%w_]+)=([^\r\n]*)') do r[k] = v end
     Finish(job, r)
-    if (job.after ~= nil) then Start(job.after) end
 end
 
 M.present = function()
@@ -101,9 +122,10 @@ end
 M.command = function(cmd, args)
     if (cmd ~= 'info' or (args[2] or ''):lower() ~= 'update') then return false end
     local sub = (args[3] or ''):lower()
-    if (sub == '') then Start('update')
-    elseif (sub == 'check') then Start('check')
-    else ctx.say('Usage: /info update (installs the newest version) or /info update check (only looks)') end
+    if (sub == 'check') then Start('check')
+    elseif (sub == '') then Install()
+    elseif (sub:match('^v?%d[%d%.]*$')) then Install((sub:gsub('^v', '')))
+    else ctx.say('Usage: /info update check (looks for newer versions), then /info update [version]') end
     return true
 end
 
@@ -138,19 +160,42 @@ local function RowItems()
             if (dim) then imgui.TextDisabled(t) else imgui.Text(it.useShort and short or t) end
         end }
     end
-    local function Button(label, id, tip, click)
+    local function Button(label, id, tip, click, off)
         list[#list + 1] = { w = math.ceil(C.TextW(label) + pad * 2), draw = function()
-            if (imgui.Button(label .. '###' .. id)) then click() end
-            if (tip ~= nil) then C.Tip(tip) end
+            local grey = off and imgui.BeginDisabled ~= nil and imgui.EndDisabled ~= nil
+            if (grey) then imgui.BeginDisabled(true) end
+            if (imgui.Button(label .. '###' .. id) and not off) then click() end
+            if (grey) then imgui.EndDisabled() end
+            if (tip ~= nil) then C.Tip(off and 'Click Check now first.' or tip) end
+        end }
+    end
+    -- The dropdown with the versions a check found.
+    local function Versions()
+        local w = 0
+        for _, v in ipairs(U.versions) do w = math.max(w, C.TextW(v.name)) end
+        local arrow = 20
+        pcall(function() arrow = tonumber(imgui.GetFrameHeight()) or arrow end)
+        w = math.ceil(w + pad * 2 + arrow)
+        list[#list + 1] = { w = w, draw = function()
+            imgui.SetNextItemWidth(w)
+            if (imgui.BeginCombo('##updversion', U.versions[U.pick].name)) then
+                for i, v in ipairs(U.versions) do
+                    if (imgui.Selectable(v.name .. '  ' .. v.date .. '  ' .. v.what .. '###updv' .. i, i == U.pick)) then U.pick = i end
+                end
+                imgui.EndCombo()
+            else
+                C.Tip('The version Update installs')
+            end
         end }
     end
     Text('InfoManager ' .. ver, false, ver)
     if (U.job ~= nil) then
         Text('Working...', true)
     else
-        Button('Check now', 'updnow', 'Looks on GitHub for a newer version. Nothing is installed.', function() Start('check') end)
-        Button(U.available and 'Install the new version' or 'Update', 'updinstall',
-            'Same as /info update. The files it replaces are backed up first\n(config\\addons\\infomanager\\update_backups). A git clone is updated with git.', function() Start('update') end)
+        Button('Check now', 'updnow', 'Looks on GitHub for newer versions. Nothing is installed.', function() Start('check') end)
+        if (#U.versions > 0) then Versions() end
+        Button('Update', 'updinstall', 'Installs the picked version. The files it replaces are backed up first\n(config\\addons\\infomanager\\update_backups). A git clone is updated with git.',
+            function() Install() end, #U.versions == 0)
         if (U.reload) then Button('Reload the addon', 'updreload', nil, Reload) end
     end
     return list
@@ -186,7 +231,7 @@ function info.DrawUpdateRow()
         used = used + it.w
     end
     -- What the last check said, for a while (until the reload or the install when there is something to do).
-    if (U.msg ~= nil and (U.job ~= nil or U.available or U.reload or os.clock() < U.msgUntil)) then
+    if (U.msg ~= nil and (U.job ~= nil or #U.versions > 0 or U.reload or os.clock() < U.msgUntil)) then
         -- Commit titles can have a % in them, which imgui would read as a format.
         imgui.TextWrapped((U.msg:gsub('%%', '%%%%')))
     end
