@@ -312,9 +312,10 @@ local function RestoreOtherClock()
 end
 
 if (info.RegisterPos ~= nil) then
-    info.RegisterPos('clock', function() return { S.clock.x, S.clock.y } end, function(t)
+    info.RegisterPos('clock', function() return { S.clock.x, S.clock.y, S.clock.b or false } end, function(t)
         if (not tonumber(t[1]) or not tonumber(t[2])) then return end
         S.clock.x, S.clock.y = t[1], t[2]
+        S.clock.b = tonumber(t[3]) or nil
         M.clockMoved = false
         Save()
     end)
@@ -323,6 +324,20 @@ end
 -- changed nothing but the compass). Now the compass has its own size and the text size is one of the
 -- windows' text sizes, so the clock keeps looking the way it did.
 C.textFallback['clock'] = function() return S.clock.oldText end
+-- Lightsday's Movalpolos Water: can one be used right now? One in your inventory, MP below the moon
+-- phase, no food on, and standing or fighting (items can't be used while resting, mounted or dead).
+-- By id: the game's own name for it is "Moval. Water", which is also what /item needs.
+local MWATER_ID, MWATER_NAME = 5165, 'Moval. Water'
+local function WaterCount(moonPct)
+    local okMp, mp = pcall(function() return C.Mem():GetParty():GetMemberMP(0) end)
+    if (not okMp or type(mp) ~= 'number' or mp >= moonPct or C.Buffs()[C.BUFF_FOOD]) then return 0 end
+    local okSt, st = pcall(function() return C.Mem():GetEntity():GetStatus(MyIndex()) end)
+    if (okSt and type(st) == 'number' and st ~= 0 and st ~= 1) then return 0 end
+    local _, per = C.CountItem(MWATER_ID)
+    return per['Inventory'] or 0
+end
+-- Growing up (Settings > General > Windows), the clock's bottom edge (c.b) stays put instead of its top.
+local clockFrames, clockWasDown = 0, nil
 local function DrawClock()
     local c = S.clock
     if (not otherChecked) then pcall(RestoreOtherClock) end
@@ -335,7 +350,19 @@ local function DrawClock()
     if (not c.on) then return end
     local inGame = C.InGame()
     if (inGame and c.hideMenus and GameUiUp()) then return end
-    imgui.SetNextWindowPos({ c.x or 300, c.y or 60 }, M.clockMoved and ImGuiCond_FirstUseEver or ImGuiCond_Always)
+    local v = C.Vana()
+    local water = (c.mwater ~= false and v.weekday == 7)
+    local waters = (water and inGame) and WaterCount(v.moonPct) or 0
+    local down = C.GrowsDown('clock')
+    if (not M.clockMoved) then clockFrames = 0 end
+    clockFrames = clockFrames + 1
+    if (not down and not M.clockDrag) then
+        -- Held at its bottom edge every frame (by its top until the bottom is known).
+        if (c.b ~= nil) then imgui.SetNextWindowPos({ c.x or 300, c.b }, ImGuiCond_Always, { 0, 1 })
+        else imgui.SetNextWindowPos({ c.x or 300, c.y or 60 }, ImGuiCond_Always) end
+    else
+        imgui.SetNextWindowPos({ c.x or 300, c.y or 60 }, M.clockMoved and ImGuiCond_FirstUseEver or ImGuiCond_Always)
+    end
     M.clockMoved = true
     local th = info.theme.Push()
     imgui.SetNextWindowBgAlpha(c.bg or 0.55)
@@ -343,13 +370,16 @@ local function DrawClock()
         ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoCollapse, ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoFocusOnAppearing,
         ImGuiWindowFlags_NoNav or 0)
     flags = bit.bor(flags, C.Layer('clock')) -- behind other windows by default (Settings > General > Windows)
-    if (c.lock) then flags = bit.bor(flags, ImGuiWindowFlags_NoMove or 4, ImGuiWindowFlags_NoInputs or 0) end
+    if (c.lock) then
+        flags = bit.bor(flags, ImGuiWindowFlags_NoMove or 4)
+        -- Clicks go through a locked clock, except while the water's Use button is up.
+        if (waters == 0) then flags = bit.bor(flags, ImGuiWindowFlags_NoInputs or 0) end
+    end
     pcall(info.snap.Before, 'infomanager:clock')
     C.TextBegin('clock')
     if (imgui.Begin('Vana Clock##imclock', { true }, flags)) then
         pcall(info.snap.After, 'infomanager:clock')
         imgui.PushStyleColor(ImGuiCol_Text, c.text)
-        local v = C.Vana()
         local compact = (c.layout == 'compact')
         local function Next() if (compact) then imgui.SameLine(); imgui.TextDisabled('|'); imgui.SameLine() end end
         imgui.Text(VanaClock(v))
@@ -387,38 +417,44 @@ local function DrawClock()
         end
         -- Lightsday: Movalpolos Water's Refresh works while your MP is below the moon phase (HorizonXI
         -- wiki). On its own rows under everything else, so the clock never gets wider for it.
-        if (c.mwater ~= false and v.weekday == 7) then
+        if (water) then
             C.Green('Movalpolos Water (Lightsday)')
             C.Tip('On Lightsday, Movalpolos Water (30 min) gives Refresh while your MP is below the\ncurrent moon phase (' .. v.moonPct .. '%). HorizonXI wiki: "Refresh will proc when your MP is\nless than the current moon phase on Lightsday."')
             C.Green(string.format('MP < %d%%', v.moonPct))
-            -- A small Use button: only with one in your inventory, MP below the moon phase and no food on.
-            if (inGame) then
-                local it = C.ItemByName('Movalpolos Water')
-                local _, per = C.CountItem(it and it.Id or -1)
-                local okMp, mp = pcall(function() return C.Mem():GetParty():GetMemberMP(0) end)
-                if ((per['Inventory'] or 0) > 0 and okMp and type(mp) == 'number' and mp < v.moonPct
-                    and not C.Buffs()[C.BUFF_FOOD]) then
-                    imgui.SameLine()
-                    if (imgui.SmallButton('Use##clkmwuse')) then C.Queue('/item "Movalpolos Water" <me>') end
-                    C.Tip('Drink a Movalpolos Water now (you have ' .. per['Inventory'] .. ' in your inventory).')
-                end
+            -- A small Use button, only while one can be used (WaterCount).
+            if (waters > 0) then
+                imgui.SameLine()
+                if (imgui.SmallButton('Use##clkmwuse')) then C.Queue('/item "' .. MWATER_NAME .. '" <me>') end
+                C.Tip('Drink a Movalpolos Water now (you have ' .. waters .. ' in your inventory).')
             end
         end
         imgui.PopStyleColor(1)
         -- Remember where it was dragged to (only after a mouse press on the clock itself, so
         -- nothing else can move it between reloads).
         if (imgui.IsMouseDown(0) and info.HoveredHere ~= nil and info.HoveredHere()) then M.clockDrag = true end
-        if (M.clockDrag and not imgui.IsMouseDown(0)) then
-            M.clockDrag = false
+        local dropped = M.clockDrag and not imgui.IsMouseDown(0)
+        if (dropped or (not M.clockDrag and clockFrames > 3)) then
             local okP, wx, wy = pcall(imgui.GetWindowPos)
-            if (okP) then
-                if (type(wx) == 'table') then wx, wy = wx.x or wx[1], wx.y or wx[2] end
-                if (wx ~= nil and (math.abs(wx - (c.x or 0)) > 0.5 or math.abs(wy - (c.y or 0)) > 0.5)) then
-                    c.x, c.y = wx, wy
-                    Save()
+            local okH, wh = pcall(imgui.GetWindowHeight)
+            if (okP and type(wx) == 'table') then wx, wy = wx.x or wx[1], wx.y or wx[2] end
+            if (okP and okH and wx ~= nil and type(wh) == 'number') then
+                local b = wy + wh
+                if (dropped) then
+                    if (math.abs(wx - (c.x or 0)) > 0.5 or math.abs(wy - (c.y or 0)) > 0.5) then
+                        c.x, c.y, c.b = wx, wy, b
+                        Save()
+                    end
+                else
+                    -- The edge that moves is kept current, so changing the direction leaves the clock in place.
+                    local first = (c.b == nil)
+                    if (down or first) then c.b = b end
+                    if (not down) then c.y = wy end
+                    if (first or (clockWasDown ~= nil and clockWasDown ~= down)) then Save() end
+                    clockWasDown = down
                 end
             end
         end
+        if (dropped) then M.clockDrag = false end
     end
     imgui.End()
     C.TextEnd()
@@ -948,8 +984,10 @@ local function DrawSettings()
     end
     chk('Show the Vana\'diel clock window##clkon', 'on', 'A small window with Vana\'diel time, day and moon phase. It stays on the character select screen too.\nDrag it to move it. Also: /clock')
     imgui.SameLine()
-    chk('Lock it in place##clklock', 'lock', 'Locked: it can\'t be dragged and clicks go through it.')
+    chk('Lock it in place##clklock', 'lock', 'Locked: it can\'t be dragged and clicks go through it (except while the\nMovalpolos Water Use button is showing).')
     imgui.Text('Layout:'); imgui.SameLine(); radio('Stacked##clklay1', 'layout', 'stacked'); imgui.SameLine(); radio('One line##clklay2', 'layout', 'compact')
+    C.GrowCombo('clock', 'Grow direction')
+    C.Tip('Up: the bottom edge stays where you put it when rows come and go (like the Movalpolos Water rows).\nDown: the top edge does. Also on Settings > General > Windows.')
     imgui.Separator()
     imgui.Text('Show')
     chk('Vana\'diel date##clkvdate', 'vdate')
@@ -1026,6 +1064,7 @@ local function DrawClockR()
         end
         S.clock.oldText = nil
         C.SetTextScale('clock', 1)
+        C.SetGrow('clock', true)
         Save()
     end, 'the clock\'s look and options')
 end
