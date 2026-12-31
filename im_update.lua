@@ -18,9 +18,12 @@ local U = { job = nil, msg = nil, msgUntil = 0, versions = {}, pick = 1, reload 
 
 local function Off() return (info.windowSettings or {}).noUpdateCheck == true end
 local function ResultFile(run) return C.Path('update_addon_' .. run .. '.result') end
--- short: a shorter text for the window; the whole one is then its tooltip.
-local function Say(msg, quiet, short)
+-- The message's color in the window: yellow while busy, green when all is well, red for newer versions and problems.
+local YELLOW, GREEN, RED = { 1.0, 0.9, 0.3, 1 }, { 0.45, 1.0, 0.45, 1 }, { 1.0, 0.4, 0.4, 1 }
+-- color: red when left out. short: a shorter text for the window; the whole one is then its tooltip.
+local function Say(msg, quiet, color, short)
     if (quiet) then return end
+    U.color = color or RED
     U.msg, U.tip, U.msgUntil = short or msg, short ~= nil and msg or nil, os.clock() + 20
     ctx.say(msg)
 end
@@ -31,7 +34,7 @@ local function Reload() AshitaCore:GetChatManager():QueueCommand(1, '/addon relo
 local function Start(mode, quiet, to)
     if (U.job ~= nil) then
         -- Check now while the addon's own look is running: that one's answer is shown.
-        if (mode == 'check' and not quiet and U.job.quiet) then U.job.quiet = false; Say('Looking for newer versions...')
+        if (mode == 'check' and not quiet and U.job.quiet) then U.job.quiet = false; Say('Looking for newer versions...', false, YELLOW)
         elseif (not quiet) then ctx.say('Still busy with the last update check.') end
         return
     end
@@ -40,7 +43,7 @@ local function Start(mode, quiet, to)
         string.format('-Mode %s -Run %s -Config "%s"', mode, run, (ctx.dir:gsub('\\+$', ''))) .. (to ~= nil and (' -To ' .. to) or ''))
     if (not ok) then Say(err, quiet); return end
     U.job = { mode = mode, quiet = quiet, run = run, at = os.clock(), look = 0 }
-    Say(mode == 'update' and ('Getting version ' .. to .. ' from GitHub...') or 'Looking for newer versions...', quiet)
+    Say(mode == 'update' and ('Getting version ' .. to .. ' from GitHub...') or 'Looking for newer versions...', quiet, YELLOW)
 end
 -- Update only carries on from a check: without a version found by one it does nothing.
 local function Install(name)
@@ -67,7 +70,7 @@ local function Finish(job, r)
         local n = #U.versions
         if (n == 0) then Say('The update check gave no usable answer.', job.quiet); return end
         Say('InfoManager ' .. U.versions[1].name .. ' is available' .. (n > 1 and (' (' .. n .. ' newer versions to pick from)') or '') ..
-            '. Click Update at the top of the window, or type /info update.', false, 'Version ' .. U.versions[1].name .. ' is available.')
+            '. Click Update at the top of the window, or type /info update.', false, RED, 'Version ' .. U.versions[1].name .. ' is available.')
     elseif (r.status == 'updated') then
         -- Versions newer than the installed one can still be picked.
         local left = {}
@@ -76,12 +79,12 @@ local function Finish(job, r)
             left[#left + 1] = v
         end
         U.versions, U.pick, U.reload = left, 1, true
-        Say('InfoManager was updated to ' .. (r.installed or '?') .. ' (files changed: ' .. (r.files or '?') .. '). Type /addon reload infomanager to start using it.', false,
+        Say('InfoManager was updated to ' .. (r.installed or '?') .. ' (files changed: ' .. (r.files or '?') .. '). Type /addon reload infomanager to start using it.', false, GREEN,
             'Updated to ' .. (r.installed or '?') .. '. Reload to use it.')
         if (r.backup ~= nil) then ctx.say('Your old files are in ' .. r.backup) end
     elseif (r.status == 'current') then
         U.versions, U.pick = {}, 1
-        Say(U.reload and 'You have the newest version. Type /addon reload infomanager to start using it.' or 'You have the newest version.', job.quiet,
+        Say(U.reload and 'You have the newest version. Type /addon reload infomanager to start using it.' or 'You have the newest version.', job.quiet, GREEN,
             U.reload and 'Reload to use the newest version.' or nil)
     else
         Say('The update check gave no usable answer.', job.quiet)
@@ -242,7 +245,7 @@ function info.DrawUpdateMsg(sameRow)
     local width = X(imgui.GetContentRegionAvail)
     -- An error text can have a % in it, which imgui would read as a format.
     local function Line(t)
-        imgui.Text((t:gsub('%%', '%%%%')))
+        imgui.TextColored(U.color, (t:gsub('%%', '%%%%')))
         if (U.tip ~= nil) then C.Tip((U.tip:gsub('%%', '%%%%'))) end
     end
     local w = math.ceil(C.TextW(U.msg))
