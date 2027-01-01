@@ -324,17 +324,23 @@ end
 -- changed nothing but the compass). Now the compass has its own size and the text size is one of the
 -- windows' text sizes, so the clock keeps looking the way it did.
 C.textFallback['clock'] = function() return S.clock.oldText end
--- Lightsday's Movalpolos Water: can one be used right now? One in your inventory, MP below the moon
--- phase, no food on, and standing or fighting (items can't be used while resting, mounted or dead).
+-- Lightsday's Movalpolos Water: how many can be used right now, or 0 and why not. One in your inventory,
+-- MP percent below the moon percent (the wiki's own tests are in percent: 689/810 MP worked), no food
+-- on, and standing or fighting (items can't be used while resting, mounted or dead).
 -- By id: the game's own name for it is "Moval. Water", which is also what /item needs.
 local MWATER_ID, MWATER_NAME = 5165, 'Moval. Water'
 local function WaterCount(moonPct)
-    local okMp, mp = pcall(function() return C.Mem():GetParty():GetMemberMP(0) end)
-    if (not okMp or type(mp) ~= 'number' or mp >= moonPct or C.Buffs()[C.BUFF_FOOD]) then return 0 end
+    local okMax, max = pcall(function() return C.Mem():GetPlayer():GetMPMax() end)
+    if (okMax and max == 0) then return 0, 'you have no MP on this job.' end
+    local okMp, mpp = pcall(function() return C.Mem():GetParty():GetMemberMPPercent(0) end)
+    if (not okMp or type(mpp) ~= 'number') then return 0, 'your MP can\'t be read.' end
+    if (mpp >= moonPct) then return 0, string.format('your MP is at %d%%, it has to be below %d%%.', mpp, moonPct) end
+    if (C.Buffs()[C.BUFF_FOOD]) then return 0, 'you already have a food effect on.' end
     local okSt, st = pcall(function() return C.Mem():GetEntity():GetStatus(MyIndex()) end)
-    if (okSt and type(st) == 'number' and st ~= 0 and st ~= 1) then return 0 end
+    if (okSt and type(st) == 'number' and st ~= 0 and st ~= 1) then return 0, 'you can\'t use items right now (resting, mounted or knocked out).' end
     local _, per = C.CountItem(MWATER_ID)
-    return per['Inventory'] or 0
+    local n = per['Inventory'] or 0
+    return n, (n == 0) and 'there is no Movalpolos Water in your inventory.' or nil
 end
 -- Growing up (Settings > General > Windows), the clock's bottom edge (c.b) stays put instead of its top.
 local clockFrames, clockWasDown = 0, nil
@@ -352,7 +358,8 @@ local function DrawClock()
     if (inGame and c.hideMenus and GameUiUp()) then return end
     local v = C.Vana()
     local water = (c.mwater ~= false and v.weekday == 7)
-    local waters = (water and inGame) and WaterCount(v.moonPct) or 0
+    local waters, whyNot = 0, nil
+    if (water and inGame) then waters, whyNot = WaterCount(v.moonPct) end
     local down = C.GrowsDown('clock')
     if (not M.clockMoved) then clockFrames = 0 end
     clockFrames = clockFrames + 1
@@ -415,12 +422,13 @@ local function DrawClock()
                 end
             end
         end
-        -- Lightsday: Movalpolos Water's Refresh works while your MP is below the moon phase (HorizonXI
+        -- Lightsday: Movalpolos Water's Refresh works while your MP % is below the moon phase % (HorizonXI
         -- wiki). On its own rows under everything else, so the clock never gets wider for it.
         if (water) then
             C.Green('Movalpolos Water (Lightsday)')
-            C.Tip('On Lightsday, Movalpolos Water (30 min) gives Refresh while your MP is below the\ncurrent moon phase (' .. v.moonPct .. '%). HorizonXI wiki: "Refresh will proc when your MP is\nless than the current moon phase on Lightsday."')
+            C.Tip('On Lightsday, Movalpolos Water (30 min) gives Refresh while your MP percent is\nbelow the current moon phase (' .. v.moonPct .. '%). HorizonXI wiki: "Refresh will proc when your MP is\nless than the current moon phase on Lightsday."')
             C.Green(string.format('MP < %d%%', v.moonPct))
+            if (whyNot ~= nil) then C.Tip('No Use button now: ' .. (whyNot:gsub('%%', '%%%%'))) end
             -- A small Use button, only while one can be used (WaterCount).
             if (waters > 0) then
                 imgui.SameLine()
@@ -997,7 +1005,14 @@ local function DrawSettings()
     do
         local mw = { c.mwater ~= false }
         if (imgui.Checkbox('Movalpolos Water on Lightsday##clkmw', mw)) then c.mwater = mw[1]; Save() end
-        C.Tip('On Lightsday the clock shows when Movalpolos Water gives Refresh (MP below the moon phase).')
+        C.Tip('On Lightsday the clock shows when Movalpolos Water gives Refresh (MP percent below the moon phase percent), with a Use button\nwhile you can drink one. On Lightsday the reason shows here\nwhen the button isn\'t there.')
+        if (c.mwater ~= false and C.InGame()) then
+            local v = C.Vana()
+            if (v.weekday == 7) then
+                local _, why = WaterCount(v.moonPct)
+                imgui.TextDisabled(why and ('No Use button on the clock now: ' .. why:gsub('%%', '%%%%')) or 'The Use button is on the clock now.')
+            end
+        end
     end
     chk('Local (earth) time##clkearth', 'earth')
     imgui.SameLine(); chk('12 hour##clk12', 'h12')
