@@ -23,7 +23,10 @@ local at = dofile(C.AddonDir() .. 'events_at.lua')(C.Path('events_autotranslate.
 -- Known events with info, drops and key items from the HorizonXI wiki.
 local known_ok, KNOWN = pcall(dofile, C.AddonDir() .. 'events_known.lua');
 if (not known_ok or type(KNOWN) ~= 'table') then KNOWN = { }; end
-for _, id in ipairs({ '##events', '##players', '##points', '##drops', '##kis', '##blacklist' }) do C.HoverTable(id); end
+for _, id in ipairs({ '##events', '##players', '##points', '##drops', '##kis', '##blacklist', '##removed_pts' }) do
+    C.HoverTable(id);
+    C.HEADER_TABLES[id] = true;   -- columns can be resized by dragging
+end
 
 local function On() return info.settings == nil or info.settings.Tab(TAB); end
 
@@ -220,7 +223,6 @@ local function get_state(ev)
             sel_inv    = { },   -- [name] = { bool }
             sel_pts    = { },   -- [name] = { bool }
             invited    = { },   -- [name] = true
-            sort_pts   = { false },
         };
         event_state[ev] = st;
     end
@@ -232,6 +234,37 @@ local function sel_box(tbl, name)
         tbl[name] = { false };
     end
     return tbl[name];
+end
+
+-- The rows of a table in the order its clicked header asks for, as a new list (the saved order never
+-- changes). Same values go by name. While the mouse is over the table or something is being typed the
+-- order stays put, so a row doesn't jump away from under the cursor when its points are changed.
+-- Call it right after info.SortHeader, inside the table.
+local held_rows = { };
+local function sorted_rows(id, sort, list, keys)
+    local h = held_rows[id];
+    if (sort.col ~= nil and h ~= nil and h.col == sort.col and h.asc == sort.asc and #h.rows == #list
+        and (imgui.IsAnyItemActive() or imgui.IsWindowHovered())) then
+        local there, same = { }, true;
+        for _, r in ipairs(list) do there[r] = true; end
+        for _, r in ipairs(h.rows) do if (not there[r]) then same = false; break; end end
+        if (same) then return h.rows; end
+    end
+    local rows = { };
+    for i, r in ipairs(list) do rows[i] = r; end
+    if (sort.col ~= nil and keys[sort.col] ~= nil) then
+        info.SortRows(rows, { col = 1, asc = true }, { function (r) return r.name; end });
+        info.SortRows(rows, sort, keys);
+    end
+    held_rows[id] = { col = sort.col, asc = sort.asc, rows = rows };
+    return rows;
+end
+
+-- Where each row is in the saved list.
+local function row_index(list)
+    local idx = { };
+    for i, r in ipairs(list) do idx[r] = i; end
+    return idx;
 end
 
 local function find_player(ev, name)
@@ -1455,7 +1488,7 @@ local function draw_event_list()
 
     if (#data.events == 0) then
         imgui.TextColored(COLOR_GREY, 'No events yet. Add one above, for example "Waking The Beast".');
-        info.EmptyTable('##events', nil, { 'Event', 'Players', 'Parties', 'Discord', '' });
+        info.EmptyTable('##events', 'evlist', { 'Event', 'Players', 'Parties', 'Discord', '' });
         return;
     end
 
@@ -1466,10 +1499,18 @@ local function draw_event_list()
         imgui.TableSetupColumn('Parties', ImGuiTableColumnFlags_WidthFixed, info.Px(55));
         imgui.TableSetupColumn('Discord', ImGuiTableColumnFlags_WidthFixed, info.Px(55));
         imgui.TableSetupColumn('##remove', ImGuiTableColumnFlags_WidthFixed, info.Px(60));
-        imgui.TableHeadersRow();
+        local sort = info.SortHeader('evlist', { 'Event', 'Players', 'Parties', 'Discord', '' });
+        local rows = sorted_rows('evlist', sort, data.events, {
+            function (e) return e.name; end,
+            function (e) return #(e.players or { }); end,
+            function (e) return e.parties or 1; end,
+            function (e) return event_discord(e).post and 0 or 1; end,   -- ticked ones first
+        });
+        local idx = row_index(data.events);
 
         local remove_idx = nil;
-        for i, ev in ipairs(data.events) do
+        for _, ev in ipairs(rows) do
+            local i = idx[ev];
             imgui.TableNextRow();
             imgui.TableNextColumn();
             if (imgui.Selectable(('%s##ev%d'):fmt(ev.name, i), false)) then
@@ -2189,8 +2230,8 @@ local function draw_players_tab(ev, st)
 
     if (#ev.players == 0) then
         imgui.TextColored(COLOR_GREY, 'No players yet.');
-        info.EmptyTable('##players', nil, ev.parties > 1 and { '', 'Player', 'Party', 'Lead', 'Points', 'Actions' }
-            or { '', 'Player', 'Lead', 'Points', 'Actions' });
+        info.EmptyTable('##players', ev.parties > 1 and 'evplayers2' or 'evplayers', ev.parties > 1 and { '', 'Player', 'Party', 'Lead', 'Points', '' }
+            or { '', 'Player', 'Lead', 'Points', '' });
         return;
     end
 
@@ -2208,10 +2249,26 @@ local function draw_players_tab(ev, st)
         imgui.TableSetupColumn('Lead', ImGuiTableColumnFlags_WidthFixed, info.Px(34));
         imgui.TableSetupColumn('Points', ImGuiTableColumnFlags_WidthFixed, info.Px(50));
         imgui.TableSetupColumn('Actions', ImGuiTableColumnFlags_WidthFixed, info.Px(320));
-        imgui.TableHeadersRow();
+        local heads = { '', 'Player', 'Lead', 'Points', '' };
+        local keys = {
+            [2] = function (p) return p.name; end,
+            [3] = function (p) return p.leader and 0 or 1; end,   -- leaders first
+            [4] = function (p) return tonumber(p.points) or 0; end,
+        };
+        if (alliance) then
+            heads = { '', 'Player', 'Party', 'Lead', 'Points', '' };
+            keys[3], keys[4], keys[5] = function (p) return p.party; end, keys[3], keys[4];
+        end
+        local sort_id = alliance and 'evplayers2' or 'evplayers';
+        local sort = info.SortHeader(sort_id, heads);
+        imgui.TableSetColumnIndex(cols - 1);
+        imgui.Text('Actions');
+        local rows = sorted_rows(sort_id, sort, ev.players, keys);
+        local idx = row_index(ev.players);
 
         local remove_idx = nil;
-        for i, p in ipairs(ev.players) do
+        for _, p in ipairs(rows) do
+            local i = idx[p];
             imgui.PushID('pl' .. i);
             imgui.TableNextRow();
             imgui.TableNextColumn();
@@ -2420,7 +2477,16 @@ local function draw_points_tab(ev, st)
         imgui.SetTooltip('Selects the players on this list who are in your party or alliance right now\n(everyone else is unselected).');
     end
     imgui.SameLine();
-    imgui.Checkbox('Sort by points', st.sort_pts);
+    -- Ticks and follows the Points column header: highest points first.
+    local sort_pts = info.sorts.evpoints or { };
+    info.sorts.evpoints = sort_pts;
+    local by_pts = { sort_pts.col == 3 and not sort_pts.asc };
+    if (imgui.Checkbox('Sort by points', by_pts)) then
+        sort_pts.col, sort_pts.asc = by_pts[1] and 3 or nil, false;
+    end
+    if (imgui.IsItemHovered()) then
+        imgui.SetTooltip('Highest points first. You can also click the Player or Points header below.');
+    end
     imgui.SameLine();
     if (confirm_button('Reset All Points', 'resetpts')) then
         for _, p in ipairs(ev.players) do p.points = 0; end
@@ -2453,22 +2519,12 @@ local function draw_points_tab(ev, st)
     -- Room at the bottom for the removed players list.
     local removed_h = 0;
     if (#ev.removed > 0) then
-        removed_h = imgui.GetFrameHeightWithSpacing() * (math.min(#ev.removed, 5) + 3);
+        removed_h = imgui.GetFrameHeightWithSpacing() * (math.min(#ev.removed, 5) + 4);
     end
 
     if (#ev.players == 0) then
         imgui.TextColored(COLOR_GREY, 'No players yet. Add them on the Players tab.');
-        info.EmptyTable('##points', nil, { '', 'Player', 'Points' });
-    end
-
-    -- Build the display order without changing the saved order.
-    local order = { };
-    for i = 1, #ev.players do order[i] = ev.players[i]; end
-    if (st.sort_pts[1]) then
-        table.sort(order, function (a, b)
-            if (a.points == b.points) then return a.name < b.name; end
-            return a.points > b.points;
-        end);
+        info.EmptyTable('##points', 'evpoints', { '', 'Player', 'Points' });
     end
 
     local flags = bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_BordersInnerH, ImGuiTableFlags_ScrollY, ImGuiTableFlags_SizingStretchProp);
@@ -2477,7 +2533,11 @@ local function draw_points_tab(ev, st)
         imgui.TableSetupColumn('##sel', ImGuiTableColumnFlags_WidthFixed, info.Px(24));
         imgui.TableSetupColumn('Player', ImGuiTableColumnFlags_WidthStretch);
         imgui.TableSetupColumn('Points', ImGuiTableColumnFlags_WidthFixed, info.Px(130));
-        imgui.TableHeadersRow();
+        local sort = info.SortHeader('evpoints', { '', 'Player', 'Points' });
+        local order = sorted_rows('evpoints', sort, ev.players, {
+            [2] = function (p) return p.name; end,
+            [3] = function (p) return tonumber(p.points) or 0; end,
+        });
 
         local in_alliance = alliance_names();
         local me = self_name();
@@ -2516,11 +2576,19 @@ local function draw_points_tab(ev, st)
         imgui.TextColored(COLOR_GOLD, ('Removed players (points kept): %d'):fmt(#ev.removed));
         local rflags = bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_BordersInnerH, ImGuiTableFlags_ScrollY, ImGuiTableFlags_SizingStretchProp);
         if (imgui.BeginTable('##removed_pts', 3, rflags, { 0, -1 })) then
+            imgui.TableSetupScrollFreeze(0, 1);
             imgui.TableSetupColumn('Player', ImGuiTableColumnFlags_WidthStretch);
             imgui.TableSetupColumn('Points', ImGuiTableColumnFlags_WidthFixed, info.Px(60));
             imgui.TableSetupColumn('##act', ImGuiTableColumnFlags_WidthFixed, info.Px(140));
+            local sort = info.SortHeader('evremoved', { 'Player', 'Points', '' });
+            local rows = sorted_rows('evremoved', sort, ev.removed, {
+                function (r) return r.name; end,
+                function (r) return tonumber(r.points) or 0; end,
+            });
+            local idx = row_index(ev.removed);
             local forget = nil;
-            for i, r in ipairs(ev.removed) do
+            for _, r in ipairs(rows) do
+                local i = idx[r];
                 imgui.PushID('rm_' .. i);
                 imgui.TableNextRow();
                 imgui.TableNextColumn();
@@ -2667,7 +2735,7 @@ local function draw_blacklist_tab(ev, st)
 
     if (#list == 0) then
         imgui.TextColored(COLOR_GREY, total == 0 and 'Nobody is blacklisted.' or 'No matches.');
-        info.EmptyTable('##blacklist', nil, { 'Player', 'Reason', 'Added', '' });
+        info.EmptyTable('##blacklist', 'evblack', { 'Player', 'Reason', 'Added', '' });
         return;
     end
 
@@ -2678,7 +2746,12 @@ local function draw_blacklist_tab(ev, st)
         imgui.TableSetupColumn('Reason', ImGuiTableColumnFlags_WidthStretch);
         imgui.TableSetupColumn('Added', ImGuiTableColumnFlags_WidthFixed, info.Px(80));
         imgui.TableSetupColumn('##act', ImGuiTableColumnFlags_WidthFixed, info.Px(110));
-        imgui.TableHeadersRow();
+        local sort = info.SortHeader('evblack', { 'Player', 'Reason', 'Added', '' });
+        list = sorted_rows('evblack', sort, list, {
+            function (b) return b.name; end,
+            function (b) return (b.reason or '') ~= '' and b.reason or nil; end,   -- no reason = last
+            function (b) return (b.added or '') ~= '' and b.added or nil; end,
+        });
         local unlist = nil;
         for _, b in ipairs(list) do
             imgui.PushID('bl_' .. b.name);
@@ -3064,7 +3137,7 @@ local function draw_drops_tab(ev)
 
     if (#ev.drops == 0) then
         imgui.TextColored(COLOR_GREY, 'No drops listed. Add items below, or pick a known event on the Info tab.');
-        info.EmptyTable('##drops', nil, { 'Item', 'Rate', 'Got it', '' });
+        info.EmptyTable('##drops', 'evdrops', { 'Item', 'Rate', 'Got it', '' });
     end
     local flags = bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_BordersInnerH, ImGuiTableFlags_ScrollY, ImGuiTableFlags_SizingStretchProp);
     local remove_drop = nil;
@@ -3074,8 +3147,21 @@ local function draw_drops_tab(ev)
         imgui.TableSetupColumn('Rate', ImGuiTableColumnFlags_WidthFixed, info.Px(50));
         imgui.TableSetupColumn('Got it (right-click a name to remove)', ImGuiTableColumnFlags_WidthStretch);
         imgui.TableSetupColumn('##act', ImGuiTableColumnFlags_WidthFixed, info.Px(120));
-        imgui.TableHeadersRow();
-        for i, d in ipairs(ev.drops) do
+        local sort = info.SortHeader('evdrops', { 'Item', 'Rate', 'Got it (right-click a name to remove)', '' });
+        local rows = sorted_rows('evdrops', sort, ev.drops, {
+            function (d) return d.name; end,
+            function (d)   -- percents by number, then words like "choice", items without a rate last
+                local rate = d.rate or '';
+                return tonumber(rate:match('%d+%.?%d*')) or (rate ~= '' and rate or nil);
+            end,
+            function (d)   -- the first name listed, items nobody got last
+                local got = info_ui.drops_of(ev, d.name);
+                return got[1] and got[1].name or nil;
+            end,
+        });
+        local idx = row_index(ev.drops);
+        for _, d in ipairs(rows) do
+            local i = idx[d];
             imgui.PushID('dr' .. i);
             imgui.TableNextRow();
             imgui.TableNextColumn();
@@ -3226,7 +3312,7 @@ local function draw_kis_tab(ev)
         local heads = { 'Player' };
         for i, n in ipairs(short) do heads[i + 1] = n; end
         heads[#heads + 1] = 'Has';
-        info.EmptyTable('##kis', nil, heads);
+        info.EmptyTable('##kis', 'evkis_' .. ev.name, heads);
     end
     local flags = bit.bor(ImGuiTableFlags_RowBg, ImGuiTableFlags_BordersInnerH, ImGuiTableFlags_ScrollY, ImGuiTableFlags_ScrollX or 0, ImGuiTableFlags_SizingFixedFit or 0);
     if (#ev.kis > 0 and #ev.players > 0 and cols <= 64 and imgui.BeginTable('##kis', cols, flags, { 0, -imgui.GetFrameHeightWithSpacing() * 3 })) then
@@ -3236,10 +3322,24 @@ local function draw_kis_tab(ev)
             imgui.TableSetupColumn(n .. '##kic' .. i, ImGuiTableColumnFlags_WidthFixed, math.max(40, #n * 7 + 6));
         end
         imgui.TableSetupColumn('Has', ImGuiTableColumnFlags_WidthFixed, info.Px(40));
-        imgui.TableHeadersRow();
+        local heads, keys = { 'Player' }, { function (p) return p.name; end };
+        for i, n in ipairs(short) do
+            heads[i + 1] = n;
+            keys[i + 1] = function (p) return p.have[ev.kis[i]] and 0 or 1; end;   -- the ones who have it first
+        end
+        heads[cols] = 'Has';
+        keys[cols] = function (p)
+            local c = 0;
+            for _, n in ipairs(ev.kis) do if (p.have[n]) then c = c + 1; end end
+            return c;
+        end;
+        local sort_id = 'evkis_' .. ev.name;   -- every event has its own key items
+        local sort = info.SortHeader(sort_id, heads);
+        local rows = sorted_rows(sort_id, sort, ev.players, keys);
+        local idx = row_index(ev.players);
         local totals = { };
-        for r, p in ipairs(ev.players) do
-            imgui.PushID('kir' .. r);
+        for _, p in ipairs(rows) do
+            imgui.PushID('kir' .. idx[p]);
             imgui.TableNextRow();
             imgui.TableNextColumn();
             imgui.Text(p.name);

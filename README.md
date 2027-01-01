@@ -230,6 +230,7 @@ The eventtracker addon as a tab, without its delivery box part (that is the Deli
 - **Players:** add names by hand, from your target, your party or the game's Search Results window (it reads the names off the screen, so the Character Info window steps aside for a moment). Split them into 1 to 3 parties, mark the leaders, and invite with a delay between invites.
 - **Points:** give or take points for the players you tick, and share the list in chat.
 - **Info, Drops and Key Items:** known events come with their details, drop list and key items from the HorizonXI wiki. "Name obtains" lines in chat are recorded for the event's players.
+- **Sorting:** click a column header (Event, Player, Points, Party, Lead, Item, Rate, a key item...) to sort that table, again to reverse. It only changes what you see, not the saved order, and a row stays where it is while the mouse is over the table. **Sort by points** on the Points tab is a shortcut for highest first.
 - **Blacklist:** one list for all this character's events, separate from Lists > Blacklist.
 - **Sync:** sends an event to another player through /tell lines that both sides hide. It also works with the separate eventtracker addon (1.18 or newer).
 - **Discord:** posts the points to your webhook. The webhook and bot token are never part of Settings > Sync settings.
