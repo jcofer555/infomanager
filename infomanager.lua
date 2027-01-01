@@ -2,7 +2,7 @@ addon.name    = 'infomanager'
 addon.author  = 'jcofer555'
 -- Raise the last number with every change that is pushed (1.2.1, 1.2.2, ... 1.2.10) and start the commit's title with
 -- it ("v1.2.2: ..."): the updater's list of versions comes from those titles (tools\update_addon.ps1).
-addon.version = '1.2.7'
+addon.version = '1.2.8'
 addon.desc    = 'Character info window: status, skills, rank, currencies, reset timers and warps.'
 
 require('common')
@@ -6885,7 +6885,8 @@ end
 -- light blue while you're within 13 yalms of a monster that can aggro you by sound, and light red
 -- within 20 yalms of one that can aggro you by sight (both = both tints). Which monsters aggro and
 -- how comes from aggro_mobs.lua (built from the HorizonXI wiki bestiary). Simplified on purpose:
--- sight is treated as a full circle (no facing check) and walls are ignored.
+-- walls are ignored. Sight only counts when the monster is facing you (the 90 degree cone the
+-- LandSandBoat server code uses) and no closed door is right between you (both can be turned off).
 info.aggro = (function()
 local A = { data = nil, lastScan = -1, sound = false, sight = false, zoneId = nil, zoneName = nil }
 local SOUND_RANGE, SIGHT_RANGE = 13, 20
@@ -6945,6 +6946,54 @@ local function Row(name, zoneName)
     return rows[1]
 end
 
+-- Is the monster facing you? Yaw 0 is east and grows toward south; +Y is north. Sight reaches 45
+-- degrees to each side of where it looks. Unknown facing counts as facing you.
+local SIGHT_HALF = math.pi / 4
+local function Facing(ent, i, myX, myY)
+    local yaw, mx, my = ent:GetLocalPositionYaw(i), ent:GetLocalPositionX(i), ent:GetLocalPositionY(i)
+    if (yaw == nil or mx == nil or my == nil or myX == nil or myY == nil) then return true end
+    local dx, dy = myX - mx, myY - my
+    if (dx * dx + dy * dy < 0.01) then return true end -- standing on top of it
+    local diff = (math.atan2(-dy, dx) - yaw + math.pi) % (2 * math.pi) - math.pi
+    return math.abs(diff) < SIGHT_HALF
+end
+
+-- Closed doors near you. Only doors use status 8 (open) and 9 (closed).
+local DOOR_CLOSED, DOOR_REACH = 9, 1.5
+local function ClosedDoors(ent, myX, myY, myZ, range)
+    local doors = {}
+    if (myX == nil or myY == nil) then return doors end
+    for i = 1, MaxIndex(ent) do
+        if (not (i >= 0x400 and i < 0x700) and ent:GetRawEntity(i) ~= nil and ent:GetStatus(i) == DOOR_CLOSED
+            and bit.band(ent:GetSpawnFlags(i), 0x11) == 0) then
+            local x, y, z = ent:GetLocalPositionX(i), ent:GetLocalPositionY(i), ent:GetLocalPositionZ(i)
+            if (x ~= nil and y ~= nil and (x ~= 0 or y ~= 0) and (x - myX) ^ 2 + (y - myY) ^ 2 <= range * range
+                and math.abs((z or 0) - (myZ or z or 0)) <= 5) then
+                doors[#doors + 1] = { x, y }
+            end
+        end
+    end
+    return doors
+end
+
+-- Does the straight line between you and the monster pass within DOOR_REACH yalms of a closed door?
+-- Kept narrow on purpose: a door in the side wall of a hallway shouldn't hide a real warning.
+local function Blocked(ent, i, myX, myY, doors)
+    local mx, my = ent:GetLocalPositionX(i), ent:GetLocalPositionY(i)
+    if (mx == nil or my == nil or myX == nil or myY == nil) then return false end
+    local dx, dy = mx - myX, my - myY
+    local len2 = dx * dx + dy * dy
+    if (len2 < 0.01) then return false end
+    for _, d in ipairs(doors) do
+        local t = ((d[1] - myX) * dx + (d[2] - myY) * dy) / len2
+        if (t > 0 and t < 1) then
+            local ox, oy = myX + t * dx - d[1], myY + t * dy - d[2]
+            if (ox * ox + oy * oy <= DOOR_REACH * DOOR_REACH) then return true end
+        end
+    end
+    return false
+end
+
 local function Scan()
     A.sound, A.sight = false, false
     A.soundWho, A.sightWho = nil, nil
@@ -6979,7 +7028,8 @@ local function Scan()
     local farR = math.max(soundR, sightR)
     -- Resting (status 33) makes even Too Weak monsters aggro.
     local myIndex = party:GetMemberTargetIndex(0)
-    local myZ = ent:GetLocalPositionZ(myIndex)
+    local myX, myY, myZ = ent:GetLocalPositionX(myIndex), ent:GetLocalPositionY(myIndex), ent:GetLocalPositionZ(myIndex)
+    local doors = nil -- looked up only when a sight monster is close
     local resting = (ent:GetStatus(myIndex) == 33)
     local minLvl = resting and 0 or (myLvl - TooWeakGap(myLvl) + 1)
 
@@ -7000,7 +7050,11 @@ local function Scan()
                     local f = r[4]
                     local who = string.format('%s (%.0f yalms)', ent:GetName(i) or '?', dist)
                     if (dist <= soundR and f:find('h', 1, true) and (not sneak or f:find('u', 1, true))) then A.sound = true; A.soundWho = A.soundWho or who end
-                    if (dist <= sightR and f:find('s', 1, true) and (not invis or f:find('t', 1, true))) then A.sight = true; A.sightWho = A.sightWho or who end
+                    if (not A.sight and dist <= sightR and f:find('s', 1, true) and (not invis or f:find('t', 1, true))
+                        and (ws.aggroFacing == false or Facing(ent, i, myX, myY))) then
+                        if (ws.aggroDoors ~= false and doors == nil) then doors = ClosedDoors(ent, myX, myY, myZ, sightR) end
+                        if (ws.aggroDoors == false or not Blocked(ent, i, myX, myY, doors)) then A.sight = true; A.sightWho = who end
+                    end
                 end
             end
         end
@@ -7048,7 +7102,7 @@ local function DrawOption()
         info.SaveWindowSettings()
     end
     if (imgui.IsItemHovered()) then
-        imgui.SetTooltip('Light blue tint: close to an aggressive monster that aggros you by sound.\nLight red tint: close to an aggressive one that aggros you by sight.\n(Distances: Settings > Aggro warning.)\nUses the HorizonXI wiki bestiary. Ignores facing and walls.')
+        imgui.SetTooltip('Light blue tint: close to an aggressive monster that aggros you by sound.\nLight red tint: close to an aggressive one that aggros you by sight and is facing you.\n(Distances and options: Settings > Aggro warning.)\nUses the HorizonXI wiki bestiary. Ignores walls.')
     end
     -- Its options are on Settings > Aggro warning (DrawAggroSettings).
 end
@@ -7076,6 +7130,16 @@ local function DrawAggroSettings()
             info.windowSettings = ws; ws.aggroSight = (gv[1] ~= SIGHT_RANGE) and gv[1] or nil; info.SaveWindowSettings()
         end
         info.C.Tip('How close a monster that aggros by sight has to be before the screen turns red (default ' .. SIGHT_RANGE .. ').')
+        local fc = { ws.aggroFacing ~= false }
+        if (imgui.Checkbox('Sight: only monsters that are facing you##aggrofc', fc)) then
+            info.windowSettings = ws; ws.aggroFacing = fc[1] and nil or false; info.SaveWindowSettings()
+        end
+        info.C.Tip('Monsters see 45 degrees to each side of where they look. One that is turned away can still turn around.\nUntick to warn whichever way they face. Sound warnings never look at facing.')
+        local dr = { ws.aggroDoors ~= false }
+        if (imgui.Checkbox('Sight: not through a closed door##aggrodr', dr)) then
+            info.windowSettings = ws; ws.aggroDoors = dr[1] and nil or false; info.SaveWindowSettings()
+        end
+        info.C.Tip('No red tint when a closed door is right between you and the monster. Approximate: the game only gives the spot a door is at, not its width.\nWalls can\'t be checked. Sound warnings never look at doors.')
         local an = { ws.aggroNames ~= false }
         if (imgui.Checkbox('Show which monster causes the tint (top of the screen)##aggronm', an)) then
             info.windowSettings = ws; ws.aggroNames = an[1] and nil or false; info.SaveWindowSettings()
@@ -7094,7 +7158,7 @@ local function DrawAggroSettings()
     if (info.C ~= nil and info.C.ResetButton ~= nil) then
         info.C.ResetButton('aggro', function()
             local ws = info.windowSettings or {}
-            ws.aggroChoco, ws.aggroHeight, ws.aggroSound, ws.aggroSight, ws.aggroNames = nil, nil, nil, nil, nil
+            ws.aggroChoco, ws.aggroHeight, ws.aggroSound, ws.aggroSight, ws.aggroNames, ws.aggroFacing, ws.aggroDoors = nil, nil, nil, nil, nil, nil, nil
             info.windowSettings = ws
             info.SaveWindowSettings()
         end, 'the aggro warning options')
@@ -7129,6 +7193,12 @@ local function Diag()
     local minLvl = myLvl - TooWeakGap(myLvl) + 1
     say(string.format('Aggro tint %s. Monsters in data: %d. Zone %s = "%s". Level %d (Too Weak below %d). Sneak %s, Invisible %s.',
         Enabled() and 'ON' or 'OFF', n, tostring(zoneId), tostring(zoneName), myLvl or 0, minLvl, tostring(sneak), tostring(invis)))
+    local ws = info.windowSettings or {}
+    local me = party:GetMemberTargetIndex(0)
+    local myX, myY, myZ = ent:GetLocalPositionX(me), ent:GetLocalPositionY(me), ent:GetLocalPositionZ(me)
+    local doors = ClosedDoors(ent, myX, myY, myZ, 25)
+    say(string.format('Closed doors within 25 yalms: %d. Sight checks: facing %s, doors %s.', #doors,
+        ws.aggroFacing ~= false and 'ON' or 'OFF', ws.aggroDoors ~= false and 'ON' or 'OFF'))
     local shown = 0
     for i = 1, MaxIndex(ent) do
         if (ent:GetRawEntity(i) ~= nil and bit.band(ent:GetSpawnFlags(i), 0x10) ~= 0) then
@@ -7146,6 +7216,10 @@ local function Diag()
                     if (r[1] ~= zoneName) then why[#why + 1] = 'zone row not found, using ' .. r[1] end
                     if (not r[4]:find('a', 1, true)) then why[#why + 1] = 'not aggressive' end
                     if (r[3] < minLvl) then why[#why + 1] = 'too weak (max lvl ' .. r[3] .. ')' end
+                    if (r[4]:find('s', 1, true)) then
+                        if (ws.aggroFacing ~= false and not Facing(ent, i, myX, myY)) then why[#why + 1] = 'no sight: facing away' end
+                        if (ws.aggroDoors ~= false and Blocked(ent, i, myX, myY, doors)) then why[#why + 1] = 'no sight: closed door between' end
+                    end
                 end
                 say(string.format('  %s  %.1f yalms  flags=%s  %s', name, dist, r and r[4] or '-',
                     (#why > 0) and table.concat(why, ', ') or 'counts'))

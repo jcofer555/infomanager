@@ -270,9 +270,9 @@ Reminders > **Effects**: one list of effects to keep up. **Food** is the first e
 Turn it on with the **Aggro warning tint** checkbox above the tabs (it's off by default and the setting is saved). While it's on:
 
 - the screen gets a **light blue** tint when you're within 13 yalms of an **aggressive** monster that can aggro you by **sound**, and
-- a **light red** tint when you're within 20 yalms of an **aggressive** one that can aggro you by **sight** (both at once shows both).
+- a **light red** tint when you're within 20 yalms of an **aggressive** one that can aggro you by **sight** and is facing you (both at once shows both).
 
-It only counts monsters that would aggro you: ones the wiki marks aggressive (A) that aren't Too Weak for your level (everything counts while you're resting) and aren't already claimed. Sneak cancels the blue tint and Invisible the red one, except for true-hearing / true-sight monsters. The monster data (`aggro_mobs.lua`) is built from the HorizonXI wiki bestiary and only lists monsters marked aggressive there (a spot check of 49 zone entries against the wiki all matched). It doesn't check which way a monster is facing or whether a wall is in the way, so treat it as a heads-up.
+It only counts monsters that would aggro you: ones the wiki marks aggressive (A) that aren't Too Weak for your level (everything counts while you're resting) and aren't already claimed. Sneak cancels the blue tint and Invisible the red one, except for true-hearing / true-sight monsters. The monster data (`aggro_mobs.lua`) is built from the HorizonXI wiki bestiary and only lists monsters marked aggressive there (a spot check of 49 zone entries against the wiki all matched). For sight, the monster has to be facing you (you're within 45 degrees of where it looks) and there can't be a closed door right between you. The door check is approximate, because the game only gives the spot a door is at. Sound warnings ignore both, so a monster with sight and sound still gives the blue tint from behind. Walls aren't checked, so treat it as a heads-up.
 
 It turns off while you're on a chocobo and comes back when the chocobo has 1 minute left, and it ignores monsters more than 8 yalms above or below you (other floors) and other players, and monsters that are asleep (Sleep, Lullaby and the like, until they take damage or wake up). The **...** button next to the checkbox changes both.
 
@@ -350,7 +350,7 @@ The Settings tab has these pages: **General** (at the top: the color **Theme**, 
 
 **Currencies** lists gil and every currency with its amount, how much is stored (only for items an NPC stores for you, such as seals; points such as Imperial Standing show -) and in your bags, and its kind (**Also show the ones at 0** lists the rest). **Key Items** groups them as Temporary, Permanent and (when ticked) Not owned, with the quests and missions that name each one.
 
-**Aggro warning** (Settings > Aggro warning): the tint on / off, **Sound distance (blue)** and **Sight distance (red)** in yalms (13 and 20 by default), **Off while on a chocobo** (back on with 1 minute left) and **Ignore monsters this many yalms above / below** (0 = every height). The Aggro checkbox above the tabs still turns the tint on or off.
+**Aggro warning** (Settings > Aggro warning): the tint on / off, **Sound distance (blue)** and **Sight distance (red)** in yalms (13 and 20 by default), **Sight: only monsters that are facing you** and **Sight: not through a closed door** (both on by default), **Off while on a chocobo** (back on with 1 minute left) and **Ignore monsters this many yalms above / below** (0 = every height). The Aggro checkbox above the tabs still turns the tint on or off.
 
 **Gil** (Settings > Gil): **Show the gil panel**, the gil session options, plus two alerts: **Tell me when my gil goes above an amount** and **Tell me when my gil falls below an amount**. Each has its own amount, chat line (`{gil}`, and `{amount}` for the low one) and flash / sound, and tells you once each time you cross it.
 
