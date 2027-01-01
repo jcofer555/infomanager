@@ -126,6 +126,8 @@ local function ResultText(t)
     return table.concat(out, ', '), stop
 end
 
+info.battleText = { ActionName = ActionName, TypeOf = TypeOf, ResultText = ResultText } -- also used by im_combatlog.lua
+
 -- All targets of an action: their names, the result (per name when it isn't the same for all), and
 -- why it was stopped, if it was.
 local function Targets(a)
