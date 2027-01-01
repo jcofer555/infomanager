@@ -2,7 +2,7 @@ addon.name    = 'infomanager'
 addon.author  = 'jcofer555'
 -- Raise the last number with every change that is pushed (1.2.1, 1.2.2, ... 1.2.10) and start the commit's title with
 -- it ("v1.2.2: ..."): the updater's list of versions comes from those titles (tools\update_addon.ps1).
-addon.version = '1.2.9'
+addon.version = '1.2.10'
 addon.desc    = 'Character info window: status, skills, rank, currencies, reset timers and warps.'
 
 require('common')
@@ -5882,10 +5882,26 @@ local function DayStart(t)
     return os.time(d)
 end
 
+-- 'YYYY-MM' of a time. Remembered per quarter hour: asking Windows for the date of thousands of rows
+-- every frame was most of the History tab's lag.
+local monthOf = {}
+local function MonthOf(t)
+    local k = math.floor((t or 0) / 900)
+    local m = monthOf[k]
+    if (m == nil) then m = os.date('%Y-%m', t or 0); monthOf[k] = m end
+    return m
+end
+local todayAt, todayStart = nil, 0
+local function Today()
+    local now = os.time()
+    if (todayAt ~= now) then todayAt, todayStart = now, DayStart(now) end
+    return todayStart
+end
+
 local function DateOk(S, t)
-    if (S.fMonth) then return os.date('%Y-%m', t) == S.fMonth end
+    if (S.fMonth) then return MonthOf(t) == S.fMonth end
     if (S.fDate == 0) then return true end
-    local today = DayStart(os.time())
+    local today = Today()
     if (S.fDate == 1) then return t >= today end
     if (S.fDate == 2) then return t >= today - 86400 and t < today end
     if (S.fDate == 3) then return t >= today - 6 * 86400 end
@@ -5893,7 +5909,7 @@ local function DateOk(S, t)
     return true
 end
 
--- All rows, newest first, with their character name attached.
+-- All rows, as saved, with their character name attached.
 local function AllRows()
     local out = {}
     for char, e in pairs(H.all) do
@@ -5901,7 +5917,6 @@ local function AllRows()
             for _, r in ipairs(e.rows) do out[#out + 1] = { char = char, r = r } end
         end
     end
-    table.sort(out, function(a, b) return (a.r.t or 0) > (b.r.t or 0) end)
     return out
 end
 
@@ -5920,22 +5935,116 @@ end
 
 -- The newest `max` rows, newest first. Rows are saved in the order they happened, so rows from the
 -- same second keep that order (table.sort alone would shuffle them).
-local function Newest(rows, max)
+-- get(row) gives the saved row when `rows` holds wrappers around them.
+local function Newest(rows, max, get)
+    local inOrder, last = true, nil
+    for _, r in ipairs(rows) do
+        local t = (get and get(r) or r).t or 0
+        if (last ~= nil and t < last) then inOrder = false; break end
+        last = t
+    end
+    if (inOrder) then -- the usual case: no sort needed
+        local out = {}
+        for i = #rows, math.max(1, #rows - max + 1), -1 do out[#out + 1] = rows[i] end
+        return out
+    end
     local at = {}
     for i, r in ipairs(rows) do at[r] = i end
     table.sort(rows, function(a, b)
-        local x, y = a.t or 0, b.t or 0
+        local x, y = (get and get(a) or a).t or 0, (get and get(b) or b).t or 0
         if (x ~= y) then return x > y end
         return at[a] > at[b]
     end)
     for i = #rows, max + 1, -1 do rows[i] = nil end
     return rows
 end
+local sortedSets = setmetatable({}, { __mode = 'k' }) -- a set is complete before it is first sorted
 local function SortedSet(set)
+    if (sortedSets[set] ~= nil) then return sortedSets[set] end
     local t = {}
     for k in pairs(set) do t[#t + 1] = k end
     table.sort(t, function(a, b) return a:lower() < b:lower() end)
+    sortedSets[set] = t
     return t
+end
+
+-- ----- shared by every History page, so they stay quick with thousands of rows -----
+-- What a page shows (S.view) is worked out again only when a filter changes (key: a list of them) or
+-- rows came in (sig), the latter at most twice a second. build() returns a table.
+local function View(S, key, sig, build)
+    for i = 1, key.n do key[i] = tostring(key[i]) end
+    local k = table.concat(key, '\1', 1, key.n) .. '\1' .. tostring(Today())
+    local v = S.view
+    if (v ~= nil and v.key == k and (v.sig == sig or os.clock() - v.at < 0.5)) then return v end
+    v = build()
+    v.key, v.sig, v.at = k, sig, os.clock()
+    S.view = v
+    return v
+end
+-- Changes when rows are added to (or drop off) the saved rows of this character (nil: all of them).
+local function Sig(all, char)
+    local out = {}
+    for c, e in pairs(all or {}) do
+        if ((char == nil or c == char) and type(e) == 'table' and type(e.rows) == 'table') then
+            out[#out + 1] = #e.rows .. tostring(e.rows[#e.rows])
+        end
+    end
+    return table.concat(out, ' ')
+end
+-- v.shown in the order picked with the column headers, sorted once per choice.
+local function Sorted(v, st, keys)
+    if (st == nil or st.col == nil) then return v.shown end
+    if (v.sorted == nil or v.sortCol ~= st.col or v.sortAsc ~= st.asc) then
+        local t = {}
+        for i, r in ipairs(v.shown) do t[i] = r end
+        v.sorted, v.sortCol, v.sortAsc = info.SortRows(t, st, keys), st.col, st.asc
+    end
+    return v.sorted
+end
+-- Draws the rows of the open (scrolling) table: draw(row) fills in the columns. Only the rows in
+-- sight are drawn, with one empty row as tall as all those above them and one for those below.
+-- The first few times everything is drawn, so the columns fit their widest text and the height of
+-- each row (chat lines wrap) is known.
+local clips = {}
+local function DrawRows(id, rows, draw)
+    local function Num(f) local ok, n = pcall(f); return (ok and type(n) == 'number') and n or nil end
+    local line = Num(imgui.GetTextLineHeight)
+    local S = clips[id]
+    if (S == nil or S.line ~= line) then S = { n = 0, line = line, h = setmetatable({}, { __mode = 'k' }) }; clips[id] = S end
+    S.n = S.n + 1
+    local function Key(x) return (type(x.r) == 'table') and x.r or x end
+    local function Height(x) return S.h[Key(x)] or S.avg end
+    local first, last, before, after = 1, #rows, 0, 0
+    local top, view = Num(imgui.GetScrollY), Num(imgui.GetWindowHeight)
+    if (S.n > 5 and S.avg ~= nil and top ~= nil and view ~= nil and #rows > 60) then
+        local lo, hi, y = top - 300, top + view + 300, 0
+        for i, x in ipairs(rows) do
+            local h = Height(x)
+            if (y + h < lo) then first, before = i + 1, y + h
+            elseif (y > hi) then after = after + h
+            else last = i end
+            y = y + h
+        end
+        if (first > #rows) then first, last, before, after = 1, #rows, 0, 0 end -- the list just got shorter
+        -- The empty row counts for the striped background: start on an even row to keep the stripes.
+        if (first > 1 and first % 2 == 1) then first = first - 1; before = before - Height(rows[first]) end
+    end
+    if (before > 0) then imgui.TableNextRow(0, before) end
+    local lastY, sum, count = nil, 0, 0
+    for i = first, last do
+        imgui.TableNextRow()
+        imgui.TableSetColumnIndex(0)
+        local ok, _, y = pcall(imgui.GetCursorScreenPos)
+        if (not ok or type(y) ~= 'number') then y = nil end
+        if (y ~= nil and lastY ~= nil and y > lastY) then
+            S.h[Key(rows[i - 1])] = y - lastY
+            sum, count = sum + y - lastY, count + 1
+        end
+        lastY = y
+        draw(rows[i])
+    end
+    if (count > 0 and (S.avg == nil or S.n <= 5)) then S.avg = sum / count end
+    if (after > 0) then imgui.TableNextRow(0, after) end
 end
 
 local function MonthLabel(ym)
@@ -5958,6 +6067,8 @@ end
 local function Draw()
     if (H.all == nil) then Load() end
     H.fChar = info.HistChar() -- the character picked at the top of the window
+    local char = H.fChar
+    local function Build()
     local rows = AllRows()
 
     -- Choices for the dropdowns come from the history itself.
@@ -5965,8 +6076,35 @@ local function Draw()
     for _, x in ipairs(rows) do
         srcs[x.r.src or 'Other'] = true
         if (x.r.who) then whos[x.r.who] = true end
-        months[os.date('%Y-%m', x.r.t or 0)] = true
+        months[MonthOf(x.r.t)] = true
     end
+    local q = H.search[1]:lower():gsub(',', '')
+    local shown, gotIn, gotOut = {}, 0, 0
+    for _, x in ipairs(rows) do
+        local r = x.r
+        local d = r.d or 0
+        local ok = (H.fDir == 0 or (H.fDir == 1 and d > 0) or (H.fDir == 2 and d < 0))
+            and (H.fSrc == nil or (r.src or 'Other') == H.fSrc)
+            and (H.fWho == nil or r.who == H.fWho)
+            and DateOk(H, r.t or 0)
+        if (ok and q ~= '') then
+            local hay = ((r.who or '') .. ' ' .. (r.src or '') .. ' ' .. x.char .. ' ' .. tostring(math.abs(d)) .. ' ' .. (r.items or '')):lower()
+            ok = hay:find(q, 1, true) ~= nil
+        end
+        if (ok) then
+            shown[#shown + 1] = x
+            if (d > 0) then gotIn = gotIn + d else gotOut = gotOut - d end
+        end
+    end
+    return { count = #rows, srcs = srcs, whos = whos, months = months, gotIn = gotIn, gotOut = gotOut,
+        shown = Newest(shown, #shown, function(x) return x.r end) }
+    end
+    local function Get()
+        H.fChar = char
+        return View(H, { n = 7, char, H.fDir, H.fSrc, H.fWho, H.fDate, H.fMonth, H.search[1] }, Sig(H.all, char), Build)
+    end
+    local v = Get()
+    local srcs, whos, months = v.srcs, v.whos, v.months
 
     local LX = 110
     local p, list
@@ -6002,30 +6140,13 @@ local function Draw()
     end
     imgui.Separator()
 
-    -- Filter.
-    local q = H.search[1]:lower():gsub(',', '')
-    local shown, gotIn, gotOut = {}, 0, 0
-    for _, x in ipairs(rows) do
-        local r = x.r
-        local d = r.d or 0
-        local ok = (H.fDir == 0 or (H.fDir == 1 and d > 0) or (H.fDir == 2 and d < 0))
-            and (H.fSrc == nil or (r.src or 'Other') == H.fSrc)
-            and (H.fWho == nil or r.who == H.fWho)
-            and DateOk(H, r.t or 0)
-        if (ok and q ~= '') then
-            local hay = ((r.who or '') .. ' ' .. (r.src or '') .. ' ' .. x.char .. ' ' .. tostring(math.abs(d)) .. ' ' .. (r.items or '')):lower()
-            ok = hay:find(q, 1, true) ~= nil
-        end
-        if (ok) then
-            shown[#shown + 1] = x
-            if (d > 0) then gotIn = gotIn + d else gotOut = gotOut - d end
-        end
-    end
+    v = Get() -- a filter may just have changed
+    local shown, gotIn, gotOut = v.shown, v.gotIn, v.gotOut
 
     imgui.Text(string.format('%d rows   Received: %s   Sent: %s   Net: %s%s', #shown,
         FormatNumber(gotIn), FormatNumber(gotOut), (gotIn - gotOut) < 0 and '-' or '+', FormatNumber(math.abs(gotIn - gotOut))))
 
-    if (#rows == 0) then
+    if (v.count == 0) then
         imgui.TextDisabled('No gil changes recorded yet. Changes are saved from now on while the addon runs.')
     end
 
@@ -6036,7 +6157,7 @@ local function Draw()
         imgui.TableSetupScrollFreeze(0, 1)
         for _, c in ipairs(cols) do imgui.TableSetupColumn(c) end
         local st = info.SortHeader('gilhist', cols)
-        info.SortRows(shown, st, {
+        shown = Sorted(v, st, {
             function(x) return x.r.t or 0 end,
             function(x) return x.r.d or 0 end,
             function(x) return x.r.src or 'Other' end,
@@ -6044,10 +6165,9 @@ local function Draw()
             function(x) return x.r.items end,
             function(x) return x.r.b or 0 end,
         })
-        for _, x in ipairs(shown) do
+        DrawRows('gilhist', shown, function(x)
             local r = x.r
             local d = r.d or 0
-            imgui.TableNextRow()
             imgui.TableSetColumnIndex(0); imgui.Text(os.date('%Y-%m-%d %H:%M:%S', r.t or 0))
             imgui.TableSetColumnIndex(1)
             if (d >= 0) then
@@ -6060,7 +6180,7 @@ local function Draw()
             imgui.TableSetColumnIndex(4); imgui.Text(r.items or '')
             if (r.items and imgui.IsItemHovered()) then ((info.C and info.C.DataTip) or imgui.SetTooltip)(r.items) end
             imgui.TableSetColumnIndex(5); imgui.Text(FormatNumber(r.b or 0))
-        end
+        end)
         imgui.EndTable()
     end
 end
@@ -6072,12 +6192,13 @@ local function Attach(char, text, secs)
     local r = e and e.rows and e.rows[#e.rows]
     if (r == nil or os.time() - (r.t or 0) > (secs or 15)) then return false end
     r.items = (r.items and r.items ~= '') and (r.items .. ', ' .. text) or text
+    H.view = nil
     Save()
     return true
 end
 
 return { Tick = Tick, Draw = Draw, OnPacketIn = OnPacketIn, OnPacketOut = OnPacketOut, OnText = OnText, H = H,
-    Combo = Combo, SortedSet = SortedSet, Newest = Newest, DateCombo = DateCombo, DateOk = DateOk, Explain = Explain, Attach = Attach }
+    Combo = Combo, SortedSet = SortedSet, Newest = Newest, DateCombo = DateCombo, DateOk = DateOk, MonthOf = MonthOf, View = View, Sig = Sig, Sorted = Sorted, DrawRows = DrawRows, Explain = Explain, Attach = Attach }
 end)()
 -- ===== end Gil History tab =====
 -- History tab: Gil, EXP and Item history in one tab, picked with a dropdown. Item history is
@@ -6212,19 +6333,47 @@ local function IsLevel(k) return k == 'Level up' or k == 'Level down' end
 local function Draw()
     if (X.all == nil) then Load() end
     X.fChar = info.HistChar() -- the character picked at the top of the window
+    local pick = X.fChar
+    local function Build()
     local rows = {}
     local srcs, jobs, months = {}, {}, {}
     for char, e in pairs(X.all) do
-        if (type(e) == 'table' and type(e.rows) == 'table' and (X.fChar == nil or X.fChar == char)) then
+        if (type(e) == 'table' and type(e.rows) == 'table' and (pick == nil or pick == char)) then
             for _, r in ipairs(e.rows) do
                 rows[#rows + 1] = { char = char, r = r }
                 srcs[r.src or 'Other'] = true
                 if (r.job) then jobs[(r.job:match('^%a+'))] = true end
-                months[os.date('%Y-%m', r.t or 0)] = true
+                months[G.MonthOf(r.t)] = true
             end
         end
     end
-    table.sort(rows, function(a, b) return (a.r.t or 0) > (b.r.t or 0) end)
+    local q = X.search[1]:lower():gsub(',', '')
+    local shown, exp, lp, kills = {}, 0, 0, 0
+    for _, x in ipairs(rows) do
+        local r = x.r
+        local ok = (X.fKind == nil or r.k == X.fKind)
+            and (X.fSrc == nil or (r.src or 'Other') == X.fSrc)
+            and (X.fJob == nil or (r.job or ''):match('^%a+') == X.fJob)
+            and G.DateOk(X, r.t or 0)
+        if (ok and q ~= '') then
+            local hay = ((r.src or '') .. ' ' .. (r.job or '') .. ' ' .. (r.k or '') .. ' ' .. x.char .. ' ' .. tostring(r.a or '')):lower()
+            ok = hay:find(q, 1, true) ~= nil
+        end
+        if (ok) then
+            shown[#shown + 1] = x
+            if (r.k == 'EXP' or r.k == 'EXP lost') then exp = exp + (r.a or 0) end
+            if (r.k == 'Limit points') then lp = lp + (r.a or 0) end
+            if (r.k == 'EXP' or r.k == 'Limit points') then kills = kills + 1 end
+        end
+    end
+    return { count = #rows, srcs = srcs, jobs = jobs, months = months, exp = exp, lp = lp, kills = kills,
+        shown = G.Newest(shown, #shown, function(x) return x.r end) }
+    end
+    local function Get()
+        return G.View(X, { n = 7, pick, X.fKind, X.fSrc, X.fJob, X.fDate, X.fMonth, X.search[1] }, G.Sig(X.all, pick), Build)
+    end
+    local v = Get()
+    local srcs, jobs, months = v.srcs, v.jobs, v.months
 
     local LX = 110
     local p, list
@@ -6260,29 +6409,12 @@ local function Draw()
     end
     imgui.Separator()
 
-    local q = X.search[1]:lower():gsub(',', '')
-    local shown, exp, lp, kills = {}, 0, 0, 0
-    for _, x in ipairs(rows) do
-        local r = x.r
-        local ok = (X.fKind == nil or r.k == X.fKind)
-            and (X.fSrc == nil or (r.src or 'Other') == X.fSrc)
-            and (X.fJob == nil or (r.job or ''):match('^%a+') == X.fJob)
-            and G.DateOk(X, r.t or 0)
-        if (ok and q ~= '') then
-            local hay = ((r.src or '') .. ' ' .. (r.job or '') .. ' ' .. (r.k or '') .. ' ' .. x.char .. ' ' .. tostring(r.a or '')):lower()
-            ok = hay:find(q, 1, true) ~= nil
-        end
-        if (ok) then
-            shown[#shown + 1] = x
-            if (r.k == 'EXP' or r.k == 'EXP lost') then exp = exp + (r.a or 0) end
-            if (r.k == 'Limit points') then lp = lp + (r.a or 0) end
-            if (r.k == 'EXP' or r.k == 'Limit points') then kills = kills + 1 end
-        end
-    end
+    v = Get() -- a filter may just have changed
+    local shown, exp, lp, kills = v.shown, v.exp, v.lp, v.kills
     imgui.Text(string.format('%d rows   EXP: %s   Limit points: %s   Average per gain: %s', #shown,
         FormatNumber(exp), FormatNumber(lp), kills > 0 and FormatNumber(math.floor((exp + lp) / kills + 0.5)) or '0'))
 
-    if (#rows == 0) then
+    if (v.count == 0) then
         imgui.TextDisabled('No EXP recorded yet. Gains are saved from now on while the addon runs.')
     end
 
@@ -6293,16 +6425,15 @@ local function Draw()
         imgui.TableSetupScrollFreeze(0, 1)
         for _, c in ipairs(cols) do imgui.TableSetupColumn(c) end
         local st = info.SortHeader('exphist', cols)
-        info.SortRows(shown, st, {
+        shown = G.Sorted(v, st, {
             function(x) return x.r.t or 0 end,
             function(x) return x.r.a or 0 end,
             function(x) return x.r.c end,
             function(x) return x.r.src or 'Other' end,
             function(x) return x.r.job end,
         })
-        for _, x in ipairs(shown) do
+        G.DrawRows('exphist', shown, function(x)
             local r = x.r
-            imgui.TableNextRow()
             imgui.TableSetColumnIndex(0); imgui.Text(os.date('%Y-%m-%d %H:%M:%S', r.t or 0))
             imgui.TableSetColumnIndex(1)
             if (IsLevel(r.k)) then
@@ -6315,7 +6446,7 @@ local function Draw()
             imgui.TableSetColumnIndex(2); imgui.Text(r.c and ('#' .. r.c) or '')
             imgui.TableSetColumnIndex(3); imgui.Text(r.src or 'Other')
             imgui.TableSetColumnIndex(4); imgui.Text(r.job or '')
-        end
+        end)
         imgui.EndTable()
     end
 end

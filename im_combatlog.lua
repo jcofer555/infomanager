@@ -29,6 +29,7 @@ local DAMAGE = { [1] = true, [2] = true, [67] = true, [77] = true, [110] = true,
 local H = { all = nil, dirty = false, saveAt = 0, members = {}, membersAt = -99, names = {},
     fWho = nil, fSide = nil, fType = nil, fTarget = nil, fDate = 0, fMonth = nil, search = { '' } }
 
+local saver = C.RowSaver('combat_log.lua')
 local function Load() H.all = C.Load('combat_log.lua') or {} end
 local function Save()
     if (H.all == nil) then return end
@@ -180,12 +181,14 @@ function M.packet_in(e)
 end
 
 function M.present()
-    if (H.dirty and os.clock() >= H.saveAt) then
+    if (saver.Busy()) then
+        if (saver.Step() == false) then H.dirty = true end -- try again next time
+    elseif (H.dirty and os.clock() >= H.saveAt) then
         H.saveAt = os.clock() + 20 -- at most 20 seconds lost if the game closes or crashes
-        pcall(Save)
+        if (saver.Start(H.all)) then H.dirty = false end
     end
 end
-function M.unload() if (H.dirty) then pcall(Save) end end
+function M.unload() if (H.dirty or saver.Busy()) then saver.Cancel(); pcall(Save) end end
 
 local SIDES = { [0] = 'Enemy', [1] = 'My party', [2] = 'Party 2', [3] = 'Party 3' }
 
@@ -195,13 +198,35 @@ function M.Draw()
     local gh = info.gilhist
     local box = (char and H.all[char]) or { rows = {} }
     local rows = box.rows or {}
+    local function Build()
     local whos, types, targets, months = {}, {}, {}, {}
     for _, r in ipairs(rows) do
         if (r.w) then whos[r.w] = true end
         if (r.k) then types[r.k] = true end
         if (r.g) then targets[r.g] = true end
-        months[os.date('%Y-%m', r.t or 0)] = true
+        months[gh.MonthOf(r.t)] = true
     end
+    local q = H.search[1]:lower()
+    local shown, dmg, taken, heal = {}, 0, 0, 0
+    for _, r in ipairs(rows) do
+        local ok = (H.fWho == nil or r.w == H.fWho) and (H.fSide == nil or SIDES[r.p] == H.fSide) and (H.fType == nil or r.k == H.fType) and (H.fTarget == nil or r.g == H.fTarget)
+            and gh.DateOk(H, r.t or 0)
+        if (ok and q ~= '') then
+            ok = ((r.w or '') .. ' ' .. (r.a or '') .. ' ' .. (r.g or '') .. ' ' .. (r.k or '')):lower():find(q, 1, true) ~= nil
+        end
+        if (ok) then
+            shown[#shown + 1] = r
+            if (r.p == 0) then taken = taken + (r.d or 0) else dmg = dmg + (r.d or 0); heal = heal + (r.h or 0) end
+        end
+    end
+    return { whos = whos, types = types, targets = targets, months = months, total = #shown, dmg = dmg, taken = taken, heal = heal,
+        shown = gh.Newest(shown, 2000) }
+    end
+    local function Get()
+        return gh.View(H, { n = 8, char, H.fWho, H.fSide, H.fType, H.fTarget, H.fDate, H.fMonth, H.search[1] }, gh.Sig(H.all, char or ''), Build)
+    end
+    local v = Get()
+    local whos, types, targets, months = v.whos, v.types, v.targets, v.months
 
     local LX = 110
     local p, list
@@ -234,21 +259,8 @@ function M.Draw()
         return
     end
 
-    local q = H.search[1]:lower()
-    local shown, dmg, taken, heal = {}, 0, 0, 0
-    for _, r in ipairs(rows) do
-        local ok = (H.fWho == nil or r.w == H.fWho) and (H.fSide == nil or SIDES[r.p] == H.fSide) and (H.fType == nil or r.k == H.fType) and (H.fTarget == nil or r.g == H.fTarget)
-            and gh.DateOk(H, r.t or 0)
-        if (ok and q ~= '') then
-            ok = ((r.w or '') .. ' ' .. (r.a or '') .. ' ' .. (r.g or '') .. ' ' .. (r.k or '')):lower():find(q, 1, true) ~= nil
-        end
-        if (ok) then
-            shown[#shown + 1] = r
-            if (r.p == 0) then taken = taken + (r.d or 0) else dmg = dmg + (r.d or 0); heal = heal + (r.h or 0) end
-        end
-    end
-    local total = #shown
-    shown = gh.Newest(shown, 2000)
+    v = Get() -- a filter may just have changed
+    local shown, total, dmg, taken, heal = v.shown, v.total, v.dmg, v.taken, v.heal
     imgui.Text(string.format('%d actions   Damage: %d   Taken: %d   Healed: %d', total, dmg, taken, heal))
     if (total > #shown) then imgui.SameLine(); imgui.TextDisabled('(the newest 2000 are listed)') end
     local cols = { 'Date and time', 'Who', 'Side', 'Type', 'Action', 'Target', 'Result' }
@@ -260,13 +272,12 @@ function M.Draw()
             if (i == #cols) then imgui.TableSetupColumn(c, ImGuiTableColumnFlags_WidthStretch or 0) else imgui.TableSetupColumn(c) end
         end
         local st = info.SortHeader('cblog', cols)
-        info.SortRows(shown, st, {
+        shown = gh.Sorted(v, st, {
             function(r) return r.t or 0 end, function(r) return (r.w or ''):lower() end, function(r) return r.p or 9 end,
             function(r) return r.k or '' end, function(r) return r.a or '' end, function(r) return (r.g or ''):lower() end,
             function(r) return (r.d or 0) + (r.h or 0) end,
         })
-        for _, r in ipairs(shown) do
-            imgui.TableNextRow()
+        gh.DrawRows('cblog', shown, function(r)
             imgui.TableSetColumnIndex(0); imgui.Text(os.date('%Y-%m-%d %H:%M:%S', r.t or 0))
             imgui.TableSetColumnIndex(1); imgui.Text(r.w or '?')
             imgui.TableSetColumnIndex(2)
@@ -275,7 +286,7 @@ function M.Draw()
             imgui.TableSetColumnIndex(4); imgui.Text(r.a or '')
             imgui.TableSetColumnIndex(5); imgui.Text(r.g or '')
             imgui.TableSetColumnIndex(6); imgui.Text(r.r or '')
-        end
+        end)
         imgui.EndTable()
     end
 end

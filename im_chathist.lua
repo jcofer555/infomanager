@@ -39,6 +39,7 @@ local COLORS = {
 
 local H = { all = nil, dirty = false, sysDirty = false, counts = {}, waiting = {}, saveAt = 0, fChar = nil, fCh = nil, fDate = 0, fMonth = nil, search = { '' } }
 
+local saver = C.RowSaver('chat_history.lua')
 local LineText
 -- After an auto-translate phrase the game's closing mark left a stray "(" ("{Selbina}("), and
 -- linkshell lines start with [1] / [2] (the channel column already says which).
@@ -153,17 +154,20 @@ end
 
 function M.present()
     FlushWaiting()
-    if (H.dirty and os.clock() >= H.saveAt) then
-        H.saveAt = os.clock() + 10 -- at most 10 seconds of chat lost if the game closes or crashes
-        pcall(Save)
+    local function Start() if (saver.Start(H.all)) then H.dirty, H.sysDirty = false, false end end
+    if (saver.Busy()) then
+        if (saver.Step() == false) then H.dirty = true end -- try again next time
+    elseif (H.dirty and os.clock() >= H.saveAt) then
+        H.saveAt = os.clock() + 10 -- at most 10 seconds or so of chat lost if the game closes or crashes
+        Start()
     elseif (H.sysDirty and os.clock() >= H.saveAt + 50) then
         H.saveAt = os.clock() + 10 -- System lines come often: on their own they save once a minute
-        pcall(Save)
+        Start()
     end
 end
 
 function M.unload()
-    if (H.dirty or H.sysDirty) then pcall(Save) end
+    if (H.dirty or H.sysDirty or saver.Busy()) then saver.Cancel(); pcall(Save) end
 end
 
 -- ---------- drawing ----------
@@ -231,15 +235,34 @@ function M.Draw()
     if (H.all == nil) then Load() end
     H.fChar = info.HistChar and info.HistChar() or nil -- the character picked at the top of the window
     local gh = info.gilhist
+    local pick = H.fChar
+    local function Build()
     local rows, months = {}, {}
     for char, e in pairs(H.all) do
-        if (H.fChar == nil or H.fChar == char) then
+        if (pick == nil or pick == char) then
             for i, r in ipairs(e.rows or {}) do
                 rows[#rows + 1] = { char = char, r = r, i = i } -- i: saved order, for lines in the same second
-                months[os.date('%Y-%m', r.t or 0)] = true
+                months[gh.MonthOf(r.t)] = true
             end
         end
     end
+    local q = H.search[1]:lower()
+    local shown = {}
+    for _, x in ipairs(rows) do
+        local r = x.r
+        local ok = (H.fCh == nil or r.c == H.fCh) and gh.DateOk(H, r.t or 0)
+        if (ok and q ~= '') then ok = (r.m or ''):lower():find(q, 1, true) ~= nil end
+        if (ok) then shown[#shown + 1] = x end
+    end
+    -- Only the newest 1500 are listed, picked BEFORE a header sort: sorting by Date and time
+    -- oldest-first used to list the oldest 1500 lines, so new chat never showed up.
+    return { count = #rows, months = months, total = #shown, shown = gh.Newest(shown, 1500, function(x) return x.r end) }
+    end
+    local function Get()
+        return gh.View(H, { n = 5, pick, H.fCh, H.fDate, H.fMonth, H.search[1] }, gh.Sig(H.all, pick), Build)
+    end
+    local v = Get()
+    local months = v.months
 
     local LX = 110
     local p, list
@@ -257,26 +280,11 @@ function M.Draw()
     if (imgui.Button('Clear filters##ch')) then H.fChar, H.fCh, H.fDate, H.fMonth, H.search[1] = nil, nil, 0, nil, '' end
     imgui.Separator()
 
-    local q = H.search[1]:lower()
-    local shown = {}
-    for _, x in ipairs(rows) do
-        local r = x.r
-        local ok = (H.fCh == nil or r.c == H.fCh) and gh.DateOk(H, r.t or 0)
-        if (ok and q ~= '') then ok = (r.m or ''):lower():find(q, 1, true) ~= nil end
-        if (ok) then shown[#shown + 1] = x end
-    end
-    local total = #shown
-    -- Newest first; lines in the same second keep the order they came in.
-    table.sort(shown, function(a, b)
-        if ((a.r.t or 0) ~= (b.r.t or 0)) then return (a.r.t or 0) > (b.r.t or 0) end
-        return a.i > b.i
-    end)
-    -- Only the newest 1500 are listed, picked BEFORE a header sort: sorting by Date and time
-    -- oldest-first used to list the oldest 1500 lines, so new chat never showed up.
-    for k = #shown, 1501, -1 do shown[k] = nil end
+    v = Get() -- a filter may just have changed
+    local shown, total = v.shown, v.total
     imgui.Text(string.format('%d lines', total))
     if (total > 1500) then imgui.SameLine(); imgui.TextDisabled('(the newest 1500 are listed; search or filter to find older lines)') end
-    if (#rows == 0) then imgui.TextDisabled('No chat saved yet. Say, tell, party, linkshell, shout, yell, system and NPC lines are saved from now on while the addon runs.') end
+    if (v.count == 0) then imgui.TextDisabled('No chat saved yet. Say, tell, party, linkshell, shout, yell, system and NPC lines are saved from now on while the addon runs.') end
 
     local cols = { 'Date and time', 'Channel', 'Line' }
     local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable, ImGuiTableFlags_SizingFixedFit or 0x2000) -- columns fit their text
@@ -287,20 +295,17 @@ function M.Draw()
             if (i == #cols) then imgui.TableSetupColumn(c, ImGuiTableColumnFlags_WidthStretch or 0) else imgui.TableSetupColumn(c) end
         end
         local st = info.SortHeader('chathist', cols)
-        info.SortRows(shown, st, {
+        shown = gh.Sorted(v, st, {
             function(x) return x.r.t or 0 end,
             function(x) return x.r.c end,
             function(x) return x.r.m end,
         })
-        local limit = math.min(#shown, 1500)
-        for i = 1, limit do
-            local x = shown[i]
+        gh.DrawRows('chathist', shown, function(x)
             local r = x.r
-            imgui.TableNextRow()
             imgui.TableSetColumnIndex(0); imgui.Text(os.date('%Y-%m-%d %H:%M:%S', r.t or 0))
             imgui.TableSetColumnIndex(1); imgui.TextColored(COLORS[r.c] or { 1, 1, 1, 1 }, r.c or '?')
             imgui.TableSetColumnIndex(2); DrawLine(r.m or '', (r.c ~= 'System') and (COLORS[r.c] or { 1, 1, 1, 1 }) or nil) -- system lines have no speaker
-        end
+        end)
         imgui.EndTable()
     end
 end

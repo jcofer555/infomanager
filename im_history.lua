@@ -140,20 +140,36 @@ function M.Draw()
     if (H.all == nil) then Load() end
     H.fChar = info.HistChar and info.HistChar() or nil -- the character picked at the top of the window
     local gh = info.gilhist
+    local pick = H.fChar
+    local function Build()
     local rows, srcs, months = {}, {}, {}
     for char, e in pairs(H.all) do
-        if (H.fChar == nil or H.fChar == char) then
+        if (pick == nil or pick == char) then
             for i, r in ipairs(e.rows or {}) do
                 rows[#rows + 1] = { char = char, r = r, i = i } -- i: saved order, for lines in the same second
                 srcs[r.src or 'Other'] = true
-                months[os.date('%Y-%m', r.t or 0)] = true
+                months[gh.MonthOf(r.t)] = true
             end
         end
     end
-    table.sort(rows, function(a, b)
-        if ((a.r.t or 0) ~= (b.r.t or 0)) then return (a.r.t or 0) > (b.r.t or 0) end
-        return a.i > b.i
-    end)
+    local q = H.search[1]:lower()
+    local shown = {}
+    for _, x in ipairs(rows) do
+        local r = x.r
+        local ok = (H.fDir == 0 or (H.fDir == 1 and r.d > 0) or (H.fDir == 2 and r.d < 0))
+            and (H.fSrc == nil or (r.src or 'Other') == H.fSrc) and gh.DateOk(H, r.t or 0)
+        if (ok and q ~= '') then
+            ok = ((r.n or '') .. ' ' .. (r.who or '') .. ' ' .. (r.src or '')):lower():find(q, 1, true) ~= nil
+        end
+        if (ok) then shown[#shown + 1] = x end
+    end
+    return { count = #rows, srcs = srcs, months = months, total = #shown, shown = gh.Newest(shown, 1500, function(x) return x.r end) }
+    end
+    local function Get()
+        return gh.View(H, { n = 6, pick, H.fDir, H.fSrc, H.fDate, H.fMonth, H.search[1] }, gh.Sig(H.all, pick), Build)
+    end
+    local v = Get()
+    local srcs, months = v.srcs, v.months
 
     local LX = 110
     local p, list
@@ -177,23 +193,13 @@ function M.Draw()
     if (imgui.Button('Clear filters##ih')) then H.fChar, H.fDir, H.fSrc, H.fDate, H.fMonth, H.search[1] = nil, 0, nil, 0, nil, '' end
     imgui.Separator()
 
-    local q = H.search[1]:lower()
-    local shown = {}
-    for _, x in ipairs(rows) do
-        local r = x.r
-        local ok = (H.fDir == 0 or (H.fDir == 1 and r.d > 0) or (H.fDir == 2 and r.d < 0))
-            and (H.fSrc == nil or (r.src or 'Other') == H.fSrc) and gh.DateOk(H, r.t or 0)
-        if (ok and q ~= '') then
-            ok = ((r.n or '') .. ' ' .. (r.who or '') .. ' ' .. (r.src or '')):lower():find(q, 1, true) ~= nil
-        end
-        if (ok) then shown[#shown + 1] = x end
-    end
-    imgui.Text(string.format('%d rows', #shown))
-    if (#shown > 1500) then
+    v = Get() -- a filter may just have changed
+    local shown = v.shown
+    imgui.Text(string.format('%d rows', v.total))
+    if (v.total > #shown) then
         imgui.SameLine(); imgui.TextDisabled('(the newest 1500 are listed; search or filter to find older rows)')
-        for k = #shown, 1501, -1 do shown[k] = nil end -- newest 1500, picked before any header sort
     end
-    if (#rows == 0) then imgui.TextDisabled('No item changes recorded yet. Items that come and go are saved from now on while the addon runs.') end
+    if (v.count == 0) then imgui.TextDisabled('No item changes recorded yet. Items that come and go are saved from now on while the addon runs.') end
 
     local cols = { 'Date and time', 'Item', 'Change', 'Source', 'From / to' }
     local flags = bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_RowBg, ImGuiTableFlags_Borders, ImGuiTableFlags_Resizable, ImGuiTableFlags_SizingFixedFit or 0x2000) -- columns fit their text
@@ -202,25 +208,22 @@ function M.Draw()
         imgui.TableSetupScrollFreeze(0, 1)
         for _, c in ipairs(cols) do imgui.TableSetupColumn(c) end
         local st = info.SortHeader('itemhist', cols)
-        info.SortRows(shown, st, {
+        shown = gh.Sorted(v, st, {
             function(x) return x.r.t or 0 end,
             function(x) return x.r.n end,
             function(x) return x.r.d end,
             function(x) return x.r.src or 'Other' end,
             function(x) return x.r.who end,
         })
-        local limit = math.min(#shown, 1500)
-        for i = 1, limit do
-            local x = shown[i]
+        gh.DrawRows('itemhist', shown, function(x)
             local r = x.r
-            imgui.TableNextRow()
             imgui.TableSetColumnIndex(0); imgui.Text(os.date('%Y-%m-%d %H:%M:%S', r.t or 0))
             imgui.TableSetColumnIndex(1); imgui.Text(r.n or ('#' .. tostring(r.id)))
             imgui.TableSetColumnIndex(2)
             if (r.d > 0) then imgui.TextColored({ 0.45, 0.9, 0.45, 1 }, '+' .. r.d) else imgui.TextColored({ 1.0, 0.5, 0.45, 1 }, tostring(r.d)) end
             imgui.TableSetColumnIndex(3); imgui.Text(r.src or 'Other')
             imgui.TableSetColumnIndex(4); imgui.Text(r.who or '')
-        end
+        end)
         imgui.EndTable()
     end
 end

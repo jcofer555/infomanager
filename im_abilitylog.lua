@@ -42,9 +42,10 @@ local HANDLED = Set(3, 4, 5, 6, 7, 8, 9, 11, 13, 14, 15)
 local INTERRUPT = 28787 -- in place of the start code when a cast, item or TP move is interrupted
 local MOB = 0x01000000  -- server ids from here on are monsters, NPCs and pets; players are below
 
-local H = { all = nil, dirty = false, saveAt = 0, pend = {}, foes = {}, last = {}, view = nil,
+local H = { all = nil, dirty = false, saveAt = 0, pend = {}, foes = {}, last = {}, view = nil, rev = 0,
     fWho = nil, fSide = nil, fType = nil, fTarget = nil, fDate = 0, fMonth = nil, search = { '' } }
 
+local saver = C.RowSaver('ability_log.lua')
 local function Load() H.all = C.Load('ability_log.lua') or {} end
 local function Save()
     if (H.all == nil) then return end
@@ -153,7 +154,7 @@ local function Add(me, row)
     box.rows = box.rows or {}
     box.rows[#box.rows + 1] = row
     if (#box.rows > MAX_ROWS) then table.remove(box.rows, 1) end
-    H.dirty, H.view = true, nil
+    H.dirty, H.rev = true, H.rev + 1
     return row
 end
 local function Ended(actor, how)
@@ -161,7 +162,7 @@ local function Ended(actor, how)
     if (p == nil) then return false end
     p.row.s = how
     H.pend[actor] = nil
-    H.dirty, H.view = true, nil
+    H.dirty, H.rev = true, H.rev + 1
     return true
 end
 
@@ -224,7 +225,7 @@ local function OnAction(data)
     row.k = TypeOf(a.cat, a.actor, member, first.msg)
     if (g ~= '') then row.g = g end
     row.r, row.s = r, stop or (none and 'Interrupted') or 'Finished'
-    if (mine ~= nil) then H.pend[a.actor] = nil; H.dirty, H.view = true, nil else Add(me, row) end
+    if (mine ~= nil) then H.pend[a.actor] = nil; H.dirty, H.rev = true, H.rev + 1 else Add(me, row) end
 end
 
 -- Battle messages: a cast that broke, and effects wearing off you, your party or the monsters you fight.
@@ -245,19 +246,21 @@ local function OnMessage(data)
 end
 
 function M.packet_in(e)
-    if (e.id == 0x00A) then H.pend, H.foes, H.last = {}, {}, {}; H.view = nil; return end -- zoned
+    if (e.id == 0x00A) then H.pend, H.foes, H.last = {}, {}, {}; H.rev = H.rev + 1; return end -- zoned
     if ((e.id ~= 0x028 and e.id ~= 0x029) or not info.settings.Tab('History') or info.battleWho == nil) then return end
     -- e.data, not data_modified: other addons (SimpleLog) blank the messages there.
     if (e.id == 0x028) then OnAction(e.data) else OnMessage(e.data) end
 end
 
 function M.present()
-    if (H.dirty and os.clock() >= H.saveAt) then
+    if (saver.Busy()) then
+        if (saver.Step() == false) then H.dirty = true end -- try again next time
+    elseif (H.dirty and os.clock() >= H.saveAt) then
         H.saveAt = os.clock() + 30 -- at most 30 seconds lost if the game closes or crashes
-        pcall(Save)
+        if (saver.Start(H.all)) then H.dirty = false end
     end
 end
-function M.unload() if (H.dirty) then pcall(Save) end end
+function M.unload() if (H.dirty or saver.Busy()) then saver.Cancel(); pcall(Save) end end
 
 -- ----- the page -----
 local SIDES = { [0] = 'Enemy', [1] = 'My party', [2] = 'Party 2', [3] = 'Party 3', [4] = 'Other player' }
@@ -271,15 +274,10 @@ local function Outcome(r, live)
     return 'Not seen'
 end
 
--- The rows the filters let through and the choices for the dropdowns. Kept for half a second: going
--- through thousands of rows every frame would cost frame rate.
-local function View(char, gh)
-    local key = table.concat({ tostring(char), tostring(H.fWho), tostring(H.fSide), tostring(H.fType), tostring(H.fTarget),
-        tostring(H.fDate), tostring(H.fMonth), H.search[1] }, '\1')
-    local v = H.view
-    if (v ~= nil and v.key == key and os.clock() - v.at < 0.5) then return v end
+-- The rows the filters let through and the choices for the dropdowns.
+local function Build(char, gh)
     local rows = (char and H.all[char] and H.all[char].rows) or {}
-    v = { key = key, at = os.clock(), count = #rows, whos = {}, types = {}, targets = {}, months = {}, live = {}, shown = {} }
+    local v = { at = os.clock(), count = #rows, whos = {}, types = {}, targets = {}, months = {}, live = {}, shown = {} }
     for _, p in pairs(H.pend) do if (v.at - p.t <= PEND_TIME) then v.live[p.row] = true end end
     local q = H.search[1]:lower()
     for _, r in ipairs(rows) do
@@ -291,7 +289,7 @@ local function View(char, gh)
             v.targets[n] = true
             if (n == H.fTarget) then hit = true end
         end
-        v.months[os.date('%Y-%m', r.t or 0)] = true
+        v.months[gh.MonthOf(r.t)] = true
         local ok = hit and (H.fWho == nil or r.w == H.fWho) and (H.fType == nil or r.k == H.fType)
             and (H.fSide == nil or SIDES[r.p] == H.fSide) and gh.DateOk(H, r.t or 0)
         if (ok and q ~= '') then
@@ -301,8 +299,12 @@ local function View(char, gh)
     end
     v.total = #v.shown
     v.shown = gh.Newest(v.shown, 2000)
-    H.view = v
     return v
+end
+-- Worked out again when a filter or a row changed, and every 5 seconds ("Casting" runs out).
+local function View(char, gh)
+    return gh.View(H, { n = 8, char, H.fWho, H.fSide, H.fType, H.fTarget, H.fDate, H.fMonth, H.search[1] },
+        H.rev .. ' ' .. math.floor(os.clock() / 5), function() return Build(char, gh) end)
 end
 
 function M.Draw()
@@ -351,14 +353,13 @@ function M.Draw()
             if (i == #COLS) then imgui.TableSetupColumn(c, ImGuiTableColumnFlags_WidthStretch or 0) else imgui.TableSetupColumn(c) end
         end
         local st = info.SortHeader('abhist', COLS)
-        info.SortRows(v.shown, st, {
+        local shown = gh.Sorted(v, st, {
             function(r) return r.t or 0 end, function(r) return (r.w or ''):lower() end, function(r) return SIDES[r.p] or '' end,
             function(r) return r.k or '' end, function(r) return r.a or '' end, function(r) return (r.g or ''):lower() end,
             function(r) return Outcome(r, v.live) end, function(r) return r.r or '' end,
         })
-        for _, r in ipairs(v.shown) do
+        gh.DrawRows('abhist', shown, function(r)
             local how, g = Outcome(r, v.live), r.g or ''
-            imgui.TableNextRow()
             imgui.TableSetColumnIndex(0); imgui.Text(os.date('%Y-%m-%d %H:%M:%S', r.t or 0))
             imgui.TableSetColumnIndex(1); imgui.Text(r.w or '?')
             imgui.TableSetColumnIndex(2); imgui.Text(SIDES[r.p] or '')
@@ -374,7 +375,7 @@ function M.Draw()
             else imgui.Text(how) end
             imgui.TableSetColumnIndex(7); imgui.Text(r.r or '')
             if ((r.r or '') ~= '' and imgui.IsItemHovered()) then (C.DataTip or imgui.SetTooltip)((r.r:gsub('; ', '\n'))) end
-        end
+        end)
         imgui.EndTable()
     end
 end

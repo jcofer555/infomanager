@@ -278,6 +278,16 @@ function C.Load(name)
     end
     return nil
 end
+-- Puts a finished new file in place of p. Keeps the previous file as .bak until then.
+local function Swap(p, tmp)
+    os.remove(p .. '.bak')
+    os.rename(p, p .. '.bak')
+    if (os.rename(tmp, p) == nil) then
+        os.rename(p .. '.bak', p) -- could not swap: keep the old file
+        return false
+    end
+    return true
+end
 function C.Save(name, t)
     ashita.fs.create_dir(ctx.dir)
     local p = C.Path(name)
@@ -285,14 +295,64 @@ function C.Save(name, t)
     if (f == nil) then return false end
     f:write('return ' .. ser(t) .. '\n')
     f:close()
-    -- Keep the previous file as .bak until the new one is in place.
-    os.remove(p .. '.bak')
-    os.rename(p, p .. '.bak')
-    if (os.rename(p .. '.tmp', p) == nil) then
-        os.rename(p .. '.bak', p) -- could not swap: keep the old file
-        return false
+    return Swap(p, p .. '.tmp')
+end
+-- Saves a big history file ({ [character] = { rows = {...}, ... } }) a little each frame: written
+-- in one go, thousands of rows froze the game for a moment every time. Start(t) begins, Step() goes
+-- on (call it every frame while Busy()): true when the file is in place, false when it failed.
+function C.RowSaver(name)
+    local S, PER_STEP = {}, 250
+    local job = nil
+    function S.Busy() return job ~= nil end
+    function S.Cancel()
+        if (job == nil) then return end
+        pcall(function() job.f:close() end)
+        os.remove(job.tmp)
+        job = nil
     end
-    return true
+    function S.Start(t)
+        S.Cancel()
+        ashita.fs.create_dir(ctx.dir)
+        local tmp = C.Path(name) .. '.part'
+        local f = io.open(tmp, 'w')
+        if (f == nil) then return false end
+        job = { f = f, tmp = tmp, boxes = {}, b = 1, i = 0 }
+        for char, box in pairs(t) do
+            -- The row list is copied (not the rows): new rows push old ones out while this runs.
+            local b = { head = '    [' .. ser(char) .. '] = {\n', rows = {} }
+            for k, v in pairs(box) do
+                if (k ~= 'rows') then b.head = b.head .. '        [' .. ser(k) .. '] = ' .. ser(v, '        ') .. ',\n' end
+            end
+            for i, r in ipairs(box.rows or {}) do b.rows[i] = r end
+            job.boxes[#job.boxes + 1] = b
+        end
+        f:write('return {\n')
+        return true
+    end
+    function S.Step()
+        if (job == nil) then return true end
+        local box = job.boxes[job.b]
+        if (box == nil) then
+            local ok = job.f:write('}\n')
+            local closed = job.f:close()
+            local tmp = job.tmp
+            job = nil
+            if (not ok or not closed) then os.remove(tmp); return false end
+            return Swap(C.Path(name), tmp)
+        end
+        local out = {}
+        if (job.i == 0) then out[1] = box.head .. '        rows = {\n' end
+        local last = math.min(job.i + PER_STEP, #box.rows)
+        for i = job.i + 1, last do out[#out + 1] = '            [' .. i .. '] = ' .. ser(box.rows[i], '            ') .. ',\n' end
+        job.i = last
+        if (last >= #box.rows) then
+            out[#out + 1] = '        },\n    },\n'
+            job.b, job.i = job.b + 1, 0
+        end
+        if (not job.f:write(table.concat(out))) then S.Cancel(); return false end
+        return nil
+    end
+    return S
 end
 -- Wiki data files (rebuilt weekly from the HorizonXI wiki). With "Keep my wiki data as it is"
 -- (Settings > General) they load from frozen copies in the config folder, so neither

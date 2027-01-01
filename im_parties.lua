@@ -134,7 +134,7 @@ function M.Draw()
     local rows, months = {}, {}
     for _, r in ipairs(box.rows or {}) do
         rows[#rows + 1] = r
-        months[os.date('%Y-%m', r.t or 0)] = true
+        months[gh.MonthOf(r.t)] = true
     end
 
     local LX = 110
@@ -210,15 +210,14 @@ function M.Draw()
                 function(x) return x.n:lower() end, function(x) return x.times end, function(x) return x.secs end,
                 function(x) return x.job end, function(x) return x.p or 0 end, function(x) return x.last end,
             })
-            for _, x in ipairs(shown) do
-                imgui.TableNextRow()
+            gh.DrawRows('ptpeople', shown, function(x)
                 imgui.TableSetColumnIndex(0); imgui.Text(x.n)
                 imgui.TableSetColumnIndex(1); imgui.Text(tostring(x.times))
                 imgui.TableSetColumnIndex(2); imgui.Text(FmtDur(x.secs))
                 imgui.TableSetColumnIndex(3); imgui.Text(x.job)
                 imgui.TableSetColumnIndex(4); imgui.Text(PARTY_NAMES[x.p] or '')
                 imgui.TableSetColumnIndex(5); imgui.Text(os.date('%Y-%m-%d %H:%M', x.last))
-            end
+            end)
             imgui.EndTable()
         end
         return
@@ -242,14 +241,13 @@ function M.Draw()
             function(r) return r.t or 0 end, function(r) return (r.n or ''):lower() end, function(r) return r.e or '' end,
             function(r) return r.p or 0 end, function(r) return r.j or '' end,
         })
-        for _, r in ipairs(shown) do
-            imgui.TableNextRow()
+        gh.DrawRows('ptevents', shown, function(r)
             imgui.TableSetColumnIndex(0); imgui.Text(os.date('%Y-%m-%d %H:%M:%S', r.t or 0))
             imgui.TableSetColumnIndex(1); imgui.Text(r.n or '?')
             imgui.TableSetColumnIndex(2); imgui.TextColored(EV_COLORS[r.e] or { 1, 1, 1, 1 }, r.e or '')
             imgui.TableSetColumnIndex(3); imgui.Text(PARTY_NAMES[r.p] or '')
             imgui.TableSetColumnIndex(4); imgui.Text(r.j or '')
-        end
+        end)
         imgui.EndTable()
     end
 end
