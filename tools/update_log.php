@@ -5,6 +5,7 @@
 // Usage:  php tools/update_log.php log_guides.lua
 declare(strict_types=1);
 require __DIR__ . '/wiki_lib.php';
+require __DIR__ . '/borghertz.php';
 
 $out = $argv[1] ?? 'log_guides.lua';
 const HEADERS = ['Quest Header', 'Mission Header', 'Quest', 'Mission', 'Borghertz Quest'];
@@ -128,6 +129,7 @@ foreach (expandPages(wiki_texts(array_unique(array_merge($qTitles, $mTitles)))) 
     if (preg_match('~^\s*#redirect~i', $text) || preg_match('~\{\{\s*delete~i', $text)) continue;
     $text = preg_replace('~<!--.*?-->~s', '', $text);
     $text = preg_replace('~<(s|strike|del)>.*?</\1>~s', '', $text); // struck out: no longer true
+    $text = borghertz_page($text); // the 15 artifact hands quests: their steps are in a template
     $text = preg_replace('~<(div|span)\s+class="toaulive">.*?</\1>~s', '', $text); // "Coming soon" notes the wiki hides since Aht Urhgan opened
     $p = ['h' => [], 'pv' => [], 'nx' => [], 'k' => [], 'n' => ''];
     $hdrBody = null;
