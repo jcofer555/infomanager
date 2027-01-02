@@ -44,6 +44,8 @@ local PARTS = {
     { id = 'clock', label = 'Clock look, and Highwind timer / share options (no kill times)', file = 'clock_settings.lua',
         keys = { 'clock', 'hwShare', 'hwWatchAuto', 'hwTimers' } },
     { id = 'ticks', label = 'HP/MP tick countdown options (not where it is)', file = 'ticks_settings.lua', keys = { 'on', 'always', 'label', 'bg', 'color', 'soon' } },
+    { id = 'lowmp', label = 'Low MP alert options (not the name or where it is)', file = 'lowmp_settings.lua',
+        keys = { 'on', 'low', 'ok', 'again', 'town', 'screen', 'chat', 'text', 'bg', 'color', 'alert' } },
     { id = 'loginwait', label = 'Login timer options (not where it is)', file = 'login_wait.lua', keys = { 'on', 'normal', 'secs', 'bg' } },
     { id = 'enm', label = 'ENM chat messages (Resets tab)', file = 'enm_settings.lua', whole = true },
     { id = 'binds', label = 'Bindings you made (added to theirs; built-in shortcuts go with General / Checks)', file = 'binds.lua', keys = { 'gap' }, add = { 'list' } },

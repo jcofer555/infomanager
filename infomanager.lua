@@ -2,7 +2,7 @@ addon.name    = 'infomanager'
 addon.author  = 'jcofer555'
 -- Raise the last number with every change that is pushed (1.2.1, 1.2.2, ... 1.2.10) and start the commit's title with
 -- it ("v1.2.2: ..."): the updater's list of versions comes from those titles (tools\update_addon.ps1).
-addon.version = '1.2.11'
+addon.version = '1.2.12'
 addon.desc    = 'Character info window: status, skills, rank, currencies, reset timers and warps.'
 
 require('common')
@@ -6748,7 +6748,7 @@ local function Draw()
     -- then these tabs. Reminders is a main tab.)
     local GENERAL = { 'Checks', 'Windows', 'Arrange tabs' }
     -- The other tabs, in the user's order. A page not named here (from a module) goes before LAST.
-    local FIRST = { 'Show / Hide bar', 'Exp', 'Bags', 'Gil', 'Clock', 'HP/MP ticks', 'Login timer', 'TrueFont', 'TrueFPS', 'Helpers', 'Aggro warning', 'Outpost warps' }
+    local FIRST = { 'Show / Hide bar', 'Exp', 'Bags', 'Gil', 'Clock', 'HP/MP ticks', 'Low MP alert', 'Login timer', 'TrueFont', 'TrueFPS', 'Helpers', 'Aggro warning', 'Outpost warps' }
     local LAST = { 'Credits', 'Sync settings' }
     local pages, inGeneral = { ['Checks'] = DrawGeneral, ['Aggro warning'] = function() info.aggro.DrawSettings() end,
         ['Exp'] = function() info.DrawExpPage() end }, {}
@@ -9894,7 +9894,7 @@ function info.DrawModTab(t, d)
 end
 function info.LoadMods()
     local files = { 'im_common.lua', 'im_items.lua', 'im_fame.lua', 'im_combat.lua', 'im_history.lua', 'im_social.lua', 'im_events.lua', 'im_chathist.lua', 'im_parties.lua', 'im_combatlog.lua', 'im_abilitylog.lua',
-        'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_missions.lua', 'im_quests.lua', 'im_steps.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_timers.lua', 'im_lists.lua', 'im_synthmenu.lua', 'im_synth.lua', 'im_charcheck.lua', 'im_dbox.lua', 'im_enm.lua', 'im_warps.lua', 'im_binds.lua', 'im_misc.lua', 'im_ticks.lua', 'im_loginwait.lua', 'im_gearcopy.lua', 'im_arrange.lua', 'im_sync.lua', 'im_seek.lua', 'im_winpos.lua', 'im_update.lua' }
+        'im_trials.lua', 'im_battles.lua', 'im_haap.lua', 'im_time.lua', 'im_guides.lua', 'im_missions.lua', 'im_quests.lua', 'im_steps.lua', 'im_skillchains.lua', 'im_lookup.lua', 'im_timers.lua', 'im_lists.lua', 'im_synthmenu.lua', 'im_synth.lua', 'im_charcheck.lua', 'im_dbox.lua', 'im_enm.lua', 'im_warps.lua', 'im_binds.lua', 'im_misc.lua', 'im_ticks.lua', 'im_lowmp.lua', 'im_loginwait.lua', 'im_gearcopy.lua', 'im_arrange.lua', 'im_sync.lua', 'im_seek.lua', 'im_winpos.lua', 'im_update.lua' }
     local base = (addon ~= nil and type(addon.path) == 'string') and addon.path or (AshitaCore:GetInstallPath() .. 'addons\\infomanager\\')
     for _, f in ipairs(files) do
         local chunk, err = loadfile(base .. f)
