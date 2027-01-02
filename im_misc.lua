@@ -244,8 +244,12 @@ local function EcoItem(msg)
 end
 
 -- ----- level up: "Ding!" button (user's ask) -----
--- When you attain a new level, a button shows for 10 seconds. Clicking it says
+-- When you attain a new level, a button shows for 10 seconds (or your own time). Clicking it says
 -- "Ding! WAR70/NIN35" in linkshell and linkshell 2, with your true levels. Nothing is sent unless you click.
+-- How long the Ding! button and the "wore off" popup stay, in seconds: your own number, 0 = until clicked.
+local DING_STAY, EF_STAY = 10, 30
+local function DingStay() return math.max(0, tonumber(S.dingStay) or DING_STAY) end
+local function EfStay() return math.max(0, tonumber(S.efStay) or EF_STAY) end
 local ding = nil -- { text, send, at }
 local dingPlaced = false
 -- "WAR70/NIN35" with the levels you really have. The game's own <job> and GetMainJobLevel give the
@@ -283,8 +287,9 @@ local function DingCheck(msg)
 end
 local function DrawDing()
     if (ding == nil) then return end
-    local left = 10 - (os.clock() - ding.at)
-    if (left <= 0 or not C.InGame()) then ding = nil; return end
+    local stay = DingStay()
+    local left = stay - (os.clock() - ding.at)
+    if ((stay > 0 and left <= 0) or not C.InGame()) then ding = nil; return end
     local flags = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_AlwaysAutoResize, ImGuiWindowFlags_NoCollapse,
         ImGuiWindowFlags_NoFocusOnAppearing)
     local pos = S.dingPos or { 400, 260 }
@@ -306,8 +311,10 @@ local function DrawDing()
             imgui.SetTooltip('Says "' .. (ding.send or ding.text) .. '" in linkshell and linkshell 2.')
         end
         imgui.SameLine()
-        imgui.TextDisabled(string.format('%ds', math.ceil(left)))
-        imgui.SameLine()
+        if (stay > 0) then
+            imgui.TextDisabled(string.format('%ds', math.ceil(left)))
+            imgui.SameLine()
+        end
         if (imgui.SmallButton('x##dingx')) then ding = nil end
         -- Remember where it was dragged to.
         if (imgui.IsWindowHovered() and imgui.IsMouseReleased ~= nil and imgui.IsMouseReleased(0)) then
@@ -450,9 +457,10 @@ local function SendEffectParty()
     return true
 end
 info.SendEffectParty = SendEffectParty
--- Small window with one Tell party button per effect that wore off (gone after 30 s or a click).
+-- Small window with one Tell party button per effect that wore off (gone after EfStay() seconds or a click).
 local function DrawEffectPending()
-    for i = #efPending, 1, -1 do if (os.clock() - efPending[i].at > 30) then table.remove(efPending, i) end end
+    local stay = EfStay()
+    for i = #efPending, 1, -1 do if (stay > 0 and os.clock() - efPending[i].at > stay) then table.remove(efPending, i) end end
     if (#efPending == 0 or not C.InGame()) then return end
     local flags = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_AlwaysAutoResize, ImGuiWindowFlags_NoCollapse,
         ImGuiWindowFlags_NoFocusOnAppearing)
@@ -529,6 +537,8 @@ local function EffectTick(ef, st)
     end
     if (activeId == nil and st.wasOn and ef.party) then
         -- Just wore off: offer a one-click party message (never sent on its own).
+        -- One line per effect: with a long time set, the same one wearing off again would pile up.
+        for k = #efPending, 1, -1 do if (efPending[k].name == ef.name and not efPending[k].test) then table.remove(efPending, k) end end
         efPending[#efPending + 1] = { name = ef.name, at = os.clock() }
     end
     st.wasOn = (activeId ~= nil)
@@ -648,6 +658,9 @@ local function DrawEffects()
     C.Tip('A preview of the popup that appears when an effect with "offer a Tell party button" wears off.\nDrag it where you want it; it opens there from then on. The preview\'s Tell party sends nothing.')
     imgui.SameLine()
     if (imgui.SmallButton('Put the popup back##efpos')) then S.efPos = nil; efPlaced = false; Save() end
+    local st = C.NumSlider('seconds the popup stays (0 = until I click it)##efstay', EfStay(), 0, 120, 86400)
+    if (st ~= nil) then S.efStay = st; Save() end
+    C.Tip('How long each "wore off" line with its Tell party button stays on screen. Normally ' .. EF_STAY .. ' seconds.\nIts x closes it at any time.')
     local del = nil
     for i, ef in ipairs(S.effects) do
         local v = { ef.on ~= false }
@@ -778,13 +791,17 @@ local function DrawEffects()
 end
 
 -- The level-up Ding! button's option, drawn on Settings > Exp.
-info.ResetDing = function() S.dingOff, S.dingPos = nil, nil; dingPlaced = false; Save() end
+info.ResetDing = function() S.dingOff, S.dingPos, S.dingStay = nil, nil, nil; dingPlaced = false; Save() end
 info.DrawDingOption = function()
     local dv = { not S.dingOff }
-    if (imgui.Checkbox('When I level up, show a "Ding!" button for 10 seconds##dingon', dv)) then S.dingOff = (not dv[1]) or nil; Save() end
+    if (imgui.Checkbox('When I level up, show a "Ding!" button##dingon', dv)) then S.dingOff = (not dv[1]) or nil; Save() end
     C.Tip('Clicking it says "Ding!" with your job and level in linkshell and linkshell 2.\nIt is always your true level, even while level synced.\nNothing is said unless you click it. Drag the button to move it.')
     imgui.SameLine()
     if (imgui.SmallButton('Test##dingtest')) then info.dingTest() end
+    if (S.dingOff) then return end
+    local st = C.NumSlider('seconds it stays (0 = until I click it)##dingstay', DingStay(), 0, 120, 86400)
+    if (st ~= nil) then S.dingStay = st; Save() end
+    C.Tip('How long the Ding! button stays on screen. Normally ' .. DING_STAY .. ' seconds. Its x closes it at any time.')
 end
 
 -- ----- outpost warp helper -----
@@ -1830,7 +1847,7 @@ M.settings = {
                 if (ef.tid and info.timers ~= nil) then info.timers.ForgetOptions('ef:' .. ef.tid) end
                 if (#(ef.ids or {}) > 0) then ef.timer = nil end -- one that isn't an effect can only be a timer
             end
-            S.efPos = nil; efPlaced = false
+            S.efPos, S.efStay = nil, nil; efPlaced = false
             Save()
         end, 'every effect\'s options (the effects in your list are kept)')
     end },
